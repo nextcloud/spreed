@@ -10,7 +10,6 @@
 		:name="t('spreed', 'Conversation settings')"
 		:open="showSettings"
 		showNavigation
-		legacy
 		noVersion
 		@update:open="handleHideSettings">
 		<NcAppSettingsSection
@@ -414,6 +413,12 @@ export default {
 	font-weight: bold;
 	font-size: var(--default-font-size);
 	margin: calc(var(--default-grid-baseline) * 4) 0 var(--default-grid-baseline) 0;
+}
+
+// FIXME Override NcAppSettingsSection style to keep legacy-style section content, delete when sections use NcFormBox/NcFormGroup
+:deep(.app-settings-section__content) {
+	display: block;
+	padding-inline-start: var(--app-settings-section-text-offset);
 }
 
 :deep(.app-settings-subsection:not(:first-child)) {
