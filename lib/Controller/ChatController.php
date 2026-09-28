@@ -193,9 +193,14 @@ class ChatController extends AEnvironmentAwareOCSController {
 			}
 
 			try {
-				$this->participantService->getParticipantByActor($targetParentRoom, $actorType, $actorId);
+				$targetParentParticipant = $this->participantService->getParticipantByActor($targetParentRoom, $actorType, $actorId);
 				$this->participantService->getParticipantByActor($targetParentRoom, $parentActorType, $parentActorId);
 			} catch (ParticipantNotFoundException) {
+				throw new \DomainException('reply-to', Http::STATUS_FORBIDDEN);
+			}
+
+			if ($targetParentRoom->getLobbyState() !== Webinary::LOBBY_NONE
+				&& !($targetParentParticipant->getPermissions() & Attendee::PERMISSIONS_LOBBY_IGNORE)) {
 				throw new \DomainException('reply-to', Http::STATUS_FORBIDDEN);
 			}
 
