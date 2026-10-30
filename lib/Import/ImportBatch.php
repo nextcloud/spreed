@@ -36,4 +36,6 @@ final class ImportBatch {
 	public bool $sharesCreated = false;
 	/** Whether the time of shares may have changed, which decides who with a history start sees the file */
 	public bool $sharesMoved = false;
+	/** @var list<ImportRef> message refs to insert at the end of the batch */
+	public array $newRefs = [];
 }
