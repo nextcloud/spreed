@@ -13,6 +13,7 @@ use OCA\Talk\CachePrefix;
 use OCA\Talk\Chat\ChatManager;
 use OCA\Talk\Chat\CommentsManager;
 use OCA\Talk\Chat\Notifier;
+use OCA\Talk\Import\ImportedShares;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Model\AttendeeMapper;
 use OCA\Talk\Model\Invitation;
@@ -59,6 +60,7 @@ class ChatManagerTest extends TestCase {
 	protected INotificationManager&MockObject $notificationManager;
 	protected IManager&MockObject $shareManager;
 	protected RoomShareProvider&MockObject $shareProvider;
+	protected ImportedShares&MockObject $importedShares;
 	protected ParticipantService&MockObject $participantService;
 	protected RoomService&MockObject $roomService;
 	protected PollService&MockObject $pollService;
@@ -84,6 +86,7 @@ class ChatManagerTest extends TestCase {
 		$this->notificationManager = $this->createMock(INotificationManager::class);
 		$this->shareManager = $this->createMock(IManager::class);
 		$this->shareProvider = $this->createMock(RoomShareProvider::class);
+		$this->importedShares = $this->createMock(ImportedShares::class);
 		$this->participantService = $this->createMock(ParticipantService::class);
 		$this->roomService = $this->createMock(RoomService::class);
 		$this->pollService = $this->createMock(PollService::class);
@@ -129,6 +132,7 @@ class ChatManagerTest extends TestCase {
 					$this->notificationManager,
 					$this->shareManager,
 					$this->shareProvider,
+					$this->importedShares,
 					$this->participantService,
 					$this->roomService,
 					$this->pollService,
@@ -156,6 +160,7 @@ class ChatManagerTest extends TestCase {
 			$this->notificationManager,
 			$this->shareManager,
 			$this->shareProvider,
+			$this->importedShares,
 			$this->participantService,
 			$this->roomService,
 			$this->pollService,

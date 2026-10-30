@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace OCA\Talk\Tests\php\Chat;
 
 use OCA\Talk\Chat\MessageParser;
+use OCA\Talk\Import\ImportedActorDirectory;
 use OCA\Talk\Model\Message;
 use OCA\Talk\Participant;
 use OCA\Talk\Room;
@@ -42,6 +43,7 @@ class MessageParserTest extends TestCase {
 			$this->createMock(IUserManager::class),
 			$this->createMock(ParticipantService::class),
 			$this->createMock(BotService::class),
+			$this->createMock(ImportedActorDirectory::class),
 		);
 		$room = $this->createMock(Room::class);
 		$room->method('getType')->willReturn($roomType);
