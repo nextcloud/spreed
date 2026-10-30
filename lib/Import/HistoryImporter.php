@@ -295,19 +295,26 @@ class HistoryImporter implements IHistoryImporter {
 					continue;
 				}
 
+				$lastRead = null;
 				if ($participant->lastRead !== null) {
 					$lastRead = $this->getLastMessageIdUntil($room, $participant->lastRead);
-				} else {
+				} elseif ($attendee === null) {
 					$newestMessageId ??= $this->getNewestMessageId($room);
 					$lastRead = $newestMessageId;
 				}
+				if ($participant->historySince !== null) {
+					// Messages the person may not see never count as unread
+					$beforeHistory = $this->getLastMessageIdUntil($room, $participant->historySince->modify('-1 second'));
+					$lastRead = max($lastRead ?? $attendee?->getLastReadMessage() ?? 0, $beforeHistory);
+				}
 
 				if ($attendee === null) {
-					$attendee = $this->addAttendee($app, $room, $participant, $lastRead);
+					$attendee = $this->addAttendee($app, $room, $participant, (int)$lastRead);
 					$changes['added']++;
 					$accessChanged[$userId] = true;
 				} else {
-					if ($this->updateAttendee($room, $attendee, $ref, $participant)) {
+					$lastRead = $this->chooseReadMarker($attendee, $ref, $lastRead);
+					if ($this->updateAttendee($room, $attendee, $ref, $participant, $lastRead)) {
 						$changes['updated']++;
 						$accessChanged[$userId] = true;
 					}
@@ -1451,6 +1458,7 @@ class HistoryImporter implements IHistoryImporter {
 		$ref->setRefHash(ImportRef::hashRef(ImportRef::KIND_PARTICIPANT, $room->getId(), $participant->userId));
 		$ref->setRoomId($room->getId());
 		$ref->setObjectId($attendee->getId());
+		$ref->setParentId($lastReadMessage);
 		$ref->applyParticipantState($participant);
 		$this->refMapper->insert($ref);
 
@@ -1458,12 +1466,31 @@ class HistoryImporter implements IHistoryImporter {
 	}
 
 	/**
+	 * The read marker to set, unless the person has read further in Talk since
+	 * the import set it, or marked messages as unread and the source has
+	 * nothing new
+	 *
+	 * @return ?int null to keep the current one
+	 */
+	private function chooseReadMarker(Attendee $attendee, ImportRef $ref, ?int $lastReadMessage): ?int {
+		$current = $attendee->getLastReadMessage();
+		if ($lastReadMessage === null || $lastReadMessage === $current || $lastReadMessage === $ref->getParentId()
+			|| ($lastReadMessage < $current && $current !== $ref->getParentId())) {
+			return null;
+		}
+		$ref->setParentId($lastReadMessage);
+		$this->refMapper->update($ref);
+		return $lastReadMessage;
+	}
+
+	/**
 	 * The personal state is only set when it changed in the source, so what
 	 * the person changed in Talk stays
 	 *
+	 * @param ?int $lastReadMessage the new read marker, null to keep it
 	 * @return bool whether something changed
 	 */
-	private function updateAttendee(Room $room, Attendee $attendee, ImportRef $ref, ImportParticipant $participant): bool {
+	private function updateAttendee(Room $room, Attendee $attendee, ImportRef $ref, ImportParticipant $participant, ?int $lastReadMessage): bool {
 		$participantType = $room->getType() === Room::TYPE_ONE_TO_ONE ? Participant::OWNER : $participant->participantType;
 		$attendee->setParticipantType($participantType);
 		$attendee->setHistorySince($participant->historySince?->getTimestamp() ?? 0);
@@ -1483,8 +1510,8 @@ class HistoryImporter implements IHistoryImporter {
 		} elseif ($muted === false && $attendee->getNotificationLevel() === Participant::NOTIFY_NEVER) {
 			$attendee->setNotificationLevel(Participant::NOTIFY_DEFAULT);
 		}
-		if ($participant->lastRead !== null) {
-			$attendee->setLastReadMessage($this->getLastMessageIdUntil($room, $participant->lastRead));
+		if ($lastReadMessage !== null) {
+			$attendee->setLastReadMessage($lastReadMessage);
 		}
 
 		if ($attendee->getUpdatedFields() === []) {
@@ -1616,24 +1643,35 @@ class HistoryImporter implements IHistoryImporter {
 	 * finish() move on to the newest imported message
 	 */
 	private function advanceReadMarkers(string $app, Room $room, int $previousNewest, int $newest): void {
-		$attendeeIds = array_map(
-			static fn (ImportRef $ref): int => $ref->getObjectId(),
-			$this->refMapper->findAllInRoom($app, ImportRef::KIND_PARTICIPANT, $room->getId()),
-		);
-		if ($attendeeIds === []) {
-			return;
+		$refs = [];
+		foreach ($this->refMapper->findAllInRoom($app, ImportRef::KIND_PARTICIPANT, $room->getId()) as $ref) {
+			$refs[$ref->getObjectId()] = $ref;
+		}
+
+		$attendeeIds = [];
+		$setByImport = [];
+		foreach ($this->attendeeMapper->getActorsByType($room->getId(), Attendee::ACTOR_USERS) as $attendee) {
+			$ref = $refs[$attendee->getId()] ?? null;
+			$marker = $attendee->getLastReadMessage();
+			if ($ref === null || $marker < $previousNewest || $marker >= $newest) {
+				continue;
+			}
+			$attendeeIds[] = $attendee->getId();
+			if ($marker === $ref->getParentId()) {
+				$setByImport[] = $attendee->getId();
+			}
 		}
 
 		$update = $this->db->getQueryBuilder();
 		$update->update('talk_attendees')
 			->set('last_read_message', $update->createNamedParameter($newest, IQueryBuilder::PARAM_INT))
 			->where($update->expr()->in('id', $update->createParameter('ids')))
-			->andWhere($update->expr()->gte('last_read_message', $update->createNamedParameter($previousNewest, IQueryBuilder::PARAM_INT)))
 			->andWhere($update->expr()->lt('last_read_message', $update->createNamedParameter($newest, IQueryBuilder::PARAM_INT)));
 		foreach (array_chunk($attendeeIds, IQueryBuilder::MAX_IN_PARAMETERS) as $chunk) {
 			$update->setParameter('ids', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
 			$update->executeStatement();
 		}
+		$this->refMapper->setReadMarker($app, $room->getId(), $setByImport, $newest);
 	}
 
 	private function clearChatCaches(Room $room): void {

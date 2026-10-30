@@ -20,8 +20,8 @@ use OCP\DB\Types;
  * - message: object ID is the message ID, sha256 the canonical hash as
  *   written, owner ID the account that wrote it, details the ref of its
  *   parent and the IDs of the other comments the message consists of
- * - participant: ref is the user ID, object ID the attendee ID, details the
- *   personal state the import applied last
+ * - participant: ref is the user ID, object ID the attendee ID, parent ID
+ *   the read marker and details the personal state the import set last
  * - actor: ref is the placeholder ID, display name its name
  * - share: ref is the file ID, object ID the room share ID
  *

@@ -843,6 +843,55 @@ class HistoryImporterTest extends ImportTestCase {
 		$this->assertSame(0, $this->participant($room, $bob)->getAttendee()->getHistorySince());
 	}
 
+	public function testReactionsDontCountForReadMarkers(): void {
+		$service = $this->createUser('service');
+		$alice = $this->createUser('alice');
+		$bob = $this->createUser('bob');
+		$room = $this->createGroupRoom($service);
+		$written = $this->importer->importMessages(self::APP, $room, [
+			$this->text('m1', $this->user($service), '2024-01-02T10:00:00Z', 'One', reactions: [
+				new ImportReaction($this->user($service), '👍', new \DateTimeImmutable('2024-01-02T12:00:00Z')),
+			]),
+			$this->text('m2', $this->user($service), '2024-01-02T11:00:00Z', 'Two'),
+		]);
+		$this->importer->setParticipants(self::APP, $room, [
+			new ImportParticipant($alice, lastRead: new \DateTimeImmutable('2024-01-02T12:30:00Z')),
+			new ImportParticipant($bob, historySince: new \DateTimeImmutable('2024-01-02T12:30:00Z'), lastRead: new \DateTimeImmutable('2024-01-01T00:00:00Z')),
+		]);
+
+		$this->assertSame($written[1]->id, $this->participant($room, $alice)->getAttendee()->getLastReadMessage());
+		$this->assertSame($written[1]->id, $this->participant($room, $bob)->getAttendee()->getLastReadMessage());
+	}
+
+	public function testRepeatedParticipantsKeepWhatWasReadInTalk(): void {
+		$service = $this->createUser('service');
+		$alice = $this->createUser('alice');
+		$bob = $this->createUser('bob');
+		$room = $this->createGroupRoom($service);
+		$participants = [
+			new ImportParticipant($alice, lastRead: new \DateTimeImmutable('2024-01-02T09:00:30Z')),
+			new ImportParticipant($bob, lastRead: new \DateTimeImmutable('2024-01-02T09:00:30Z')),
+		];
+		$this->importer->setParticipants(self::APP, $room, $participants);
+		$written = $this->importer->importMessages(self::APP, $room, [
+			$this->text('m1', $this->user($service), '2024-01-02T09:00:00Z', 'One'),
+			$this->text('m2', $this->user($service), '2024-01-02T09:01:00Z', 'Two'),
+		]);
+		$this->importer->finish(self::APP, $room);
+		$this->importer->setParticipants(self::APP, $room, $participants);
+		$this->assertSame($written[0]->id, $this->participant($room, $alice)->getAttendee()->getLastReadMessage(), 'nobody read it in Talk, so the source decides');
+
+		Server::get(\OCA\Talk\Service\ParticipantService::class)->updateLastReadMessage($this->participant($room, $alice), $written[1]->id);
+		$this->importer->setParticipants(self::APP, $room, $participants);
+
+		$this->assertSame($written[1]->id, $this->participant($room, $alice)->getAttendee()->getLastReadMessage());
+		$this->assertSame($written[0]->id, $this->participant($room, $bob)->getAttendee()->getLastReadMessage());
+
+		Server::get(\OCA\Talk\Service\ParticipantService::class)->updateLastReadMessage($this->participant($room, $bob), 0);
+		$this->importer->setParticipants(self::APP, $room, $participants);
+		$this->assertSame(0, $this->participant($room, $bob)->getAttendee()->getLastReadMessage(), 'marked as unread in Talk');
+	}
+
 	public function testListMessagesPages(): void {
 		$service = $this->createUser('service');
 		$room = $this->createGroupRoom($service);
@@ -1093,6 +1142,25 @@ class HistoryImporterTest extends ImportTestCase {
 
 		$this->assertSame($results[0]->id, $this->freshRoom($room)->getLastMessageId());
 		$this->assertSame('2024-01-02T09:00:00+00:00', $this->freshRoom($room)->getLastActivity()?->format(\DATE_ATOM));
+	}
+
+	public function testHiddenHistoryIsNeverUnread(): void {
+		$service = $this->createUser('service');
+		$bob = $this->createUser('bob');
+		$room = $this->createGroupRoom($service);
+		$written = $this->importer->importMessages(self::APP, $room, [
+			$this->text('m1', $this->user($service), '2024-01-01T09:00:00Z', 'One'),
+			$this->text('m2', $this->user($service), '2024-01-02T09:00:00Z', 'Two'),
+			$this->text('m3', $this->user($service), '2024-01-05T09:00:00Z', 'Three'),
+		]);
+
+		$this->importer->setParticipants(self::APP, $room, [
+			new ImportParticipant($bob, historySince: new \DateTimeImmutable('2024-01-03T00:00:00Z'), lastRead: new \DateTimeImmutable('2024-01-01T12:00:00Z')),
+		]);
+
+		$attendee = $this->participant($room, $bob)->getAttendee();
+		$this->assertSame($written[1]->id, $attendee->getLastReadMessage());
+		$this->assertSame(1, Server::get(ChatManager::class)->getUnreadCount($this->freshRoom($room), $attendee->getLastReadMessage()));
 	}
 
 	public function testFinishAdvancesReadMarkersOverLaterImports(): void {

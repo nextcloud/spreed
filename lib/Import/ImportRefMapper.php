@@ -146,6 +146,26 @@ class ImportRefMapper extends QBMapper {
 	}
 
 	/**
+	 * Records the read marker the import set for participants
+	 *
+	 * @param list<int> $attendeeIds
+	 */
+	public function setReadMarker(string $app, int $roomId, array $attendeeIds, int $messageId): void {
+		$query = $this->db->getQueryBuilder();
+		$query->update($this->getTableName())
+			->set('parent_id', $query->createNamedParameter($messageId, IQueryBuilder::PARAM_INT))
+			->where($query->expr()->eq('room_id', $query->createNamedParameter($roomId, IQueryBuilder::PARAM_INT)))
+			->andWhere($query->expr()->eq('kind', $query->createNamedParameter(ImportRef::KIND_PARTICIPANT)))
+			->andWhere($query->expr()->in('object_id', $query->createParameter('ids')))
+			->andWhere($query->expr()->eq('app', $query->createNamedParameter($app)));
+
+		foreach (array_chunk($attendeeIds, IQueryBuilder::MAX_IN_PARAMETERS) as $chunk) {
+			$query->setParameter('ids', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
+			$query->executeStatement();
+		}
+	}
+
+	/**
 	 * Message refs of the room by message ID, for paging
 	 *
 	 * @return list<ImportRef>

@@ -25,7 +25,7 @@ final class ImportParticipant {
 	 * @param ?bool $archived the conversation is archived (hidden) for the person
 	 * @param ?bool $muted notifications of the conversation are off ({@see Participant::NOTIFY_NEVER})
 	 * @param ?bool $favorite the conversation is a favorite (pinned)
-	 * @param ?\DateTimeImmutable $lastRead messages up to this time count as read; null: everything imported is read
+	 * @param ?\DateTimeImmutable $lastRead messages up to this time count as read, unless the person has read further in Talk; null: everything imported is read
 	 */
 	public function __construct(
 		public readonly string $userId,
