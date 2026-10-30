@@ -333,6 +333,7 @@ class AttendeeMapper extends QBMapper {
 			'hidden_pinned_id' => (int)$row['hidden_pinned_id'],
 			'has_scheduled_messages' => (int)$row['has_scheduled_messages'],
 			'mute_until' => (int)$row['mute_until'],
+			'history_since' => (int)$row['history_since'],
 		]);
 	}
 }

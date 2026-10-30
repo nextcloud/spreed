@@ -510,6 +510,7 @@ class ChatManagerTest extends TestCase {
 			'hidden_pinned_id' => 0,
 			'has_scheduled_messages' => 0,
 			'mute_until' => 0,
+			'history_since' => 0,
 		]);
 		$chat = $this->createMock(Room::class);
 		$chat->expects($this->any())
@@ -594,6 +595,7 @@ class ChatManagerTest extends TestCase {
 			'hidden_pinned_id' => 0,
 			'has_scheduled_messages' => 0,
 			'mute_until' => 0,
+			'history_since' => 0,
 		]);
 		$chat = $this->createMock(Room::class);
 		$chat->expects($this->any())
@@ -698,6 +700,7 @@ class ChatManagerTest extends TestCase {
 			'hidden_pinned_id' => 0,
 			'has_scheduled_messages' => 0,
 			'mute_until' => 0,
+			'history_since' => 0,
 		]);
 		$chat = $this->createMock(Room::class);
 		$chat->expects($this->any())
@@ -876,6 +879,7 @@ class ChatManagerTest extends TestCase {
 			'hidden_pinned_id' => 0,
 			'has_scheduled_messages' => 0,
 			'mute_until' => 0,
+			'history_since' => 0,
 		]);
 		$chat = $this->createMock(Room::class);
 		$chat->expects($this->any())

@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\Talk\Service;
 
 use OCA\Talk\Chat\ChatManager;
+use OCA\Talk\Chat\HistoryVisibility;
 use OCA\Talk\Chat\MessageParser;
 use OCA\Talk\Exceptions\ParticipantNotFoundException;
 use OCA\Talk\Exceptions\RoomNotFoundException;
@@ -55,6 +56,9 @@ class PrivateReplyService {
 				throw new \InvalidArgumentException('reply-to');
 			}
 			$parent = $this->chatManager->getParentComment($sourceRoom, (string)$replyTo);
+			if (!HistoryVisibility::isVisible($sourceParticipant, $parent)) {
+				throw new \InvalidArgumentException('reply-to');
+			}
 		} catch (RoomNotFoundException|ParticipantNotFoundException|NotFoundException) {
 			throw new \InvalidArgumentException('reply-to');
 		}

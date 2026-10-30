@@ -10,6 +10,7 @@ namespace OCA\Talk\Signaling;
 
 use OCA\Talk\AppInfo\Application;
 use OCA\Talk\Chat\ChatManager;
+use OCA\Talk\Chat\CommentsManager;
 use OCA\Talk\Chat\MessageParser;
 use OCA\Talk\Config;
 use OCA\Talk\Events\AMessageSentEvent;
@@ -45,6 +46,7 @@ use OCA\Talk\Model\BreakoutRoom;
 use OCA\Talk\Model\Message;
 use OCA\Talk\Model\Poll;
 use OCA\Talk\Model\Session;
+use OCA\Talk\Model\Thread;
 use OCA\Talk\Participant;
 use OCA\Talk\Room;
 use OCA\Talk\Service\ParticipantService;
@@ -54,6 +56,7 @@ use OCA\Talk\Service\ThreadService;
 use OCA\Talk\Webinary;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\Comments\IComment;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
 use OCP\L10N\IFactory;
@@ -117,6 +120,7 @@ class Listener implements IEventListener {
 		private readonly ThreadService $threadService,
 		private readonly IFactory $l10nFactory,
 		private readonly PollService $pollService,
+		private readonly CommentsManager $commentsManager,
 	) {
 	}
 
@@ -533,10 +537,16 @@ class Listener implements IEventListener {
 		} catch (DoesNotExistException) {
 			$thread = null;
 		}
+
+		$parent = $event->getParent();
+		if ($this->isBeforeHistoryOfSomeone($room, $parent, $thread)) {
+			$this->externalSignaling->sendRoomMessage($room, $data);
+			return;
+		}
+
 		$data['chat']['comment'] = $message->toArray('json', $thread);
 		$data['chat']['comment']['lastCommonRead'] = $this->participantService->getLastCommonReadChatMessage($room);
 
-		$parent = $event->getParent();
 		if ($parent !== null) {
 			$parentMessage = $this->messageParser->createMessage($event->getRoom(), null, $parent, $l10n);
 			$this->messageParser->parseMessage($parentMessage);
@@ -598,6 +608,14 @@ class Listener implements IEventListener {
 			return;
 		}
 
+		$parent = $event->getParent();
+		$isPollUpdate = $messageType === 'poll_voted' || $messageType === 'poll_closed';
+		if ($this->isBeforeHistoryOfSomeone($room, $parent, $thread)
+			|| ($isPollUpdate && $this->participantService->getLatestHistorySince($room) > 0)) {
+			$this->externalSignaling->sendRoomMessage($room, $data);
+			return;
+		}
+
 		$data['chat']['comment'] = $message->toArray('json', $thread);
 		$data['chat']['comment']['lastCommonRead'] = $this->participantService->getLastCommonReadChatMessage($room);
 
@@ -641,7 +659,6 @@ class Listener implements IEventListener {
 			return;
 		}
 
-		$parent = $event->getParent();
 		if ($parent !== null) {
 			$parentMessage = $this->messageParser->createMessage($event->getRoom(), null, $parent, $l10n);
 			$this->messageParser->parseMessage($parentMessage);
@@ -673,6 +690,11 @@ class Listener implements IEventListener {
 			$thread = $this->threadService->findByThreadId($room->getId(), (int)$threadId);
 		} catch (DoesNotExistException) {
 			$thread = null;
+		}
+
+		if ($this->isBeforeHistoryOfSomeone($room, $comment, $thread)) {
+			$this->externalSignaling->sendRoomMessage($room, $data);
+			return;
 		}
 
 		$reactions = $comment->getReactions();
@@ -717,5 +739,30 @@ class Listener implements IEventListener {
 
 		$data['chat']['comment']['parent'] = $message->toArray('json', $thread);
 		$this->externalSignaling->sendRoomMessage($room, $data);
+	}
+
+	/**
+	 * Whether the history of someone in the conversation starts after the
+	 * message or after the first message of the thread, so that they can
+	 * not be sent to everyone in the conversation
+	 */
+	protected function isBeforeHistoryOfSomeone(Room $room, ?IComment $message, ?Thread $thread): bool {
+		if ($message === null && $thread === null) {
+			return false;
+		}
+
+		$historySince = $this->participantService->getLatestHistorySince($room);
+		if ($historySince === 0) {
+			return false;
+		}
+		if ($message !== null && $message->getCreationDateTime()->getTimestamp() < $historySince) {
+			return true;
+		}
+		if ($thread === null || $thread->getId() === (int)$message?->getId()) {
+			return false;
+		}
+
+		$firstMessage = $this->commentsManager->getCommentsById([(string)$thread->getId()])[$thread->getId()] ?? null;
+		return $firstMessage === null || $firstMessage->getCreationDateTime()->getTimestamp() < $historySince;
 	}
 }

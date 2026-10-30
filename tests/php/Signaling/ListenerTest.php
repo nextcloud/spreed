@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace OCA\Talk\Tests\php\Signaling;
 
 use OCA\Talk\Chat\ChatManager;
+use OCA\Talk\Chat\CommentsManager;
 use OCA\Talk\Chat\MessageParser;
 use OCA\Talk\Config;
 use OCA\Talk\Events\ARoomModifiedEvent;
@@ -91,6 +92,7 @@ class ListenerTest extends TestCase {
 			$this->threadService,
 			$this->l10nFactory,
 			$this->pollService,
+			$this->createMock(CommentsManager::class),
 		);
 	}
 
@@ -720,6 +722,7 @@ class ListenerTest extends TestCase {
 			$this->threadService,
 			$this->l10nFactory,
 			new PollService($this->createMock(IDBConnection::class), $pollMapper, $voteMapper),
+			$this->createMock(CommentsManager::class),
 		);
 
 		$this->backendNotifier->expects($this->once())

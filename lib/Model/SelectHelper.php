@@ -117,6 +117,7 @@ class SelectHelper {
 			$alias . 'hidden_pinned_id',
 			$alias . 'has_scheduled_messages',
 			$alias . 'mute_until',
+			$alias . 'history_since',
 		])->selectAlias($alias . 'id', 'a_id');
 	}
 
