@@ -213,6 +213,30 @@ class ImportRefMapper extends QBMapper {
 	}
 
 	/**
+	 * IDs of the conversations a history import manages, of any app
+	 *
+	 * @param ?int $roomId only this conversation, null for all
+	 * @return array<int, true>
+	 */
+	public function getImportedRoomIds(?int $roomId = null): array {
+		$query = $this->db->getQueryBuilder();
+		$query->select('object_id')
+			->from($this->getTableName())
+			->where($query->expr()->eq('kind', $query->createNamedParameter(ImportRef::KIND_ROOM)));
+		if ($roomId !== null) {
+			$query->andWhere($query->expr()->eq('room_id', $query->createNamedParameter($roomId, IQueryBuilder::PARAM_INT)));
+		}
+
+		$roomIds = [];
+		$result = $query->executeQuery();
+		while ($row = $result->fetchAssociative()) {
+			$roomIds[(int)$row['object_id']] = true;
+		}
+		$result->closeCursor();
+		return $roomIds;
+	}
+
+	/**
 	 * Display names of placeholder actors by their ID, from any importing app
 	 *
 	 * @param list<string> $actorIds
