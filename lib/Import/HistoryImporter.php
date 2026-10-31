@@ -168,6 +168,7 @@ class HistoryImporter implements IHistoryImporter {
 				$ref->setRoomId($room->getId());
 				$ref->setObjectId($room->getId());
 				$ref->setOwnerId($ownerUid);
+				$ref->setLastWrite($this->timeFactory->getTime());
 				$this->refMapper->insert($ref);
 
 				if ($type === Room::TYPE_GROUP) {
@@ -272,7 +273,10 @@ class HistoryImporter implements IHistoryImporter {
 		$results = [];
 		$changes = ['added' => 0, 'updated' => 0, 'removed' => 0];
 		$accessChanged = [];
-		$this->atomic(function () use ($app, $room, $validated, $seen, $banned, $existing, $managed, &$results, &$changes, &$accessChanged): void {
+		$roomRef = $this->getRoomRef($app, $room);
+		$previousNewest = $roomRef->getParentId();
+		$newestImported = $this->getNewestImportedMessageId($app, $room);
+		$this->atomic(function () use ($app, $room, $roomRef, $previousNewest, $newestImported, $validated, $seen, $banned, $existing, $managed, &$results, &$changes, &$accessChanged): void {
 			$newestMessageId = null;
 			foreach ($validated as $participant) {
 				$userId = $participant->userId;
@@ -302,6 +306,8 @@ class HistoryImporter implements IHistoryImporter {
 				} elseif ($attendee === null) {
 					$newestMessageId ??= $this->getNewestMessageId($room);
 					$lastRead = $newestMessageId;
+				} elseif ($attendee->getLastReadMessage() >= $previousNewest && $attendee->getLastReadMessage() < $newestImported) {
+					$lastRead = $newestImported;
 				}
 				if ($participant->historySince !== null) {
 					// Messages the person may not see never count as unread
@@ -335,6 +341,10 @@ class HistoryImporter implements IHistoryImporter {
 				}
 				$this->refMapper->delete($ref);
 			}
+
+			$roomRef->setParentId($newestImported);
+			$roomRef->setLastWrite($this->timeFactory->getTime());
+			$this->refMapper->update($roomRef);
 		}, $this->db);
 
 		$this->updateShareAccess(array_keys($accessChanged));
@@ -566,8 +576,9 @@ class HistoryImporter implements IHistoryImporter {
 			if ($newestImported > $previousNewest) {
 				$this->advanceReadMarkers($app, $room, $previousNewest, $newestImported);
 				$roomRef->setParentId($newestImported);
-				$this->refMapper->update($roomRef);
 			}
+			$roomRef->setLastWrite($this->timeFactory->getTime());
+			$this->refMapper->update($roomRef);
 		}, $this->db);
 
 		$this->clearChatCaches($room);

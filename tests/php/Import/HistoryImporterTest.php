@@ -17,12 +17,15 @@ use OCA\Talk\Chat\ReactionManager;
 use OCA\Talk\Events\AAttendeeRemovedEvent;
 use OCA\Talk\Exceptions\ParticipantNotFoundException;
 use OCA\Talk\Import\CanonicalForm;
+use OCA\Talk\Import\HistoryImporter;
 use OCA\Talk\Import\ImportedShares;
 use OCA\Talk\Import\ImportException;
 use OCA\Talk\Import\ImportMessage;
 use OCA\Talk\Import\ImportMessageStat;
 use OCA\Talk\Import\ImportParticipant;
 use OCA\Talk\Import\ImportReaction;
+use OCA\Talk\Import\ImportRef;
+use OCA\Talk\Import\ImportRefMapper;
 use OCA\Talk\Import\ImportResult;
 use OCA\Talk\Manager;
 use OCA\Talk\Model\Attachment;
@@ -211,6 +214,35 @@ class HistoryImporterTest extends ImportTestCase {
 		Server::get(\OCA\Talk\Service\RoomService::class)->setObject($meeting, Room::OBJECT_TYPE_EVENT, '1577865600#1577869200');
 		self::invokePrivate(Server::get(ExpireObjectRooms::class), 'executeRetention', [Room::OBJECT_TYPE_EVENT, 24 * 3600]);
 		$this->assertSame($meeting->getToken(), $this->freshRoom($meeting)->getToken());
+	}
+
+	public function testLastImportWriteIsRecorded(): void {
+		$service = $this->createUser('service');
+		$alice = $this->createUser('alice');
+		$room = $this->createGroupRoom($service);
+		$this->importer->importMessages(self::APP, $room, [$this->text('m1', $this->user($service), '2020-01-02T09:00:00Z', 'Old')]);
+		$mapper = Server::get(\OCA\Talk\Import\ImportRefMapper::class);
+
+		$created = $mapper->getLastWrites([$room->getId()])[$room->getId()];
+		$this->assertEqualsWithDelta(time(), $created, 60);
+
+		$this->setLastWrite($room, 1000);
+		$this->importer->finish(self::APP, $room);
+		$this->assertEqualsWithDelta(time(), $mapper->getLastWrites([$room->getId()])[$room->getId()], 60, 'finish() counts as a write');
+
+		$this->setLastWrite($room, 1000);
+		$this->importer->setParticipants(self::APP, $room, [new ImportParticipant($alice)]);
+		$this->assertEqualsWithDelta(time(), $mapper->getLastWrites([$room->getId()])[$room->getId()], 60, 'the switch-over counts as a write');
+		$this->assertSame([], $mapper->getLastWrites([PHP_INT_MAX]));
+	}
+
+	private function setLastWrite(Room $room, int $time): void {
+		$update = $this->db->getQueryBuilder();
+		$update->update('talk_import_refs')
+			->set('details', $update->createNamedParameter(json_encode(['lastWrite' => $time])))
+			->where($update->expr()->eq('kind', $update->createNamedParameter('room')))
+			->andWhere($update->expr()->eq('room_id', $update->createNamedParameter($room->getId())));
+		$update->executeStatement();
 	}
 
 	private function expectExceptionObjectRoomGone(Room $room): void {
@@ -1274,6 +1306,107 @@ class HistoryImporterTest extends ImportTestCase {
 		$this->importer->setParticipants(self::APP, $room, [
 			new ImportParticipant($bob, lastRead: new \DateTimeImmutable('2024-01-02T12:00:00+02:00')),
 		]);
+		$this->assertSame($written[0]->id, $this->participant($room, $bob)->getAttendee()->getLastReadMessage());
+	}
+
+	public function testFirstFinishKeepsUnreadMessagesOfTheSource(): void {
+		$service = $this->createUser('service');
+		$alice = $this->createUser('alice');
+		$bob = $this->createUser('bob');
+		$room = $this->createGroupRoom($service);
+		$first = $this->importer->importMessages(self::APP, $room, [
+			$this->text('m1', $this->user($service), '2024-01-02T09:00:00Z', 'One'),
+			$this->text('m2', $this->user($service), '2024-01-02T09:01:00Z', 'Two'),
+		]);
+		$this->importer->setParticipants(self::APP, $room, [
+			new ImportParticipant($service, Participant::OWNER),
+			new ImportParticipant($alice),
+			new ImportParticipant($bob, lastRead: new \DateTimeImmutable('2024-01-02T09:00:30Z')),
+		]);
+		$this->assertSame($first[1]->id, $this->participant($room, $service)->getAttendee()->getLastReadMessage(), 'the owner was a participant before the messages');
+		$later = $this->importer->importMessages(self::APP, $room, [
+			$this->text('m3', $this->user($service), '2024-01-03T09:00:00Z', 'Three'),
+		]);
+		$this->importer->finish(self::APP, $room);
+
+		$this->assertSame($later[0]->id, $this->participant($room, $service)->getAttendee()->getLastReadMessage(), 'had read everything imported');
+		$this->assertSame($later[0]->id, $this->participant($room, $alice)->getAttendee()->getLastReadMessage(), 'had read everything imported');
+		$this->assertSame($first[0]->id, $this->participant($room, $bob)->getAttendee()->getLastReadMessage(), 'keeps the unread messages of the source');
+	}
+
+	public function testLaterRoundsKeepUnreadMessagesOfTheSource(): void {
+		$service = $this->createUser('service');
+		$alice = $this->createUser('alice');
+		$bob = $this->createUser('bob');
+		$room = $this->createGroupRoom($service);
+		$this->importer->importMessages(self::APP, $room, [
+			$this->text('m1', $this->user($service), '2024-01-02T09:00:00Z', 'One'),
+		]);
+		$this->importer->setParticipants(self::APP, $room, [
+			new ImportParticipant($alice),
+			new ImportParticipant($bob, lastRead: new \DateTimeImmutable('2024-01-02T10:00:00Z')),
+		]);
+		$this->importer->finish(self::APP, $room);
+
+		$later = $this->importer->importMessages(self::APP, $room, [
+			$this->text('m2', $this->user($service), '2024-01-03T09:00:00Z', 'Two'),
+			$this->text('m3', $this->user($service), '2024-01-03T09:01:00Z', 'Three'),
+		]);
+		$this->importer->setParticipants(self::APP, $room, [
+			new ImportParticipant($alice),
+			new ImportParticipant($bob, lastRead: new \DateTimeImmutable('2024-01-03T09:00:30Z')),
+		]);
+		$this->importer->finish(self::APP, $room);
+
+		$this->assertSame($later[1]->id, $this->participant($room, $alice)->getAttendee()->getLastReadMessage(), 'had read everything imported');
+		$this->assertSame($later[0]->id, $this->participant($room, $bob)->getAttendee()->getLastReadMessage(), 'keeps the unread messages of the source');
+	}
+
+	public function testMessagesImportedWhileParticipantsAreSetAreRead(): void {
+		$service = $this->createUser('service');
+		$bob = $this->createUser('bob');
+		$room = $this->createGroupRoom($service);
+		$this->importer->importMessages(self::APP, $room, [
+			$this->text('m1', $this->user($service), '2024-01-02T09:00:00Z', 'One'),
+		]);
+
+		// Another worker imports a message after the read marker was chosen
+		$later = [];
+		$refMapper = $this->getMockBuilder(ImportRefMapper::class)
+			->setConstructorArgs([$this->db])
+			->onlyMethods(['insert'])
+			->getMock();
+		$refMapper->method('insert')->willReturnCallback(function (ImportRef $ref) use ($room, $service, &$later): ImportRef {
+			$later = $this->importer->importMessages(self::APP, $room, [
+				$this->text('m2', $this->user($service), '2024-01-02T09:01:00Z', 'Two'),
+			]);
+			return Server::get(ImportRefMapper::class)->insert($ref);
+		});
+		$other = new HistoryImporter(...array_map(
+			static fn (\ReflectionParameter $parameter): object => $parameter->getName() === 'refMapper' ? $refMapper : Server::get((string)$parameter->getType()),
+			(new \ReflectionMethod(HistoryImporter::class, '__construct'))->getParameters(),
+		));
+		$other->setParticipants(self::APP, $room, [new ImportParticipant($bob)]);
+		$this->importer->finish(self::APP, $room);
+
+		$this->assertSame($later[0]->id, $this->participant($room, $bob)->getAttendee()->getLastReadMessage());
+	}
+
+	public function testParallelImportersShareTheReadMarkerState(): void {
+		$service = $this->createUser('service');
+		$bob = $this->createUser('bob');
+		$other = clone $this->importer;
+		$room = $this->createGroupRoom($service);
+		$written = $this->importer->importMessages(self::APP, $room, [
+			$this->text('m1', $this->user($service), '2024-01-02T09:00:00Z', 'One'),
+			$this->text('m2', $this->user($service), '2024-01-02T09:01:00Z', 'Two'),
+		]);
+		$other->setParticipants(self::APP, $room, [new ImportParticipant($bob, lastRead: new \DateTimeImmutable('2024-01-02T09:00:30Z'))]);
+		$this->importer->importMessages(self::APP, $room, [
+			$this->text('m3', $this->user($service), '2024-01-02T09:02:00Z', 'Three'),
+		]);
+		$this->importer->finish(self::APP, $room);
+
 		$this->assertSame($written[0]->id, $this->participant($room, $bob)->getAttendee()->getLastReadMessage());
 	}
 }

@@ -16,7 +16,9 @@ use OCP\DB\Types;
  * Something a history import wrote, found again by the importing app's ref
  *
  * - room: object ID is the room ID, owner ID the importing account, parent
- *   ID the newest imported message at the last finish()
+ *   ID the newest imported message the read markers were set for (every
+ *   setParticipants() and finish()), details the time the import last wrote
+ *   to it (creation, participants, finish())
  * - message: object ID is the message ID, sha256 the canonical hash as
  *   written, owner ID the account that wrote it, details the ref of its
  *   parent and the IDs of the other comments the message consists of
@@ -119,6 +121,18 @@ class ImportRef extends SnowflakeAwareEntity {
 
 	public function setAuthor(ImportActor $author): void {
 		$this->setOwnerId($author->type === Attendee::ACTOR_USERS ? $author->id : null);
+	}
+
+	/**
+	 * Unix time the import last wrote to a conversation, 0 when unknown
+	 */
+	public function getLastWrite(): int {
+		$decoded = json_decode((string)$this->details, true);
+		return is_array($decoded) ? (int)($decoded['lastWrite'] ?? 0) : 0;
+	}
+
+	public function setLastWrite(int $time): void {
+		$this->setDetails(json_encode(['lastWrite' => $time], JSON_THROW_ON_ERROR));
 	}
 
 	/**
