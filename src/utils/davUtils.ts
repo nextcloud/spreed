@@ -6,7 +6,7 @@
 import { getCurrentUser } from '@nextcloud/auth'
 import { defaultRemoteURL } from '@nextcloud/files/dav'
 import { encodePath } from '@nextcloud/paths'
-import { generateUrl, getBaseUrl } from '@nextcloud/router'
+import { generateOcsUrl, generateUrl, getBaseUrl } from '@nextcloud/router'
 
 /**
  * Generate a WebDAV url to a user files
@@ -64,6 +64,21 @@ function parsePublicShareLink(shareLink: string) {
  */
 export function isFederatedShareLink(shareLink: string | undefined): boolean {
 	return !!shareLink && new URL(shareLink).searchParams.has(FEDERATION_AUTH_PARAMETER)
+}
+
+/**
+ * Generate the link that opens a file of a federated share in the file viewer of the host server
+ *
+ * @param shareLink - The public share link of the federated file, with the auth parameter
+ * @param fileId - The file ID on the host server
+ * @param path - The file path relative to the share, e.g., /Media/photo.jpg
+ */
+export function generateFederatedFileViewerUrl(shareLink: string, fileId: string | number, path: string = ''): string {
+	const url = new URL(shareLink)
+	url.pathname = url.pathname.replace(/\/$/, '') + '/' + fileId
+	url.searchParams.set('dir', path.substring(0, path.lastIndexOf('/')) || '/')
+	url.searchParams.set('openfile', 'true')
+	return url.href
 }
 
 /**
@@ -131,4 +146,29 @@ export function generatePublicSharePreviewUrl(shareLink: string, path: string, {
 		etag,
 	}, baseUrl ? { baseURL: baseUrl } : undefined)
 	return federationAuth ? url + '&' + FEDERATION_AUTH_PARAMETER + '=' + encodeURIComponent(federationAuth) : url
+}
+
+/**
+ * Generate a preview link for the file of a chat message
+ * Used in federated conversations, where the own server proxies the preview from the host
+ *
+ * @param token - The conversation token
+ * @param messageId - The message id
+ * @param size - The preview size, both -1 for the largest preview
+ * @param size.x - The preview width, -1 to keep the aspect ratio
+ * @param size.y - The preview height, -1 to keep the aspect ratio
+ */
+export function generateMessageFilePreviewUrl(token: string, messageId: string | number, { x, y }: { x: number, y: number }) {
+	return generateOcsUrl('/apps/spreed/api/v1/chat/{token}/{messageId}/file/preview?x={x}&y={y}', { token, messageId, x, y })
+}
+
+/**
+ * Generate a content link for the media file of a chat message
+ * Used in federated conversations, where the own server proxies the file from the host
+ *
+ * @param token - The conversation token
+ * @param messageId - The message id
+ */
+export function generateMessageFileContentUrl(token: string, messageId: string | number) {
+	return generateOcsUrl('/apps/spreed/api/v1/chat/{token}/{messageId}/file/content', { token, messageId })
 }

@@ -130,7 +130,7 @@ import { useActorStore } from '../../../../../stores/actor.ts'
 import { useSharedItemsStore } from '../../../../../stores/sharedItems.ts'
 import { useUploadStore } from '../../../../../stores/upload.ts'
 import { isClassifiedConversation } from '../../../../../utils/conversation.ts'
-import { generatePreviewUrl, generatePublicShareDownloadUrl, generatePublicSharePreviewUrl, isFederatedShareLink } from '../../../../../utils/davUtils.ts'
+import { generateFederatedFileViewerUrl, generateMessageFileContentUrl, generateMessageFilePreviewUrl, generatePreviewUrl, generatePublicShareDownloadUrl, generatePublicSharePreviewUrl, isFederatedShareLink } from '../../../../../utils/davUtils.ts'
 import { getFileExtension, sanitizeFileName } from '../../../../../utils/fileUpload.ts'
 import { canPlayAudio } from '../../../../../utils/sounds.js'
 
@@ -314,6 +314,7 @@ export default {
 					path: this.file.path,
 					link: this.file.link,
 					localUrl: this.fallbackLocalUrl,
+					token: this.token,
 					messageId: Number(this.messageId),
 					showFileName: this.shouldShowFileDetail && !this.isVoiceMessage,
 				}
@@ -321,7 +322,7 @@ export default {
 				return
 			}
 			return {
-				href: this.file.link,
+				href: this.openLink,
 				target: '_blank',
 				rel: 'noopener noreferrer',
 			}
@@ -456,13 +457,21 @@ export default {
 			return this.previewImageUrl
 		},
 
-		usePublicShareLink() {
-			return this.actorStore.userId === null || isFederatedShareLink(this.file.link)
+		isFederatedFile() {
+			return isFederatedShareLink(this.file.link)
+		},
+
+		openLink() {
+			return this.isFederatedFile
+				? generateFederatedFileViewerUrl(this.file.link, this.file.id, this.file.path)
+				: this.file.link
 		},
 
 		directImageUrl() {
 			// return direct image
-			if (this.usePublicShareLink) {
+			if (this.isFederatedFile) {
+				return generateMessageFileContentUrl(this.token, this.messageId)
+			} else if (this.actorStore.userId === null) {
 				// guest mode, use public link download URL
 				return generatePublicShareDownloadUrl(this.file.link, this.file.path)
 			} else {
@@ -474,7 +483,9 @@ export default {
 		previewImageUrl() {
 			// use preview provider URL to render a smaller preview
 			const previewSize = Math.ceil(384 * window.devicePixelRatio)
-			if (this.usePublicShareLink) {
+			if (this.isFederatedFile) {
+				return generateMessageFilePreviewUrl(this.token, this.messageId, { x: -1, y: previewSize })
+			} else if (this.actorStore.userId === null) {
 				return generatePublicSharePreviewUrl(this.file.link, this.file.path, { x: -1, y: previewSize, etag: getFileEtag(this.file.id, this.file.etag) })
 			} else {
 				return generatePreviewUrl(this.file.id, { x: -1, y: previewSize, etag: getFileEtag(this.file.id, this.file.etag) })
@@ -488,7 +499,7 @@ export default {
 			}
 			// TODO: open federated files in the Viewer, like useStagedFileViewer.ts
 			// The viewer can not open files of a federated host
-			if (isFederatedShareLink(this.file.link)) {
+			if (this.isFederatedFile) {
 				return false
 			}
 			return this.canOpenInViewer(this.file)

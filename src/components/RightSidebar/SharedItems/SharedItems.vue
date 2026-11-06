@@ -66,6 +66,7 @@
 			<FilePreview
 				v-else
 				:token
+				:messageId="item.id"
 				:rowLayout="!isMedia"
 				:itemType="type"
 				isSharedItems
