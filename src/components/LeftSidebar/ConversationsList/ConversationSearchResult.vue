@@ -7,7 +7,7 @@
 	<NcListItem
 		:name="item.displayName"
 		:title="item.displayName"
-		:active="item.token === selectedRoom?.token"
+		:active="isSelected"
 		:bold="exposeMessagesRef && !!item.unreadMessages"
 		:counterNumber="exposeMessagesRef ? item.unreadMessages : 0"
 		:counterType
@@ -46,7 +46,7 @@
 
 <script>
 import { t } from '@nextcloud/l10n'
-import { inject, ref, toRefs } from 'vue'
+import { computed, inject, ref, toRefs } from 'vue'
 import NcListItem from '@nextcloud/vue/components/NcListItem'
 import IconVideo from 'vue-material-design-icons/Video.vue' // Filled for better indication
 import ConversationIcon from './../../ConversationIcon.vue'
@@ -85,7 +85,8 @@ export default {
 
 	setup(props) {
 		const { item } = toRefs(props)
-		const selectedRoom = inject('selectedRoom', null)
+		const selectedRooms = inject('selectedRooms', null)
+		const isSelected = computed(() => !!selectedRooms?.value.some((room) => room.token === item.value.token))
 		const exposeDescriptionRef = inject('exposeDescription', ref(false))
 		const exposeMessagesRef = inject('exposeMessages', ref(false))
 		const { counterType, conversationInformation } = useConversationInfo({
@@ -95,7 +96,7 @@ export default {
 		})
 
 		return {
-			selectedRoom,
+			isSelected,
 			counterType,
 			conversationInformation,
 			exposeMessagesRef,

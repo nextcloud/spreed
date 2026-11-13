@@ -11,9 +11,10 @@
 			v-if="!showForwardedConfirmation"
 			showPostableOnly
 			allowFederation
+			multiple
 			:dialogTitle
 			:dialogSubtitle
-			@select="setSelectedConversationToken"
+			@select="forwardToConversations"
 			@close="handleClose" />
 
 		<!-- Second step of the flow: confirmation modal that gives the user
@@ -33,7 +34,7 @@
 				<NcButton variant="tertiary" @click="handleClose">
 					{{ t('spreed', 'Dismiss') }}
 				</NcButton>
-				<NcButton variant="primary" @click="openConversation">
+				<NcButton v-if="selectedConversationToken" variant="primary" @click="openConversation">
 					{{ t('spreed', 'Go to conversation') }}
 				</NcButton>
 			</template>
@@ -52,6 +53,7 @@ import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import IconCheck from 'vue-material-design-icons/Check.vue'
 import RoomSelector from '../../../../RoomSelector.vue'
+import { getDisplayNamesList } from '../../../../../utils/getDisplayName.ts'
 
 export default {
 	name: 'MessageForwarder',
@@ -83,6 +85,7 @@ export default {
 		const selectedConversationName = ref(null)
 		const showForwardedConfirmation = ref(false)
 		const forwardedMessageID = ref('')
+		const isForwarding = ref(false)
 
 		return {
 			isTalkMainApp: inject('Talk:isMainApp', false),
@@ -90,6 +93,7 @@ export default {
 			selectedConversationName,
 			showForwardedConfirmation,
 			forwardedMessageID,
+			isForwarding,
 		}
 	},
 
@@ -99,26 +103,46 @@ export default {
 		},
 
 		dialogSubtitle() {
-			return t('spreed', 'Choose a conversation to forward the selected message.')
+			return t('spreed', 'Choose one or more conversations to forward the selected message.')
 		},
 	},
 
 	methods: {
 		t,
-		async setSelectedConversationToken(conversation) {
-			this.selectedConversationToken = conversation.token
-			this.selectedConversationName = conversation.displayName
-			try {
-				const response = await this.$store.dispatch('forwardMessage', {
-					targetToken: this.selectedConversationToken,
-					messageToBeForwarded: this.$store.getters.message(this.token, this.id),
+		/**
+		 * Forward the message to each of the selected conversations
+		 *
+		 * @param {Array<object>} conversations the selected conversations
+		 */
+		async forwardToConversations(conversations) {
+			if (this.isForwarding) {
+				return
+			}
+			this.isForwarding = true
+			const messageToBeForwarded = this.$store.getters.message(this.token, this.id)
+			const results = await Promise.allSettled(conversations.map((conversation) => {
+				return this.$store.dispatch('forwardMessage', {
+					targetToken: conversation.token,
+					messageToBeForwarded,
 				})
-				this.forwardedMessageID = response.data.ocs.data.id
-				this.showForwardedConfirmation = true
-			} catch (error) {
-				console.error('Error while forwarding message', error)
+			}))
+			this.isForwarding = false
+
+			const forwarded = conversations.filter((conversation, index) => results[index].status === 'fulfilled')
+			if (forwarded.length < conversations.length) {
+				console.error('Error while forwarding message', results.filter((result) => result.status === 'rejected'))
 				showError(t('spreed', 'Error while forwarding message'))
 			}
+			if (!forwarded.length) {
+				return
+			}
+
+			this.selectedConversationName = getDisplayNamesList(forwarded.map((conversation) => conversation.displayName))
+			if (conversations.length === 1) {
+				this.selectedConversationToken = conversations[0].token
+				this.forwardedMessageID = results[0].value.data.ocs.data.id
+			}
+			this.showForwardedConfirmation = true
 		},
 
 		openConversation() {
