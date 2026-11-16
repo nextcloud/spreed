@@ -16,6 +16,7 @@
 		labelOutside
 		@focus="handleFocus"
 		@blur="handleBlur"
+		@click="handleClick"
 		@trailingButtonClick="abortSearch"
 		@keydown.esc="abortSearch">
 		<template #icon>
@@ -147,7 +148,7 @@ export default {
 		},
 
 		/**
-		 * Emits the abortSearch event and blurs the input
+		 * Clears the input and emits the abortSearch event
 		 */
 		abortSearch() {
 			this.updateValue('')
@@ -158,6 +159,13 @@ export default {
 		handleFocus(event) {
 			this.$emit('update:isFocused', true)
 			this.$emit('focus', event)
+		},
+
+		// Input keeps focus after Esc, so a click doesn't fire focus again
+		handleClick(event) {
+			if (!this.isFocused) {
+				this.handleFocus(event)
+			}
 		},
 
 		handleBlur(event) {
