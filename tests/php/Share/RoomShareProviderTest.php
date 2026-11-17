@@ -20,6 +20,7 @@ use OCA\Talk\Service\ParticipantService;
 use OCA\Talk\Service\RoomService;
 use OCA\Talk\Share\RoomShareProvider;
 use OCA\Talk\TalkSession;
+use OCA\Talk\Webinary;
 use OCP\AppFramework\PublicShareController;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\DB\QueryBuilder\IQueryBuilder;
@@ -35,6 +36,7 @@ use OCP\IUserSession;
 use OCP\Security\IHasher;
 use OCP\Security\ISecureRandom;
 use OCP\Server;
+use OCP\Share\Exceptions\GenericShareException;
 use OCP\Share\Exceptions\ShareNotFound;
 use OCP\Share\IManager as IShareManager;
 use OCP\Share\IShare;
@@ -416,6 +418,50 @@ class RoomShareProviderTest extends TestCase {
 		$this->assertTrue($created->isPasswordProtected());
 		$this->assertSame($hash, $created->getPassword());
 		$this->assertSame($hash, $this->getSharePassword((int)$created->getId()));
+	}
+
+	public static function dataCreateRespectsLobby(): array {
+		return [
+			'no lobby' => [Webinary::LOBBY_NONE, false, Attendee::PERMISSIONS_CHAT, true],
+			'lobby, attendee' => [Webinary::LOBBY_NON_MODERATORS, false, Attendee::PERMISSIONS_CHAT, false],
+			'lobby, lobby ignore' => [Webinary::LOBBY_NON_MODERATORS, false, Attendee::PERMISSIONS_CHAT | Attendee::PERMISSIONS_LOBBY_IGNORE, true],
+			'lobby, moderator' => [Webinary::LOBBY_NON_MODERATORS, true, Attendee::PERMISSIONS_CHAT, true],
+		];
+	}
+
+	#[DataProvider('dataCreateRespectsLobby')]
+	public function testCreateRespectsLobby(int $lobbyState, bool $isModerator, int $permissions, bool $allowed): void {
+		$room = $this->createMock(Room::class);
+		$room->method('getReadOnly')->willReturn(Room::READ_WRITE);
+		$room->method('getLobbyState')->willReturn($lobbyState);
+		$this->manager->method('getRoomByToken')->with('roomtoken')->willReturn($room);
+
+		$participant = $this->createMock(Participant::class);
+		$participant->method('getPermissions')->willReturn($permissions);
+		$participant->method('hasModeratorPermissions')->willReturn($isModerator);
+		$this->participantService->method('getParticipant')->willReturn($participant);
+
+		$this->secureRandom->method('generate')->willReturn('newsharetoken');
+
+		$node = $this->createMock(Node::class);
+		$node->method('getId')->willReturn(4242);
+
+		$share = new Share($this->createMock(IRootFolder::class), $this->createMock(IUserManager::class));
+		$share->setSharedWith('roomtoken')
+			->setSharedBy('owner')
+			->setShareOwner('owner')
+			->setNode($node)
+			->setNodeType('file')
+			->setTarget('/file.txt')
+			->setPermissions(1);
+
+		if (!$allowed) {
+			$this->expectException(GenericShareException::class);
+		}
+
+		$created = $this->provider->create($share);
+		$this->shareIds[] = (int)$created->getId();
+		$this->assertSame('roomtoken', $created->getSharedWith());
 	}
 
 	public static function dataUpdateCopiesRoomPassword(): array {
