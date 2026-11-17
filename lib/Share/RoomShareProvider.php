@@ -130,6 +130,14 @@ class RoomShareProvider implements IShareProvider, IPartialShareProvider, IShare
 			throw new GenericShareException('Room not found', $this->l->t('Conversation not found'), 404);
 		}
 
+		if (!$participant->hasModeratorPermissions()
+			&& !($participant->getPermissions() & Attendee::PERMISSIONS_LOBBY_IGNORE)) {
+			$this->roomService->validateLobbyTimer($room);
+			if ($room->getLobbyState() !== Webinary::LOBBY_NONE) {
+				throw new GenericShareException('Room not found', $this->l->t('Conversation not found'), 404);
+			}
+		}
+
 		$existingShares = $this->getSharesByPath($share->getNode());
 		foreach ($existingShares as $existingShare) {
 			if ($existingShare->getSharedWith() === $share->getSharedWith()) {
