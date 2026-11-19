@@ -19,7 +19,7 @@
 								:placeholderText="t('spreed', 'Search in app')"
 								:listRef="[scroller, searchResults, searchResultsPossibleConversations]"
 								@input="debounceFetchSearchResults"
-								@focus="$nextTick(() => initializeNavigation())"
+								@focus="handleSearchFocus"
 								@abortSearch="abortSearch" />
 						</div>
 
@@ -1077,6 +1077,11 @@ export default {
 			this.searchText = ''
 			this.isFocused = false
 			this.abortSearchRequests()
+		},
+
+		handleSearchFocus() {
+			this.tokenStore.refreshRecentTokens()
+			this.$nextTick(() => this.initializeNavigation())
 		},
 
 		showSettings() {
