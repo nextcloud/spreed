@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import { Permission } from '@nextcloud/files'
 import { encodePath } from '@nextcloud/paths'
 import { generateRemoteUrl, getBaseUrl, imagePath } from '@nextcloud/router'
 import { getUploader } from '@nextcloud/upload'
@@ -657,6 +658,59 @@ describe('FilePreview.vue', () => {
 
 			expect(window.URL.revokeObjectURL).toHaveBeenCalledTimes(1)
 			expect(window.URL.revokeObjectURL).toHaveBeenCalledWith('blob:https://localhost/created')
+		})
+
+		test('lets the Viewer edit a staged image and stages the edited one', async () => {
+			const stagedFile = new File(['content'], 'test.jpg', { type: 'image/jpeg' })
+			props.file.uploadId = 'upload-id'
+			props.referenceId = 'reference-id'
+			canView.mockReturnValue(true)
+			window.URL.createObjectURL.mockReturnValue('blob:https://localhost/staged')
+			vi.spyOn(uploadStore, 'getInitialisedUploads').mockReturnValue([
+				['0', { file: stagedFile, status: 'initialised', temporaryMessage: { referenceId: 'reference-id' } }],
+			])
+			vi.spyOn(uploadStore, 'replaceStagedFile').mockImplementation(() => {})
+			const session = new EventTarget()
+			getViewer().open.mockResolvedValue(session)
+
+			const wrapper = mountFilePreview()
+			await wrapper.find('img').trigger('load')
+			await wrapper.trigger('click')
+			await flushPromises()
+
+			const [, node] = getViewer().open.mock.calls[0]
+			expect(node.permissions & Permission.UPDATE).toBeTruthy()
+
+			const pending = []
+			const blob = new Blob(['edited'], { type: 'image/jpeg' })
+			session.dispatchEvent(new CustomEvent('save', {
+				detail: { file: node, blob, waitUntil: (promise) => pending.push(promise) },
+			}))
+			await Promise.all(pending)
+
+			expect(pending).toHaveLength(1)
+			const [referenceId, editedFile] = uploadStore.replaceStagedFile.mock.calls[0]
+			expect(referenceId).toBe('reference-id')
+			expect(editedFile.name).toBe('test.jpg')
+			expect(editedFile.type).toBe('image/jpeg')
+			expect(editedFile.size).toBe(blob.size)
+		})
+
+		test('does not let the Viewer edit a staged file it cannot save back', async () => {
+			props.file.uploadId = 'upload-id'
+			props.referenceId = 'reference-id'
+			canView.mockReturnValue(true)
+			vi.spyOn(uploadStore, 'getInitialisedUploads').mockReturnValue([
+				['0', { file: new File(['content'], 'test.gif', { type: 'image/gif' }), status: 'initialised', temporaryMessage: { referenceId: 'reference-id' } }],
+			])
+
+			const wrapper = mountFilePreview()
+			await wrapper.find('img').trigger('load')
+			await wrapper.trigger('click')
+			await flushPromises()
+
+			const [, node] = getViewer().open.mock.calls[0]
+			expect(node.permissions & Permission.UPDATE).toBeFalsy()
 		})
 	})
 })
