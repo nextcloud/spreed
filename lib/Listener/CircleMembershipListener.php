@@ -99,7 +99,8 @@ class CircleMembershipListener extends AMembershipListener {
 		if ($invitedBy->getUserType() === Member::TYPE_USER && $invitedBy->getUserId() !== '') {
 			$this->session->set('talk-overwrite-actor-id', $invitedBy->getUserId());
 			$this->session->set('talk-overwrite-actor-displayname', $invitedBy->getDisplayName());
-		} elseif ($invitedBy->getUserType() === Member::TYPE_APP && $invitedBy->getBasedOn()?->getSource() === Member::APP_OCC) {
+		} else {
+			// Added via occ, a group or an app, so there is no user to show as the actor
 			$this->session->set('talk-overwrite-actor-cli', 'cli');
 		}
 
