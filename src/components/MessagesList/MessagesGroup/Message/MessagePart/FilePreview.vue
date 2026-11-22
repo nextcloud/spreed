@@ -59,7 +59,7 @@
 			tabindex="1"
 			variant="primary"
 			:aria-label="removeAriaLabel"
-			@click.stop.prevent="handleClick">
+			@click.stop.prevent="$emit('removeFile', file.id)">
 			<template #icon>
 				<IconClose />
 			</template>
@@ -540,7 +540,6 @@ export default {
 
 		handleClick(event) {
 			if (this.isUploadEditor) {
-				this.$emit('removeFile', this.file.id)
 				return
 			}
 
