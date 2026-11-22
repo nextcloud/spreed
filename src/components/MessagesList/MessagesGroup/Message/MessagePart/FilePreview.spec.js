@@ -525,5 +525,15 @@ describe('FilePreview.vue', () => {
 			await wrapper.findComponent(NcButton).trigger('click')
 			expect(wrapper.emitted().removeFile).toStrictEqual([['123']])
 		})
+
+		test('does not remove the file when clicking the preview', async () => {
+			const wrapper = mountFilePreview()
+
+			await wrapper.find('img').trigger('load')
+			await wrapper.trigger('click')
+			await wrapper.trigger('keydown.enter')
+
+			expect(wrapper.emitted().removeFile).toBeUndefined()
+		})
 	})
 })
