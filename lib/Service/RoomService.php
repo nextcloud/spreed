@@ -1059,7 +1059,9 @@ class RoomService {
 			throw new DescriptionException(DescriptionException::REASON_VALUE);
 		}
 
-		if ($room->getType() === Room::TYPE_ONE_TO_ONE || $room->getType() === Room::TYPE_ONE_TO_ONE_FORMER) {
+		if ($room->getType() === Room::TYPE_ONE_TO_ONE
+			|| $room->getType() === Room::TYPE_ONE_TO_ONE_FORMER
+			|| $room->getObjectType() === Room::OBJECT_TYPE_VIDEO_VERIFICATION) {
 			throw new DescriptionException(DescriptionException::REASON_TYPE);
 		}
 
