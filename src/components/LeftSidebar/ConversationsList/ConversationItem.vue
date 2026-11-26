@@ -324,6 +324,7 @@ import IconArrowRight from 'vue-material-design-icons/ArrowRight.vue'
 import IconBellOffOutline from 'vue-material-design-icons/BellOffOutline.vue'
 import IconBellOutline from 'vue-material-design-icons/BellOutline.vue'
 import IconBellRingOutline from 'vue-material-design-icons/BellRingOutline.vue'
+import IconBellSleepOutline from 'vue-material-design-icons/BellSleepOutline.vue'
 import IconCogOutline from 'vue-material-design-icons/CogOutline.vue'
 import IconContentCopy from 'vue-material-design-icons/ContentCopy.vue'
 import IconExitToApp from 'vue-material-design-icons/ExitToApp.vue'
@@ -343,6 +344,7 @@ import ConversationIcon from './../../ConversationIcon.vue'
 import IconMarkChatRead from '../../../../img/material-icons/mark-chat-read.svg?raw'
 import IconVolumeHighOutline from '../../../../img/material-icons/volume-high-outline.svg?raw'
 import { useConversationInfo } from '../../../composables/useConversationInfo.ts'
+import { useCurrentTime } from '../../../composables/useCurrentTime.ts'
 import { AVATAR, CONVERSATION, PARTICIPANT } from '../../../constants.ts'
 import { getTalkConfig, hasTalkFeature } from '../../../services/CapabilitiesManager.ts'
 import { useConversationTagsStore } from '../../../stores/conversationTags.ts'
@@ -443,6 +445,7 @@ export default {
 		const { counterType, conversationInformation } = useConversationInfo({ item, isSearchResult })
 
 		const tagsStore = useConversationTagsStore()
+		const currentTime = useCurrentTime()
 
 		return {
 			AVATAR,
@@ -456,6 +459,7 @@ export default {
 			isDarkTheme,
 			counterType,
 			conversationInformation,
+			currentTime,
 			notificationLevels,
 			CONVERSATION,
 		}
@@ -530,12 +534,18 @@ export default {
 			return formatDateTime(timestampInMs, isSameYear ? 'shortDateSameYear' : 'shortDate')
 		},
 
+		isMutePaused() {
+			return this.item.muteUntil * 1000 > this.currentTime.valueOf()
+		},
+
 		indicators() {
 			const indicators = []
 			if (this.showArchivedIndicator && this.item.isArchived) {
 				indicators.push({ component: IconArchiveOutline, text: t('spreed', 'Archived') })
 			}
-			if (this.item.notificationLevel === PARTICIPANT.NOTIFY.NEVER) {
+			if (this.isMutePaused) {
+				indicators.push({ component: IconBellSleepOutline, text: t('spreed', 'Notifications paused') })
+			} else if (this.item.notificationLevel === PARTICIPANT.NOTIFY.NEVER) {
 				indicators.push({ component: IconBellOffOutline, text: t('spreed', 'Notifications off') })
 			}
 			return indicators
