@@ -15,11 +15,15 @@ use OCA\Talk\Model\PollMapper;
 use OCA\Talk\Model\Vote;
 use OCA\Talk\Model\VoteMapper;
 use OCA\Talk\Participant;
+use OCA\Talk\ResponseDefinitions;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\Comments\ICommentsManager;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 
+/**
+ * @psalm-import-type TalkPoll from ResponseDefinitions
+ */
 class PollService {
 
 	public function __construct(
@@ -119,6 +123,67 @@ class PollService {
 	 */
 	public function getVotes(Poll $poll): array {
 		return $this->voteMapper->findByPollId($poll->getId());
+	}
+
+	/**
+	 * @param list<Vote>|null $votedSelf
+	 * @return TalkPoll
+	 */
+	public function renderPoll(Poll $poll, ?Participant $participant = null, ?array $votedSelf = null): array {
+		if ($participant !== null && $votedSelf === null) {
+			$votedSelf = $this->getVotesForActor($participant, $poll);
+		}
+		$votedSelf ??= [];
+
+		$data = $poll->renderAsDraft();
+		$data['votes'] = [];
+		$data['numVoters'] = 0;
+
+		$isOpen = $poll->getStatus() === Poll::STATUS_OPEN;
+		$isPublic = $poll->getResultMode() === Poll::MODE_PUBLIC;
+
+		if (!$isOpen || ($isPublic && !empty($votedSelf))) {
+			$data['votes'] = $this->renderVoteCounts($poll);
+			$data['numVoters'] = $poll->getNumVoters();
+		} elseif ($participant !== null && $this->isModeratorOrAuthor($participant, $poll)) {
+			$data['numVoters'] = $poll->getNumVoters();
+		}
+
+		if ($isPublic && $poll->getStatus() === Poll::STATUS_CLOSED) {
+			$data['details'] = array_map(static fn (Vote $vote): array => $vote->asArray(), $this->getVotes($poll));
+		}
+
+		if ($participant !== null) {
+			$data['votedSelf'] = array_map(static fn (Vote $vote): int => $vote->getOptionId(), $votedSelf);
+		}
+
+		return $data;
+	}
+
+	/**
+	 * @return array<string, int>
+	 */
+	protected function renderVoteCounts(Poll $poll): array {
+		$votes = json_decode($poll->getVotes(), true, 512, JSON_THROW_ON_ERROR);
+
+		// Because PHP is turning arrays with sequent numeric keys "{"0":x,"1":y,"2":z}" into "[x,y,z]"
+		// when json_encode() is used we have to prefix the keys with a string,
+		// to prevent breaking in the mobile apps.
+		$data = [];
+		foreach ($votes as $option => $count) {
+			$data['option-' . $option] = $count;
+		}
+		return $data;
+	}
+
+	protected function isModeratorOrAuthor(Participant $participant, Poll $poll): bool {
+		if ($participant->hasModeratorPermissions()) {
+			return true;
+		}
+
+		$attendee = $participant->getAttendee();
+		return $poll->getActorType() === $attendee->getActorType()
+			&& $poll->getActorId() === $attendee->getActorId();
 	}
 
 	/**
