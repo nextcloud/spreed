@@ -5,7 +5,7 @@
 
 import type { CallReference } from '../../types/index.ts'
 
-import { getCSPNonce } from '@nextcloud/auth'
+import { getCSPNonce, getCurrentUser } from '@nextcloud/auth'
 import { generateFilePath } from '@nextcloud/router'
 import { registerWidget } from '@nextcloud/vue/functions/reference'
 import { routeLocationKey, routerKey } from 'vue-router'
@@ -102,7 +102,9 @@ function setLive(el: Element) {
 registerWidget('call', async (el, { richObject, accessible, interactive }) => {
 	const reference = richObject as unknown as CallReference | null
 	const token = reference?.id
-	const canOpen = Boolean(interactive && accessible && token)
+	// A guest has no session of their own to join a conversation with, so a
+	// public share page only ever shows the card.
+	const canOpen = Boolean(interactive && accessible && token && getCurrentUser())
 
 	const { createApp } = await import('vue')
 	const { default: TalkReferenceWidget } = await import('./TalkReferenceWidget.vue')
