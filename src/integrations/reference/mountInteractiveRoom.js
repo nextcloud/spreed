@@ -11,23 +11,12 @@ import store from '../../store/index.js'
 import pinia from '../../stores/pinia.ts'
 
 /**
- * Height contract of the embedded room. It lives on the element the widget is
- * rendered into because that is where the reference widget reads the bounds of
- * its resize handle from.
- */
-const hostStyle = {
-	height: '100%',
-	minHeight: '50vh',
-	maxHeight: '80vh',
-}
-
-/**
  * Mount the interactive room view of the reference widget.
  *
- * @param el - element to mount into
- * @param token - conversation token
- * @return {object|null} handle with an unmount() method, or null when another
- *         Talk instance already holds the page
+ * @param {Element} el - element to mount into
+ * @param {string} token - conversation token
+ * @return {{ unmount: () => void }|null} handle to unmount the view again, or
+ *         null when another Talk instance already holds the page
  */
 export function mountInteractiveRoom(el, token) {
 	// Talk keeps one app instance per page, and joining the same conversation
@@ -51,15 +40,7 @@ export function mountInteractiveRoom(el, token) {
 		delete window.OCA.Talk
 	}
 
-	Object.assign(el.style, hostStyle)
 	instance.mount(el)
 
-	return {
-		unmount: () => {
-			window.OCA.Talk?.unmountInstance?.()
-			for (const property of Object.keys(hostStyle)) {
-				el.style[property] = ''
-			}
-		},
-	}
+	return { unmount: () => window.OCA.Talk?.unmountInstance?.() }
 }

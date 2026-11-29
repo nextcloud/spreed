@@ -23,20 +23,71 @@ type Widget = {
 	destroy: () => void
 }
 
+type Snapshot = {
+	node: HTMLElement
+	scrollTop: number
+}
+
+/**
+ * Height contract of an embedded conversation. It is set on the element the
+ * widget is rendered into, because that is where the reference widget reads
+ * the bounds of its resize handle from.
+ */
+const hostStyle: Record<string, string> = {
+	height: '100%',
+	'min-height': '50vh',
+	'max-height': '80vh',
+}
+
 /**
  * Talk holds one app instance, one signaling connection and one current
- * conversation per page, so at most one widget can show a live conversation.
- * Opening another widget sends the previous one back to its card.
+ * conversation per page, so at most one widget can be live at a time. Opening
+ * another conversation sends the previous one to sleep.
  */
 const widgets = new Map<Element, Widget>()
 let liveElement: Element | null = null
 
 // Talk's own page already owns the page-wide Talk instance, so a widget there
-// can never go live and must not offer an interactive view.
+// can never go live and must not advertise an interactive view.
 const isTalkPage = !!document.querySelector('#content.app-spreed')
 
 /**
- * Show one widget's conversation live and send any other live one back to its card.
+ * Give the widget host the size of an embedded conversation, or take it away.
+ *
+ * @param el - element the widget is rendered into
+ * @param embedded - whether the element holds a conversation rather than a card
+ */
+function setHostSize(el: HTMLElement, embedded: boolean) {
+	for (const [property, value] of Object.entries(hostStyle)) {
+		if (embedded) {
+			el.style.setProperty(property, value)
+		} else {
+			el.style.removeProperty(property)
+		}
+	}
+}
+
+/**
+ * Freeze what a live conversation shows, so a sleeping widget keeps showing
+ * the messages it last loaded. Only one Talk app can be mounted per page, so a
+ * sleeping conversation cannot stay a running component.
+ *
+ * @param el - element the live conversation is mounted in
+ */
+function takeSnapshot(el: Element): Snapshot | null {
+	const root = el.firstElementChild as HTMLElement | null
+	if (!root) {
+		return null
+	}
+
+	return {
+		node: root.cloneNode(true) as HTMLElement,
+		scrollTop: root.querySelector('.scroller')?.scrollTop ?? 0,
+	}
+}
+
+/**
+ * Show one widget's conversation live and send any other live one to sleep.
  *
  * @param el - element of the widget to show live
  */
@@ -51,17 +102,21 @@ function setLive(el: Element) {
 registerWidget('call', async (el, { richObject, accessible, interactive }) => {
 	const reference = richObject as unknown as CallReference | null
 	const token = reference?.id
+	const canOpen = Boolean(interactive && accessible && token)
 
 	const { createApp } = await import('vue')
 	const { default: TalkReferenceWidget } = await import('./TalkReferenceWidget.vue')
 
 	let unmount: (() => void) | undefined
+	let isLive = false
 
 	const renderCard = () => {
+		setHostSize(el as HTMLElement, false)
+
 		const app = createApp(TalkReferenceWidget, {
 			richObject,
 			accessible,
-			canOpen: Boolean(interactive && accessible && token),
+			canOpen,
 			onOpen: () => setLive(el),
 		})
 		// Talk page: reuse its router, so the card navigates without a page reload
@@ -75,18 +130,37 @@ registerWidget('call', async (el, { richObject, accessible, interactive }) => {
 	}
 
 	const render = async (live: boolean) => {
+		const snapshot = isLive && !live ? takeSnapshot(el) : null
+
 		unmount?.()
 		unmount = undefined
+		isLive = false
 
 		if (live && token) {
 			const { mountInteractiveRoom } = await import('./mountInteractiveRoom.js')
+
+			setHostSize(el as HTMLElement, true)
 			const handle = mountInteractiveRoom(el, token)
 			if (handle) {
 				unmount = handle.unmount
+				isLive = true
 				return
 			}
+
 			// A Talk instance we do not own holds the page: stay a card
 			liveElement = null
+		}
+
+		if (snapshot) {
+			const { default: SleepingRoomView } = await import('./SleepingRoomView.vue')
+
+			const app = createApp(SleepingRoomView, {
+				...snapshot,
+				onResume: () => setLive(el),
+			})
+			app.mount(el)
+			unmount = () => app.unmount()
+			return
 		}
 
 		renderCard()
