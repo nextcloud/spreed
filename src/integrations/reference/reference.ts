@@ -32,11 +32,16 @@ type Snapshot = {
  * Height contract of an embedded conversation. It is set on the element the
  * widget is rendered into, because that is where the reference widget reads
  * the bounds of its resize handle from.
+ *
+ * The conversation sizes itself against this height, so it has to be a
+ * definite one rather than a share of a container that grows with its content.
+ * Growing to a height the reader drags the widget to is what `flex` is for.
  */
 const hostStyle: Record<string, string> = {
-	height: '100%',
-	'min-height': '50vh',
+	height: '50vh',
+	'min-height': '300px',
 	'max-height': '80vh',
+	flex: '1 1 auto',
 }
 
 /**

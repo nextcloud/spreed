@@ -61,12 +61,6 @@ onMounted(() => {
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		background-color: var(--color-main-background-blur, var(--color-main-background));
-		opacity: 0.6;
-	}
-
-	&__overlay:hover {
-		opacity: 0.8;
 	}
 }
 </style>
