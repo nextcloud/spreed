@@ -11,6 +11,17 @@ import store from '../../store/index.js'
 import pinia from '../../stores/pinia.ts'
 
 /**
+ * Height contract of the embedded room. It lives on the element the widget is
+ * rendered into because that is where the reference widget reads the bounds of
+ * its resize handle from.
+ */
+const hostStyle = {
+	height: '100%',
+	minHeight: '50vh',
+	maxHeight: '80vh',
+}
+
+/**
  * Mount the interactive room view of the reference widget.
  *
  * @param el - element to mount into
@@ -40,7 +51,15 @@ export function mountInteractiveRoom(el, token) {
 		delete window.OCA.Talk
 	}
 
+	Object.assign(el.style, hostStyle)
 	instance.mount(el)
 
-	return { unmount: () => window.OCA.Talk?.unmountInstance?.() }
+	return {
+		unmount: () => {
+			window.OCA.Talk?.unmountInstance?.()
+			for (const property of Object.keys(hostStyle)) {
+				el.style[property] = ''
+			}
+		},
+	}
 }

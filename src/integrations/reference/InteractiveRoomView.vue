@@ -49,10 +49,8 @@ onBeforeUnmount(async () => {
 </template>
 
 <style lang="scss" scoped>
-// ponytail: fixed height; the real version should register the widget as
-// isResizable and let the embedder own the height
 .interactive-room {
-	height: 500px;
+	height: 100%;
 	overflow: hidden;
 }
 </style>

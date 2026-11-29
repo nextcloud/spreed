@@ -112,4 +112,4 @@ registerWidget('call', async (el, { richObject, accessible, interactive }) => {
 			widget.destroy()
 		}
 	}
-}, { hasInteractiveView: !isTalkPage })
+}, { hasInteractiveView: !isTalkPage, isResizable: true })
