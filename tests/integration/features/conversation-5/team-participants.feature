@@ -112,6 +112,7 @@ Feature: conversation-5/team-participants
       | objectType | team            |
       | objectId   | TEAM_ID(Team A) |
     Then user "participant1" makes room "room" public with 400 (v4)
+    And user "participant1" loads attendees attendee ids in room "room" (v4)
     And user "participant1" allows listing room "room" for "users" with 400 (v4)
     And user "participant1" adds user "participant3" to room "room" with 400 (v4)
     And user "participant1" promotes "participant2" in room "room" with 400 (v4)
