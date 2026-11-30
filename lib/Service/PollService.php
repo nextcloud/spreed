@@ -140,16 +140,16 @@ class PollService {
 		$data['numVoters'] = 0;
 
 		$isOpen = $poll->getStatus() === Poll::STATUS_OPEN;
-		$isPublic = $poll->getResultMode() === Poll::MODE_PUBLIC;
+		$isPublic = !$poll->isAnonymous();
 
-		if (!$isOpen || ($isPublic && !empty($votedSelf))) {
+		if (!$isOpen || $poll->canSeeResultsBeforeVoting() || ($isPublic && !empty($votedSelf))) {
 			$data['votes'] = $this->renderVoteCounts($poll);
 			$data['numVoters'] = $poll->getNumVoters();
 		} elseif ($participant !== null && $this->isModeratorOrAuthor($participant, $poll)) {
 			$data['numVoters'] = $poll->getNumVoters();
 		}
 
-		if ($isPublic && $poll->getStatus() === Poll::STATUS_CLOSED) {
+		if ($poll->canSeeVoterNames(!empty($votedSelf))) {
 			$data['details'] = array_map(static fn (Vote $vote): array => $vote->asArray(), $this->getVotes($poll));
 		}
 
