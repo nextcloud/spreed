@@ -39,6 +39,7 @@ onBeforeMount(() => {
 
 <style lang="scss" scoped>
 .embedded-conversation {
+	container-type: size;
 	display: flex;
 	height: 100%;
 	min-height: 0;
@@ -47,6 +48,14 @@ onBeforeMount(() => {
 	:deep(.main-view) {
 		flex: 1 1 auto;
 		min-width: 0;
+	}
+}
+
+// A widget can be given as little room as a comment field. The conversation
+// header is what gives way there, so that the chat itself stays usable.
+@container (height < 320px) {
+	.embedded-conversation :deep(.top-bar) {
+		display: none;
 	}
 }
 </style>
