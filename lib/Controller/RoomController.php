@@ -2507,7 +2507,7 @@ class RoomController extends AEnvironmentAwareOCSController {
 			}
 		} catch (RoomNotFoundException $e) {
 			$response = new DataResponse(null, Http::STATUS_NOT_FOUND);
-			$response->throttle(['token' => $token, 'action' => 'talkRoomToken']);
+			$response->throttle(['token' => $token, 'action' => 'talkRoomToken', IThrottler::UNIQUE_ATTEMPT_IDENTIFIER => $token]);
 			return $response;
 		}
 
@@ -2614,6 +2614,7 @@ class RoomController extends AEnvironmentAwareOCSController {
 			}
 			$this->throttler->resetDelay($this->request->getRemoteAddress(), 'talkRoomPassword', ['token' => $token, 'action' => 'talkRoomPassword']);
 			$this->throttler->resetDelay($this->request->getRemoteAddress(), 'talkRoomToken', ['token' => $token, 'action' => 'talkRoomToken']);
+			$this->throttler->resetDelay($this->request->getRemoteAddress(), 'talkRoomToken', ['token' => $token, 'action' => 'talkRoomToken', IThrottler::UNIQUE_ATTEMPT_IDENTIFIER => $token]);
 		} catch (InvalidPasswordException $e) {
 			$response = new DataResponse([
 				'error' => 'password',
@@ -2622,7 +2623,7 @@ class RoomController extends AEnvironmentAwareOCSController {
 			return $response;
 		} catch (UnauthorizedException $e) {
 			$response = new DataResponse(null, Http::STATUS_NOT_FOUND);
-			$response->throttle(['token' => $token, 'action' => 'talkRoomToken']);
+			$response->throttle(['token' => $token, 'action' => 'talkRoomToken', IThrottler::UNIQUE_ATTEMPT_IDENTIFIER => $token]);
 			return $response;
 		}
 
