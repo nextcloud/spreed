@@ -59,15 +59,16 @@
 			<IconHeartOutline :size="15" />
 		</NcButton>
 
-		<!-- More reactions picker -->
+		<!-- More reactions picker, does not emit afterHide when it is removed -->
 		<NcEmojiPicker
 			v-if="canReact"
 			:perLine="5"
 			class="reaction-controls"
 			:class="{ 'reaction-controls--hidden': !showControls }"
 			@select="handleReactionClick"
-			@afterShow="emitEmojiPickerStatus"
-			@afterHide="emitEmojiPickerStatus">
+			@afterShow="$emit('update:isEmojiPickerOpen', true)"
+			@afterHide="$emit('update:isEmojiPickerOpen', false)"
+			@vue:beforeUnmount="$emit('update:isEmojiPickerOpen', false)">
 			<NcButton
 				size="small"
 				class="reaction-button--trigger"
@@ -149,9 +150,14 @@ export default {
 			type: Boolean,
 			default: false,
 		},
+
+		isEmojiPickerOpen: {
+			type: Boolean,
+			default: false,
+		},
 	},
 
-	emits: ['emojiPickerToggled'],
+	emits: ['update:isEmojiPickerOpen'],
 
 	setup() {
 		const isSplitViewEnabled = inject('messagesList:isSplitViewEnabled', true)
@@ -285,10 +291,6 @@ export default {
 				}
 			}
 			return summary.join(', ')
-		},
-
-		emitEmojiPickerStatus() {
-			this.$emit('emojiPickerToggled')
 		},
 
 		remainingReactionsLabel(reaction) {
