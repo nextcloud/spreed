@@ -22,6 +22,11 @@ const props = defineProps<{
 	token: string
 }>()
 
+const emit = defineEmits<{
+	/** Carries the leaving of the conversation, so the next one can wait for it */
+	teardown: [Promise<void>]
+}>()
+
 const FETCH_CONVERSATION_INTERVAL = 30000
 
 const store = useStore()
@@ -45,6 +50,11 @@ async function fetchCurrentConversation() {
  * so leaving has to happen synchronously there.
  */
 function syncLeaveConversation() {
+	if (tokenStore.token !== props.token) {
+		// Another conversation has taken the page over in the meantime
+		return
+	}
+
 	tokenStore.updateToken('')
 	SessionStorage.removeItem('joined_conversation')
 	signalingKill()
@@ -80,7 +90,14 @@ onBeforeMount(async () => {
 	window.addEventListener('unload', syncLeaveConversation)
 })
 
-onBeforeUnmount(async () => {
+onBeforeUnmount(() => {
+	emit('teardown', leaveConversation())
+})
+
+/**
+ * Leave the conversation and stop following it.
+ */
+async function leaveConversation() {
 	EventBus.off('should-refresh-conversations', fetchCurrentConversation)
 	EventBus.off('signaling-participant-list-changed', fetchCurrentConversation)
 	window.removeEventListener('unload', syncLeaveConversation)
@@ -97,7 +114,7 @@ onBeforeUnmount(async () => {
 	}
 
 	syncLeaveConversation()
-})
+}
 </script>
 
 <template>

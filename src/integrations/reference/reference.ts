@@ -19,7 +19,7 @@ if (!IS_DESKTOP) {
 }
 
 type Widget = {
-	render: (live: boolean) => void
+	render: (live: boolean) => Promise<void>
 	destroy: () => void
 }
 
@@ -92,16 +92,25 @@ function takeSnapshot(el: Element): Snapshot | null {
 }
 
 /**
+ * Conversations are opened and closed one after another. Mounting one while the
+ * previous is still leaving would hand the page to a session that is about to
+ * be ended.
+ */
+let pending: Promise<unknown> = Promise.resolve()
+
+/**
  * Show one widget's conversation live and send any other live one to sleep.
  *
  * @param el - element of the widget to show live
  */
 function setLive(el: Element) {
-	if (liveElement && liveElement !== el) {
-		widgets.get(liveElement)?.render(false)
-	}
-	liveElement = el
-	widgets.get(el)?.render(true)
+	pending = pending.then(async () => {
+		if (liveElement && liveElement !== el) {
+			await widgets.get(liveElement)?.render(false)
+		}
+		liveElement = el
+		await widgets.get(el)?.render(true)
+	})
 }
 
 registerWidget('call', async (el, { richObject, accessible, interactive }) => {
@@ -139,7 +148,7 @@ registerWidget('call', async (el, { richObject, accessible, interactive }) => {
 	const render = async (live: boolean) => {
 		const snapshot = isLive && !live ? takeSnapshot(el) : null
 
-		unmount?.()
+		await unmount?.()
 		unmount = undefined
 		isLive = false
 
@@ -176,7 +185,7 @@ registerWidget('call', async (el, { richObject, accessible, interactive }) => {
 	widgets.set(el, {
 		render,
 		destroy: () => {
-			unmount?.()
+			pending = pending.then(() => unmount?.())
 			widgets.delete(el)
 			if (liveElement === el) {
 				liveElement = null

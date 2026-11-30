@@ -15,8 +15,8 @@ import pinia from '../../stores/pinia.ts'
  *
  * @param {Element} el - element to mount into
  * @param {string} token - conversation token
- * @return {{ unmount: () => void }|null} handle to unmount the view again, or
- *         null when another Talk instance already holds the page
+ * @return {{ unmount: () => Promise<void> }|null} handle to unmount the view
+ *         again, or null when another Talk instance already holds the page
  */
 export function mountInteractiveRoom(el, token) {
 	// Talk keeps one app instance per page, and joining the same conversation
@@ -27,7 +27,13 @@ export function mountInteractiveRoom(el, token) {
 
 	initializeTalk()
 
-	const instance = createApp(InteractiveRoomView, { token })
+	let teardown = Promise.resolve()
+	const instance = createApp(InteractiveRoomView, {
+		token,
+		onTeardown: (promise) => {
+			teardown = promise
+		},
+	})
 		.use(store)
 		.use(pinia)
 		.use(createMemoryRouter())
@@ -42,5 +48,12 @@ export function mountInteractiveRoom(el, token) {
 
 	instance.mount(el)
 
-	return { unmount: () => window.OCA.Talk?.unmountInstance?.() }
+	return {
+		// Leaving the conversation outlives the unmount, and the next
+		// conversation cannot join the page until it has finished.
+		unmount: async () => {
+			window.OCA.Talk?.unmountInstance?.()
+			await teardown
+		},
+	}
 }
