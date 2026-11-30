@@ -39,6 +39,11 @@ export function mountInteractiveRoom(el, token) {
 		.use(pinia)
 		.use(createMemoryRouter(EmbeddedConversation, true))
 
+	// NcAppSidebar renders its open button into the element NcContent hands it
+	// through this key. Without one the button is dropped and the sidebar can
+	// not be opened at all, so the host element takes that role here.
+	instance.provide(Symbol.for('NcContent:selector'), el)
+
 	window.OCA.Talk.instance = instance
 	window.OCA.Talk.unmountInstance = function() {
 		instance.unmount()

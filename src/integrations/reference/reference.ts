@@ -44,6 +44,9 @@ const hostStyle: Record<string, string> = {
 	'min-height': '300px',
 	'max-height': '80vh',
 	flex: '1 1 auto',
+	// Anchors the sidebar toggle the conversation places here, see
+	// mountInteractiveRoom().
+	position: 'relative',
 }
 
 /**
@@ -82,7 +85,8 @@ function setHostSize(el: HTMLElement, embedded: boolean) {
  * @param el - element the live conversation is mounted in
  */
 function takeSnapshot(el: Element): Snapshot | null {
-	const root = el.firstElementChild as HTMLElement | null
+	// Not the first child: the conversation puts its sidebar toggle here too.
+	const root = el.querySelector<HTMLElement>('.embedded-conversation')
 	if (!root) {
 		return null
 	}
