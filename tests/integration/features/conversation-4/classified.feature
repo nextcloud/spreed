@@ -34,6 +34,11 @@ Feature: conversation-4/classified
       | roomName | classified |
       | preset   | classified |
     Then user "participant1" makes room "classified" public with 400 (v4)
+    And user "participant1" makes room "classified" public with 400 (v4)
+      | password | foobar |
+    And user "participant1" is participant of the following rooms (v4)
+      | id         | type |
+      | classified | 2    |
     And user "participant1" allows listing room "classified" for "users" with 400 (v4)
     And user "participant1" sets SIP state for room "classified" to "enabled" with 400 (v4)
     And user "participant1" starts "video" recording in room "classified" with 400 (v1)
