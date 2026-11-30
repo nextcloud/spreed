@@ -4,6 +4,7 @@
  */
 
 import { createApp } from 'vue'
+import EmbeddedConversation from './EmbeddedConversation.vue'
 import InteractiveRoomView from './InteractiveRoomView.vue'
 import { initializeTalk } from '../../init.js'
 import { createMemoryRouter } from '../../router/router.ts'
@@ -36,7 +37,7 @@ export function mountInteractiveRoom(el, token) {
 	})
 		.use(store)
 		.use(pinia)
-		.use(createMemoryRouter())
+		.use(createMemoryRouter(EmbeddedConversation, true))
 
 	window.OCA.Talk.instance = instance
 	window.OCA.Talk.unmountInstance = function() {

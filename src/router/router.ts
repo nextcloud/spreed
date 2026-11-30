@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import type { Component } from 'vue'
 import type { RouteRecordRaw } from 'vue-router'
 
 import { generateUrl, getRootUrl } from '@nextcloud/router'
@@ -95,15 +96,19 @@ export function createTalkRouter() {
 }
 
 /**
- * Returns a router object for the integration app (Files Sidebar, Files Share authentication)
+ * Returns a router object for the integration app (Files Sidebar, Files Share
+ * authentication, reference widget)
+ *
+ * @param component - view to show the conversation with
+ * @param props - props to pass to that view
  */
-export function createMemoryRouter() {
+export function createMemoryRouter(component: Component = ChatView, props: RouteRecordRaw['props'] = { isSidebar: true }) {
 	const routes: RouteRecordRaw[] = [
 		{
 			path: '/call/:token',
 			name: 'conversation',
-			component: ChatView,
-			props: { isSidebar: true },
+			component,
+			props,
 		},
 	]
 
