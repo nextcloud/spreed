@@ -587,6 +587,26 @@ class RoomServiceTest extends TestCase {
 		$this->service->setType($room, Room::TYPE_PUBLIC);
 	}
 
+	public function testMakePublicWithPasswordThrowsForClassifiedRoom(): void {
+		$room = $this->createRoomWithAttributes(RoomAttributes::CLASSIFIED->value, Room::TYPE_GROUP);
+
+		$this->manager->expects($this->never())
+			->method('setPublic');
+
+		$this->expectException(TypeException::class);
+		$this->expectExceptionMessage(TypeException::REASON_CLASSIFIED);
+
+		$this->service->makePublicWithPassword($room, 'secret');
+	}
+
+	public function testSetTypeAllowsSwitchingOneToOneToFormer(): void {
+		$room = $this->createRoomWithAttributes(RoomAttributes::NONE->value, Room::TYPE_ONE_TO_ONE);
+
+		$this->service->setType($room, Room::TYPE_ONE_TO_ONE_FORMER, true);
+
+		$this->assertSame(Room::TYPE_ONE_TO_ONE_FORMER, $room->getType());
+	}
+
 	public static function dataCreateConversationClassifiedWithObject(): array {
 		return [
 			'Object type and id' => [Room::OBJECT_TYPE_EVENT, '1234#5678'],
