@@ -34,11 +34,11 @@
 				<ReactionsWrapper
 					v-if="Object.keys(message.reactions).length"
 					:id="message.id"
+					v-model:isEmojiPickerOpen="isFollowUpEmojiPickerOpen"
 					:token="message.token"
 					:canReact="canReact"
 					:showControls="isHovered || isFollowUpEmojiPickerOpen"
-					:isSelfActor
-					@emojiPickerToggled="toggleFollowUpEmojiPicker" />
+					:isSelfActor />
 			</MessageBody>
 		</div>
 
@@ -413,10 +413,6 @@ export default {
 			}
 
 			this.isDeleting = false
-		},
-
-		toggleFollowUpEmojiPicker() {
-			this.isFollowUpEmojiPickerOpen = !this.isFollowUpEmojiPickerOpen
 		},
 	},
 }
