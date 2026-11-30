@@ -116,7 +116,7 @@ Feature: conversation-5/team-participants
     And user "participant1" allows listing room "room" for "users" with 400 (v4)
     And user "participant1" adds user "participant3" to room "room" with 400 (v4)
     And user "participant1" promotes "participant2" in room "room" with 400 (v4)
-    And user "participant2" leaves room "room" with 400 (v4)
+    And user "participant2" removes themselves from room "room" with 400 (v4)
     And user "participant1" removes "participant2" from room "room" with 400 (v4)
     And user "participant1" sees the following attendees in room "room" with 200 (v4)
       | actorType  | actorId         | participantType |
