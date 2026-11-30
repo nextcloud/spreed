@@ -34,11 +34,11 @@
 				<ReactionsWrapper
 					v-if="Object.keys(message.reactions).length"
 					:id="message.id"
+					v-model:isEmojiPickerOpen="isFollowUpEmojiPickerOpen"
 					:token="message.token"
 					:canReact
 					:showControls="isHovered || isFollowUpEmojiPickerOpen"
-					:isSelfActor
-					@emojiPickerToggled="toggleFollowUpEmojiPicker" />
+					:isSelfActor />
 			</MessageBody>
 		</div>
 
@@ -346,10 +346,6 @@ export default {
 			} else if (results.every((result) => result.value === 200)) {
 				showSuccess(t('spreed', 'Message deleted successfully'))
 			}
-		},
-
-		toggleFollowUpEmojiPicker() {
-			this.isFollowUpEmojiPickerOpen = !this.isFollowUpEmojiPickerOpen
 		},
 	},
 }
