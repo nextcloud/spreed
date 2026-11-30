@@ -6,6 +6,8 @@
 import type { CallReference } from '../../types/index.ts'
 
 import { getCSPNonce, getCurrentUser } from '@nextcloud/auth'
+import { showError } from '@nextcloud/dialogs'
+import { t } from '@nextcloud/l10n'
 import { generateFilePath } from '@nextcloud/router'
 import { registerWidget } from '@nextcloud/vue/functions/reference'
 import { routeLocationKey, routerKey } from 'vue-router'
@@ -117,8 +119,11 @@ registerWidget('call', async (el, { richObject, accessible, interactive }) => {
 	const reference = richObject as unknown as CallReference | null
 	const token = reference?.id
 	// A guest has no session of their own to join a conversation with, so a
-	// public share page only ever shows the card.
-	const canOpen = Boolean(interactive && accessible && token && getCurrentUser())
+	// public share page only ever shows the card. A conversation linked from
+	// within an embedded conversation cannot take the page from the one showing
+	// it either.
+	const canOpen = Boolean(interactive && accessible && token && getCurrentUser()
+		&& !el.closest('.embedded-conversation'))
 
 	const { createApp } = await import('vue')
 	const { default: TalkReferenceWidget } = await import('./TalkReferenceWidget.vue')
@@ -165,6 +170,7 @@ registerWidget('call', async (el, { richObject, accessible, interactive }) => {
 
 			// A Talk instance we do not own holds the page: stay a card
 			liveElement = null
+			showError(t('spreed', 'Talk is already open elsewhere on this page'))
 		}
 
 		if (snapshot) {
