@@ -828,6 +828,20 @@ class RoomController extends AEnvironmentAwareOCSController {
 		}
 
 		if ($objectType === Room::OBJECT_TYPE_TEAM) {
+			if (!$this->appManager->isEnabledForUser('circles')) {
+				return new DataResponse(['error' => 'object-type'], Http::STATUS_BAD_REQUEST);
+			}
+			try {
+				$circle = $this->participantService->getCircle($objectId, $this->userId);
+			} catch (\Exception) {
+				return new DataResponse(['error' => 'object-id'], Http::STATUS_NOT_FOUND);
+			}
+			$level = $circle->hasInitiator() ? $circle->getInitiator()->getLevel() : Member::LEVEL_NONE;
+
+			if ($circle->getInitiator()->getId() !== '' && $level < Member::LEVEL_ADMIN) {
+				return new DataResponse(['error' => 'owner'], HTTP::STATUS_FORBIDDEN);
+			}
+
 			// The participants are the members of the team, added with the team itself
 			$participants = ['teams' => [$objectId]];
 		}
