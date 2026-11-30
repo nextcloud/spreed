@@ -120,9 +120,9 @@ class ProxyRequest {
 	 */
 	protected function request(
 		string $verb,
-		string $cloudId,
+		?string $cloudId,
 		#[SensitiveParameter]
-		string $accessToken,
+		?string $accessToken,
 		string $url,
 		array $parameters,
 	): IResponse {
@@ -130,7 +130,7 @@ class ProxyRequest {
 			throw new CannotReachRemoteException();
 		}
 
-		$requestOptions = $this->generateDefaultRequestOptions($cloudId, $accessToken);
+		$requestOptions = $this->generateDefaultRequestOptions($cloudId ?? '', $accessToken ?? '');
 		if (!empty($parameters)) {
 			$requestOptions['json'] = $parameters;
 		}
@@ -176,8 +176,8 @@ class ProxyRequest {
 	): IResponse {
 		return $this->request(
 			'get',
-			$cloudId ?: '',
-			$accessToken ?: '',
+			$cloudId,
+			$accessToken,
 			$url,
 			$parameters,
 		);
@@ -187,9 +187,9 @@ class ProxyRequest {
 	 * @throws CannotReachRemoteException
 	 */
 	public function put(
-		string $cloudId,
+		?string $cloudId,
 		#[SensitiveParameter]
-		string $accessToken,
+		?string $accessToken,
 		string $url,
 		array $parameters = [],
 	): IResponse {
@@ -206,9 +206,9 @@ class ProxyRequest {
 	 * @throws CannotReachRemoteException
 	 */
 	public function delete(
-		string $cloudId,
+		?string $cloudId,
 		#[SensitiveParameter]
-		string $accessToken,
+		?string $accessToken,
 		string $url,
 		array $parameters = [],
 	): IResponse {
@@ -225,9 +225,9 @@ class ProxyRequest {
 	 * @throws CannotReachRemoteException
 	 */
 	public function post(
-		string $cloudId,
+		?string $cloudId,
 		#[SensitiveParameter]
-		string $accessToken,
+		?string $accessToken,
 		string $url,
 		array $parameters = [],
 	): IResponse {

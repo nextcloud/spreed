@@ -229,7 +229,18 @@ class CloudFederationProviderTalk implements ICloudFederationProvider, ISignedCl
 			$attendee->setDisplayName($notification['displayName']);
 			$attendee->setState(Invitation::STATE_ACCEPTED);
 
-			if (!empty($notification['cloudId'])) {
+			if (!empty($notification['cloudId']) && $notification['cloudId'] !== $attendee->getActorId()) {
+				try {
+					$staleAttendee = $this->attendeeMapper->findByActor($attendee->getRoomId(), Attendee::ACTOR_FEDERATED_USERS, $notification['cloudId']);
+					if ($staleAttendee->getState() === Invitation::STATE_ACCEPTED) {
+						$staleRoom = $this->manager->getRoomById($staleAttendee->getRoomId());
+						$this->participantService->removeAttendee($staleRoom, new Participant($staleRoom, $staleAttendee, null), AAttendeeRemovedEvent::REASON_LEFT);
+					} else {
+						$this->attendeeMapper->delete($staleAttendee);
+					}
+				} catch (DoesNotExistException) {
+					// No other row with the canonical cloud ID
+				}
 				$attendee->setActorId($notification['cloudId']);
 			}
 
