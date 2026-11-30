@@ -211,13 +211,24 @@ class FederationManager {
 				'displayName' => $user->getDisplayName(),
 				'accessToken' => $invitation->getAccessToken(),
 				'remoteId' => $invitation->getRemoteAttendeeId(),
-				'invitedCloudId' => $invitation->getLocalCloudId(),
+				'invitedCloudId' => $cloudId->getId(),
 				'lastReadMessage' => $room->getLastMessageId(),
 			]
 		];
 		$attendees = $this->participantService->addUsers($room, $participant, $user);
-		/** @var Attendee $attendee */
 		$attendee = array_pop($attendees);
+		if (!$attendee instanceof Attendee) {
+			throw new \InvalidArgumentException('invitation');
+		}
+
+		if ($attendee->getAccessToken() !== $invitation->getAccessToken()
+			|| $attendee->getRemoteId() !== (string)$invitation->getRemoteAttendeeId()
+			|| $attendee->getInvitedCloudId() !== $cloudId->getId()) {
+			$attendee->setAccessToken($invitation->getAccessToken());
+			$attendee->setRemoteId((string)$invitation->getRemoteAttendeeId());
+			$attendee->setInvitedCloudId($cloudId->getId());
+			$this->attendeeMapper->update($attendee);
+		}
 
 		$invitation->setState(Invitation::STATE_ACCEPTED);
 		$invitation->setLocalCloudId($cloudId->getId());

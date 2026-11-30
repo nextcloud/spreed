@@ -846,6 +846,8 @@ class ParticipantService {
 		$this->dispatcher->dispatchTyped($event);
 
 		$setFederationFlagAlready = $room->hasFederatedParticipants() & Room::HAS_FEDERATION_TALKv1;
+		$addedAttendees = [];
+		$resultAttendees = [];
 		foreach ($attendees as $attendee) {
 			try {
 				$this->attendeeMapper->insert($attendee);
@@ -884,22 +886,34 @@ class ParticipantService {
 						$setFederationFlagAlready = true;
 					}
 				}
+
+				$addedAttendees[] = $attendee;
+				$resultAttendees[] = $attendee;
 			} catch (Exception $e) {
 				if ($e->getReason() !== Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
 					throw $e;
 				}
+
+				try {
+					$resultAttendees[] = $this->attendeeMapper->findByActor($room->getId(), $attendee->getActorType(), $attendee->getActorId());
+				} catch (DoesNotExistException) {
+					// Removed again in the meantime
+				}
+				$this->logger->debug('Attendee ' . $attendee->getActorType() . '/' . $attendee->getActorId() . ' already exists in conversation ' . $room->getToken());
 			}
 		}
 
-		$event = new AttendeesAddedEvent($room, $attendees, true);
-		$this->dispatcher->dispatchTyped($event);
+		if (!empty($addedAttendees)) {
+			$event = new AttendeesAddedEvent($room, $addedAttendees, true);
+			$this->dispatcher->dispatchTyped($event);
 
-		$lastMessage = $event->getLastMessage();
-		if ($lastMessage instanceof IComment) {
-			$this->updateRoomLastMessage($room, $lastMessage);
+			$lastMessage = $event->getLastMessage();
+			if ($lastMessage instanceof IComment) {
+				$this->updateRoomLastMessage($room, $lastMessage);
+			}
 		}
 
-		return $attendees;
+		return $resultAttendees;
 	}
 
 	protected function updateRoomLastMessage(Room $room, IComment $message): void {
