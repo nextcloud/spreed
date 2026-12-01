@@ -10,6 +10,7 @@ namespace OCA\Talk\Tests\php\Controller;
 
 use OCA\Talk\Controller\MatrixSsoController;
 use OCA\Talk\Matrix\Client\Exception\ForbiddenException;
+use OCA\Talk\Matrix\Client\Exception\RateLimitedException;
 use OCA\Talk\Matrix\Model\Account;
 use OCA\Talk\Matrix\Model\Homeserver;
 use OCA\Talk\Matrix\Service\AccountService;
@@ -223,6 +224,24 @@ class MatrixSsoControllerTest extends TestCase {
 
 		self::assertSame('/index.php/apps/spreed/?matrix_sso=error&reason=token', $response->getRedirectURL());
 		self::assertTrue($response->isThrottled());
+	}
+
+	public function testCallbackRateLimited(): void {
+		$this->started();
+		$this->accountService->method('linkWithLoginToken')->willThrowException(new RateLimitedException('Too Many Requests', 429, 'M_LIMIT_EXCEEDED', ['retry_after_ms' => 124500]));
+
+		$response = $this->controller->callback(str_repeat('s', 48), 'login-token');
+
+		self::assertSame('/index.php/apps/spreed/?matrix_sso=error&reason=ratelimited&retry_after=125', $response->getRedirectURL());
+		self::assertFalse($response->isThrottled());
+	}
+
+	public function testCallbackLogInAgainRateLimitedWithoutRetryAfter(): void {
+		$this->started('relogin');
+		$this->accountService->method('getForUser')->willReturn(Account::fromRow(['id' => '7', 'homeserver_id' => '42']));
+		$this->accountService->method('reloginWithLoginToken')->willThrowException(new RateLimitedException('Too Many Requests', 429, 'M_LIMIT_EXCEEDED'));
+
+		self::assertSame('/index.php/apps/spreed/?matrix_sso=error&reason=ratelimited', $this->controller->callback(str_repeat('s', 48), 'login-token')->getRedirectURL());
 	}
 
 	public function testCallbackWithUserOfOtherHomeserver(): void {

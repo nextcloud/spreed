@@ -38,7 +38,7 @@ import { isAxiosErrorResponse } from '../../types/guards.ts'
 
 const props = defineProps<{
 	/** Result of a single sign-on the server sent the browser back with */
-	ssoResult?: { result: string, reason: string } | null
+	ssoResult?: { result: string, reason: string, retryAfter: number | null } | null
 }>()
 
 const LINK_ERRORS: Record<string, string> = {
@@ -67,6 +67,17 @@ const SSO_ERRORS: Record<string, string> = {
 }
 
 /**
+ * Message for a login the homeserver rate limits
+ *
+ * @param retryAfter Seconds to wait before trying again, when the homeserver tells it
+ */
+function rateLimitMessage(retryAfter?: number | null): string {
+	return retryAfter
+		? n('spreed', 'The homeserver received too many login attempts, try again in %n minute', 'The homeserver received too many login attempts, try again in %n minutes', Math.ceil(retryAfter / 60))
+		: t('spreed', 'The homeserver received too many login attempts, try again later')
+}
+
+/**
  * Message for a failed login on the homeserver
  *
  * @param error The error of the request
@@ -76,9 +87,7 @@ const SSO_ERRORS: Record<string, string> = {
 function loginErrorMessage(error: unknown, errors: Record<string, string>, fallback: string): string {
 	const data = isAxiosErrorResponse<{ error: string, retryAfter?: number | null }>(error) ? error.response?.data?.ocs?.data : undefined
 	if (data?.error === 'ratelimited') {
-		return data.retryAfter
-			? n('spreed', 'The homeserver received too many login attempts, try again in %n minute', 'The homeserver received too many login attempts, try again in %n minutes', Math.ceil(data.retryAfter / 60))
-			: t('spreed', 'The homeserver received too many login attempts, try again later')
+		return rateLimitMessage(data.retryAfter)
 	}
 	return (data?.error && errors[data.error]) || fallback
 }
@@ -143,6 +152,8 @@ function showSsoResult() {
 	}
 	if (props.ssoResult.result === 'ok') {
 		showSuccess(t('spreed', 'Logged in to Matrix'))
+	} else if (props.ssoResult.reason === 'ratelimited') {
+		showError(rateLimitMessage(props.ssoResult.retryAfter))
 	} else {
 		showError(SSO_ERRORS[props.ssoResult.reason] || t('spreed', 'Could not log in to Matrix'))
 	}
