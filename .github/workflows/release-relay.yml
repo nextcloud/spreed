@@ -18,7 +18,7 @@ permissions:
 jobs:
   notify:
     name: Dispatch release to release-relay
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON_UBUNTU_LATEST || '"ubuntu-latest"') }}
 
     # Only allowed to run on nextcloud-releases repositories
     if: ${{ github.repository_owner == 'nextcloud-releases' }}
