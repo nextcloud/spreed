@@ -142,7 +142,7 @@ class CleanupExpiredMessageLeftovers implements IRepairStepExpensive {
 
 	private function copyExpireDateFromMessages(): void {
 		$select = $this->connection->getQueryBuilder();
-		$select->select('a.id', 'a.object_type', 'c.expire_date', 'c.message')
+		$select->select('a.id', 'a.room_id', 'a.object_type', 'c.expire_date', 'c.message')
 			->from('talk_attachments', 'a')
 			->innerJoin('a', 'comments', 'c', $select->expr()->eq('a.message_id', 'c.id'))
 			->where($select->expr()->eq('c.object_type', $select->createNamedParameter('chat')))
@@ -160,7 +160,8 @@ class CleanupExpiredMessageLeftovers implements IRepairStepExpensive {
 		$updatePoll = $this->connection->getQueryBuilder();
 		$updatePoll->update('talk_polls')
 			->set('expire_date', $updatePoll->createParameter('expire_date'))
-			->where($updatePoll->expr()->eq('id', $updatePoll->createParameter('id')));
+			->where($updatePoll->expr()->eq('id', $updatePoll->createParameter('id')))
+			->andWhere($updatePoll->expr()->eq('room_id', $updatePoll->createParameter('room_id')));
 
 		$offset = 0;
 		do {
@@ -188,6 +189,7 @@ class CleanupExpiredMessageLeftovers implements IRepairStepExpensive {
 					if ($pollId > 0) {
 						$updatePoll->setParameter('expire_date', $expireDate, IQueryBuilder::PARAM_DATETIME_MUTABLE)
 							->setParameter('id', $pollId, IQueryBuilder::PARAM_INT)
+							->setParameter('room_id', (int)$row['room_id'], IQueryBuilder::PARAM_INT)
 							->executeStatement();
 					}
 				}
