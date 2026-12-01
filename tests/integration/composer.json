@@ -1,0 +1,19 @@
+{
+	"config": {
+		"platform": {
+			"php": "8.3"
+		},
+		"sort-packages": true
+	},
+	"autoload": {
+		"psr-4": {
+			"OCA\\Talk\\Tests\\Integration\\Behat\\GithubActions\\": "github-actions-formatter/",
+			"OCA\\Talk\\Tests\\Integration\\Contexts\\": "Contexts/"
+		}
+	},
+	"require-dev": {
+		"behat/behat": "^4.1.1@alpha",
+		"guzzlehttp/guzzle": "^8.5.4",
+		"phpunit/phpunit": "^12.5"
+	}
+}

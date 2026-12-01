@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: 2024 Nextcloud GmbH and Nextcloud contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Config for Nextcloud Talk API types (ResponseDefinitions -> OpenAPI declaration)
+# apis uses explicit output paths provided per JSON input source
+
+apis:
+    openapi@v1:
+        root: ./openapi.json
+        x-openapi-ts:
+            output: ./src/types/openapi/openapi.ts
+    openapi-administration@v1:
+        root: ./openapi-administration.json
+        x-openapi-ts:
+            output: ./src/types/openapi/openapi-administration.ts
+    openapi-federation@v1:
+        root: ./openapi-federation.json
+        x-openapi-ts:
+            output: ./src/types/openapi/openapi-federation.ts

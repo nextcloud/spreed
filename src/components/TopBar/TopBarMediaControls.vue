@@ -1,0 +1,523 @@
+<!--
+  - SPDX-FileCopyrightText: 2019 Nextcloud GmbH and Nextcloud contributors
+  - SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<template>
+	<div class="buttons-bar">
+		<div class="network-connection-state">
+			<NcPopover
+				v-if="qualityWarningTooltip"
+				:boundary="boundaryElement"
+				:aria-label="qualityWarningAriaLabel"
+				trigger="hover"
+				:autoHide="false"
+				noFocusTrap
+				:shown="showQualityWarningTooltip">
+				<template #trigger>
+					<NcButton
+						id="quality_warning_button"
+						variant="tertiary-no-background"
+						class="trigger"
+						:aria-label="qualityWarningAriaLabel"
+						@click="mouseover = !mouseover">
+						<template #icon>
+							<IconNetworkStrength2Alert fillColor="#e9322d" :size="20" />
+						</template>
+					</NcButton>
+				</template>
+				<div class="hint">
+					<span>{{ qualityWarningTooltip.content }}</span>
+					<div class="hint__actions">
+						<NcButton
+							v-if="qualityWarningTooltip.action"
+							variant="primary"
+							class="hint__button"
+							@click="executeQualityWarningTooltipAction">
+							{{ qualityWarningTooltip.actionLabel }}
+						</NcButton>
+						<NcButton
+							v-if="!isQualityWarningTooltipDismissed"
+							variant="tertiary"
+							class="hint__button"
+							@click="dismissQualityWarningTooltip">
+							{{ t('spreed', 'Dismiss') }}
+						</NcButton>
+					</div>
+				</div>
+			</NcPopover>
+		</div>
+
+		<LocalAudioControlButton
+			:token
+			:conversation
+			:model
+			:showDevices="!isSidebar"
+			variant="tertiary" />
+
+		<LocalVideoControlButton
+			:token
+			:conversation
+			:model
+			:showDevices="!isSidebar"
+			variant="tertiary" />
+
+		<NcButton
+			v-if="isSidebar"
+			:aria-label="t('spreed', 'Check devices')"
+			:title="t('spreed', 'Check devices')"
+			variant="tertiary"
+			@click.stop="emit('talk:media-settings:show', 'device-check')">
+			<template #icon>
+				<IconCogOutline :size="20" />
+			</template>
+		</NcButton>
+		<NcButton
+			v-else-if="!hideVirtualBackgroundShortcut"
+			:aria-label="t('spreed', 'Select virtual background')"
+			:title="t('spreed', 'Select virtual background')"
+			variant="tertiary"
+			@click.stop="emit('talk:media-settings:show', 'backgrounds')">
+			<template #icon>
+				<NcIconSvgWrapper :svg="IconBackground" :size="20" />
+			</template>
+		</NcButton>
+
+		<NcActions
+			v-if="isScreensharing"
+			id="screensharing-button"
+			v-model:open="screenSharingMenuOpen"
+			:title="screenSharingButtonTitle"
+			variant="error"
+			:aria-label="screenSharingButtonAriaLabel"
+			:class="screenSharingButtonClass"
+			class="app-navigation-entry-utils-menu-button"
+			:boundariesElement="boundaryElement"
+			:disabled="!isScreensharingAllowed">
+			<template #icon>
+				<IconMonitorOff :size="20" />
+			</template>
+			<!-- Actions -->
+			<NcActionButton closeAfterClick @click="showScreen">
+				<template #icon>
+					<IconMonitor :size="20" />
+				</template>
+				{{ t('spreed', 'Show your screen') }}
+			</NcActionButton>
+			<NcActionButton closeAfterClick @click="stopScreen">
+				<template #icon>
+					<IconMonitorOff :size="20" />
+				</template>
+				{{ t('spreed', 'Stop screensharing') }}
+			</NcActionButton>
+		</NcActions>
+		<NcButton
+			v-else
+			:title="screenSharingButtonTitle"
+			variant="tertiary"
+			:aria-label="screenSharingButtonAriaLabel"
+			:disabled="!isScreensharingAllowed"
+			@click.stop="toggleScreenSharingMenu">
+			<template #icon>
+				<IconMonitorShare :size="20" />
+			</template>
+		</NcButton>
+	</div>
+</template>
+
+<script>
+import { showMessage } from '@nextcloud/dialogs'
+import { emit } from '@nextcloud/event-bus'
+import { t } from '@nextcloud/l10n'
+import NcActionButton from '@nextcloud/vue/components/NcActionButton'
+import NcActions from '@nextcloud/vue/components/NcActions'
+import NcButton from '@nextcloud/vue/components/NcButton'
+import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
+import NcPopover from '@nextcloud/vue/components/NcPopover'
+import IconCogOutline from 'vue-material-design-icons/CogOutline.vue'
+import IconMonitor from 'vue-material-design-icons/Monitor.vue'
+import IconMonitorOff from 'vue-material-design-icons/MonitorOff.vue'
+import IconMonitorShare from 'vue-material-design-icons/MonitorShare.vue'
+import IconNetworkStrength2Alert from 'vue-material-design-icons/NetworkStrength2Alert.vue'
+import LocalAudioControlButton from '../CallView/shared/LocalAudioControlButton.vue'
+import LocalVideoControlButton from '../CallView/shared/LocalVideoControlButton.vue'
+import IconBackground from '../../../img/material-icons/replace-background.svg?raw'
+import { useIsInCall } from '../../composables/useIsInCall.js'
+import { PARTICIPANT } from '../../constants.ts'
+import { supportsScreenSharing } from '../../utils/browserCheck.ts'
+import { CONNECTION_QUALITY } from '../../utils/webrtc/analyzers/PeerConnectionAnalyzer.js'
+import { callAnalyzer } from '../../utils/webrtc/index.js'
+
+export default {
+
+	name: 'TopBarMediaControls',
+
+	components: {
+		LocalAudioControlButton,
+		LocalVideoControlButton,
+		NcActionButton,
+		NcActions,
+		NcButton,
+		NcIconSvgWrapper,
+		NcPopover,
+		// Icons
+		IconCogOutline,
+		IconMonitor,
+		IconMonitorOff,
+		IconMonitorShare,
+		IconNetworkStrength2Alert,
+	},
+
+	props: {
+		token: {
+			type: String,
+			required: true,
+		},
+
+		model: {
+			type: Object,
+			required: true,
+		},
+
+		localCallParticipantModel: {
+			type: Object,
+			required: true,
+		},
+
+		isSidebar: {
+			type: Boolean,
+			default: false,
+		},
+
+		hideVirtualBackgroundShortcut: {
+			type: Boolean,
+			default: false,
+		},
+	},
+
+	setup() {
+		return {
+			IconBackground,
+			isInCall: useIsInCall(),
+			callAnalyzer,
+		}
+	},
+
+	data() {
+		return {
+			screenSharingMenuOpen: false,
+			boundaryElement: document.querySelector('.main-view'),
+			mouseover: false,
+			qualityWarningInGracePeriodTimeout: null,
+			isQualityWarningTooltipDismissed: false,
+		}
+	},
+
+	computed: {
+		conversation() {
+			return this.$store.getters.conversation(this.token) || this.$store.getters.dummyConversation
+		},
+
+		isScreensharingAllowed() {
+			return this.conversation.permissions & PARTICIPANT.PERMISSIONS.PUBLISH_SCREEN
+		},
+
+		screenSharingButtonClass() {
+			return {
+				'screensharing-enabled': this.isScreensharingAllowed && this.isScreensharing,
+				'no-screensharing-available': !this.isScreensharingAllowed,
+			}
+		},
+
+		isScreensharing() {
+			return this.model.attributes.localScreen
+		},
+
+		screenSharingButtonTitle() {
+			if (!this.isScreensharingAllowed) {
+				return t('spreed', 'You are not allowed to enable screensharing')
+			}
+
+			if (this.screenSharingMenuOpen) {
+				return null
+			}
+
+			if (!this.isScreensharingAllowed) {
+				return t('spreed', 'No screensharing')
+			}
+
+			return this.isScreensharing
+				? t('spreed', 'Screensharing options')
+				: t('spreed', 'Enable screensharing')
+		},
+
+		screenSharingButtonAriaLabel() {
+			if (this.screenSharingMenuOpen) {
+				return t('spreed', 'Screensharing options')
+			}
+
+			return this.isScreensharing
+				? t('spreed', 'Screensharing options')
+				: t('spreed', 'Enable screensharing')
+		},
+
+		showQualityWarningTooltip() {
+			return this.qualityWarningTooltip && (!this.isQualityWarningTooltipDismissed || this.mouseover)
+		},
+
+		showQualityWarning() {
+			return this.senderConnectionQualityIsBad || this.qualityWarningInGracePeriodTimeout
+		},
+
+		senderConnectionQualityIsBad() {
+			return this.senderConnectionQualityAudioIsBad
+				|| this.senderConnectionQualityVideoIsBad
+				|| this.senderConnectionQualityScreenIsBad
+		},
+
+		senderConnectionQualityAudioIsBad() {
+			return callAnalyzer
+				&& (callAnalyzer.attributes.senderConnectionQualityAudio === CONNECTION_QUALITY.VERY_BAD
+					|| callAnalyzer.attributes.senderConnectionQualityAudio === CONNECTION_QUALITY.NO_TRANSMITTED_DATA)
+		},
+
+		senderConnectionQualityVideoIsBad() {
+			return callAnalyzer
+				&& (callAnalyzer.attributes.senderConnectionQualityVideo === CONNECTION_QUALITY.VERY_BAD
+					|| callAnalyzer.attributes.senderConnectionQualityVideo === CONNECTION_QUALITY.NO_TRANSMITTED_DATA)
+		},
+
+		senderConnectionQualityScreenIsBad() {
+			return callAnalyzer
+				&& (callAnalyzer.attributes.senderConnectionQualityScreen === CONNECTION_QUALITY.VERY_BAD
+					|| callAnalyzer.attributes.senderConnectionQualityScreen === CONNECTION_QUALITY.NO_TRANSMITTED_DATA)
+		},
+
+		qualityWarningAriaLabel() {
+			let label = ''
+			if (!this.model.attributes.audioEnabled && this.model.attributes.videoEnabled && this.model.attributes.localScreen) {
+				label = t('spreed', 'Bad sent video and screen quality.')
+			} else if (!this.model.attributes.audioEnabled && this.model.attributes.localScreen) {
+				label = t('spreed', 'Bad sent screen quality.')
+			} else if (!this.model.attributes.audioEnabled && this.model.attributes.videoEnabled) {
+				label = t('spreed', 'Bad sent video quality.')
+			} else if (this.model.attributes.videoEnabled && this.model.attributes.localScreen) {
+				label = t('spreed', 'Bad sent audio, video and screen quality.')
+			} else if (this.model.attributes.localScreen) {
+				label = t('spreed', 'Bad sent audio and screen quality.')
+			} else if (this.model.attributes.videoEnabled) {
+				label = t('spreed', 'Bad sent audio and video quality.')
+			} else {
+				label = t('spreed', 'Bad sent audio quality.')
+			}
+
+			return label
+		},
+
+		qualityWarningTooltip() {
+			if (!this.showQualityWarning) {
+				return null
+			}
+
+			const virtualBackgroundEnabled = this.model.attributes.virtualBackgroundAvailable && this.model.attributes.virtualBackgroundEnabled
+
+			if (!this.model.attributes.audioEnabled && this.model.attributes.videoEnabled && virtualBackgroundEnabled && this.model.attributes.localScreen) {
+				return {
+					content: t('spreed', 'Your internet connection or computer are busy and other participants might be unable to see your screen. To improve the situation try to disable the background blur or your video while doing a screen share.'),
+					actionLabel: t('spreed', 'Disable background blur'),
+					action: 'disableVirtualBackground',
+				}
+			} else if (!this.model.attributes.audioEnabled && this.model.attributes.videoEnabled && this.model.attributes.localScreen) {
+				return {
+					content: t('spreed', 'Your internet connection or computer are busy and other participants might be unable to see your screen. To improve the situation try to disable your video while doing a screenshare.'),
+					actionLabel: t('spreed', 'Disable video'),
+					action: 'disableVideo',
+				}
+			} else if (!this.model.attributes.audioEnabled && this.model.attributes.localScreen) {
+				return {
+					content: t('spreed', 'Your internet connection or computer are busy and other participants might be unable to see your screen.'),
+					actionLabel: '',
+					action: '',
+				}
+			} else if (!this.model.attributes.audioEnabled && this.model.attributes.videoEnabled) {
+				return {
+					content: t('spreed', 'Your internet connection or computer are busy and other participants might be unable to see you.'),
+					actionLabel: '',
+					action: '',
+				}
+			} else if (this.model.attributes.videoEnabled && virtualBackgroundEnabled && this.model.attributes.localScreen) {
+				return {
+					content: t('spreed', 'Your internet connection or computer are busy and other participants might be unable to understand and see you. To improve the situation try to disable the background blur or your video while doing a screenshare.'),
+					actionLabel: t('spreed', 'Disable background blur'),
+					action: 'disableVirtualBackground',
+				}
+			} else if (this.model.attributes.videoEnabled && this.model.attributes.localScreen) {
+				return {
+					content: t('spreed', 'Your internet connection or computer are busy and other participants might be unable to understand and see you. To improve the situation try to disable your video while doing a screenshare.'),
+					actionLabel: t('spreed', 'Disable video'),
+					action: 'disableVideo',
+				}
+			} else if (this.model.attributes.localScreen) {
+				return {
+					content: t('spreed', 'Your internet connection or computer are busy and other participants might be unable to understand you and see your screen. To improve the situation try to disable your screenshare.'),
+					actionLabel: t('spreed', 'Disable screenshare'),
+					action: 'disableScreenShare',
+				}
+			} else if (this.model.attributes.videoEnabled && virtualBackgroundEnabled) {
+				return {
+					content: t('spreed', 'Your internet connection or computer are busy and other participants might be unable to understand and see you. To improve the situation try to disable the background blur or your video.'),
+					actionLabel: t('spreed', 'Disable background blur'),
+					action: 'disableVirtualBackground',
+				}
+			} else if (this.model.attributes.videoEnabled) {
+				return {
+					content: t('spreed', 'Your internet connection or computer are busy and other participants might be unable to understand and see you. To improve the situation try to disable your video.'),
+					actionLabel: t('spreed', 'Disable video'),
+					action: 'disableVideo',
+				}
+			} else {
+				return {
+					content: t('spreed', 'Your internet connection or computer are busy and other participants might be unable to understand you.'),
+					actionLabel: '',
+					action: '',
+				}
+			}
+		},
+	},
+
+	watch: {
+		senderConnectionQualityIsBad(senderConnectionQualityIsBad) {
+			if (!senderConnectionQualityIsBad) {
+				return
+			}
+
+			if (this.qualityWarningInGracePeriodTimeout) {
+				window.clearTimeout(this.qualityWarningInGracePeriodTimeout)
+			}
+
+			this.qualityWarningInGracePeriodTimeout = window.setTimeout(() => {
+				this.qualityWarningInGracePeriodTimeout = null
+			}, 10000)
+		},
+	},
+
+	methods: {
+		emit,
+
+		t,
+
+		toggleScreenSharingMenu() {
+			if (!this.isScreensharingAllowed) {
+				return
+			}
+
+			if (!supportsScreenSharing) {
+				if (window.isSecureContext) {
+					showMessage(t('spreed', 'Screen sharing is not supported by your browser.'))
+				} else {
+					showMessage(t('spreed', 'Screen sharing requires the page to be loaded through HTTPS.'))
+				}
+				return
+			}
+
+			if (!this.isScreensharing) {
+				this.startShareScreen()
+			}
+		},
+
+		showScreen() {
+			if (this.isScreensharing) {
+				emit('switch-screen-to-id', this.localCallParticipantModel.attributes.peerId)
+			}
+		},
+
+		stopScreen() {
+			this.model.stopSharingScreen()
+		},
+
+		startShareScreen(mode) {
+			this.model.shareScreen(mode, function(err) {
+				if (!err) {
+					return
+				}
+
+				switch (err.name) {
+					case 'HTTPS_REQUIRED':
+						showMessage(t('spreed', 'Screensharing requires the page to be loaded through HTTPS.'))
+						break
+					case 'PERMISSION_DENIED':
+					case 'NotAllowedError':
+						break
+					default:
+						showMessage(t('spreed', 'An error occurred while starting screensharing.'))
+						break
+				}
+			})
+		},
+
+		executeQualityWarningTooltipAction() {
+			if (this.qualityWarningTooltip.action === '') {
+				return
+			}
+			if (this.qualityWarningTooltip.action === 'disableScreenShare') {
+				this.model.stopSharingScreen()
+				this.dismissQualityWarningTooltip()
+			} else if (this.qualityWarningTooltip.action === 'disableVirtualBackground') {
+				this.model.disableVirtualBackground()
+				this.dismissQualityWarningTooltip()
+			} else if (this.qualityWarningTooltip.action === 'disableVideo') {
+				this.model.disableVideo()
+				this.dismissQualityWarningTooltip()
+			}
+		},
+
+		dismissQualityWarningTooltip() {
+			this.isQualityWarningTooltipDismissed = true
+		},
+	},
+}
+</script>
+
+<style lang="scss" scoped>
+.buttons-bar {
+	display: flex;
+	align-items: center;
+	gap: var(--default-grid-baseline);
+}
+
+.buttons-bar #screensharing-menu button {
+	width: 100%;
+	height: auto;
+}
+
+/* Highlight the media buttons when enabled */
+.buttons-bar button.screensharing-enabled {
+	opacity: 1;
+}
+
+.buttons-bar button.no-screensharing-available {
+	&, & * {
+		opacity: .7;
+	}
+}
+
+.hint {
+	padding: 12px;
+	max-width: 300px;
+	text-align: start;
+	&__actions {
+		display: flex;
+		flex-direction: row-reverse;
+		justify-content: space-between;
+		padding-top:4px;
+	}
+	&__button {
+		height: var(--default-clickable-area);
+	}
+}
+
+.trigger {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+</style>

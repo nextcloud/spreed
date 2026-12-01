@@ -1,0 +1,188 @@
+<?xml version="1.0"?>
+<!--
+  - SPDX-FileCopyrightText: 2016 Nextcloud GmbH and Nextcloud contributors
+  - SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<info xmlns:xsi= "http://www.w3.org/2001/XMLSchema-instance"
+	  xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
+	<id>spreed</id>
+	<name>Talk</name>
+	<summary><![CDATA[Chat, video & audio-conferencing using WebRTC]]></summary>
+	<description><![CDATA[Chat, video & audio-conferencing using WebRTC
+
+* 💬 **Chat** Nextcloud Talk comes with a simple text chat, allowing you to share or upload files from your Nextcloud Files app or local device and mention other participants.
+* 👥 **Private, group, public and password protected calls!** Invite someone, a whole group or send a public link to invite to a call.
+* 🌐 **Federated chats** Chat with other Nextcloud users on their servers
+* 💻 **Screen sharing!** Share your screen with the participants of your call.
+* 🚀 **Integration with other Nextcloud apps** like Files, Calendar, User status, Dashboard, Flow, Maps, Smart picker, Contacts, Deck, and many more.
+* 🌉 **Sync with other chat solutions** With [Matterbridge](https://github.com/42wim/matterbridge/) being integrated in Talk, you can easily sync a lot of other chat solutions to Nextcloud Talk and vice-versa.
+]]></description>
+
+	<version>26.0.0-dev.19</version>
+	<licence>AGPL-3.0-or-later</licence>
+
+	<author>Christian Lorang</author>
+	<author>Daniel Calviño Sánchez</author>
+	<author>Grigorii Shartsev</author>
+	<author>Ivan Sein</author>
+	<author>Joas Schilling</author>
+	<author>Julius Linus</author>
+	<author>Maksim Sukharev</author>
+	<author>Marcel Hibbe</author>
+	<author>Marcel Müller</author>
+
+	<namespace>Talk</namespace>
+
+	<types>
+		<dav />
+		<prevent_group_restriction />
+	</types>
+
+	<documentation>
+		<user>https://docs.nextcloud.com/server/latest/user_manual/en/talk/index.html</user>
+		<admin>https://nextcloud-talk.readthedocs.io/en/latest/#administration-documentation</admin>
+		<developer>https://nextcloud-talk.readthedocs.io/en/latest/#developer-documentation</developer>
+	</documentation>
+
+	<category>multimedia</category>
+	<category>social</category>
+	<category>workflow</category>
+
+	<website>https://github.com/nextcloud/spreed</website>
+	<discussion>https://help.nextcloud.com/c/support/talk/52</discussion>
+	<bugs>https://github.com/nextcloud/spreed/issues</bugs>
+	<repository>https://github.com/nextcloud/spreed.git</repository>
+
+	<screenshot>https://raw.githubusercontent.com/nextcloud/spreed/main/docs/call-in-action.jpg</screenshot>
+	<screenshot>https://raw.githubusercontent.com/nextcloud/spreed/main/docs/chat.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/nextcloud/spreed/main/docs/file-darg-and-drop.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/nextcloud/spreed/main/docs/screensharing.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/nextcloud/spreed/main/docs/video-verfication.png</screenshot>
+
+	<dependencies>
+		<nextcloud min-version="36" max-version="36" />
+	</dependencies>
+
+	<background-jobs>
+		<job>OCA\Talk\BackgroundJob\CheckCertificates</job>
+		<job>OCA\Talk\BackgroundJob\CheckHostedSignalingServer</job>
+		<job>OCA\Talk\BackgroundJob\CheckMatterbridges</job>
+		<job>OCA\Talk\BackgroundJob\CleanupStaleSessions</job>
+		<job>OCA\Talk\BackgroundJob\ExpireChatMessages</job>
+		<job>OCA\Talk\BackgroundJob\ExpireObjectRooms</job>
+		<job>OCA\Talk\BackgroundJob\ExpireSignalingMessage</job>
+		<job>OCA\Talk\BackgroundJob\LockInactiveRooms</job>
+		<job>OCA\Talk\BackgroundJob\MaximumCallDuration</job>
+		<job>OCA\Talk\BackgroundJob\Reminder</job>
+		<job>OCA\Talk\BackgroundJob\RemoveEmptyRooms</job>
+		<job>OCA\Talk\BackgroundJob\ResetAssignedSignalingServer</job>
+		<job>OCA\Talk\BackgroundJob\RetryNotificationsJob</job>
+		<job>OCA\Talk\BackgroundJob\SendScheduledMessages</job>
+		<job>OCA\Talk\Matrix\BackgroundJob\MatrixSync</job>
+	</background-jobs>
+
+	<repair-steps>
+		<pre-migration>
+			<step>OCA\Talk\Migration\FixNamespaceInDatabaseTables</step>
+		</pre-migration>
+		<post-migration>
+			<step>OCA\Talk\Migration\CleanupOldShares</step>
+			<step>OCA\Talk\Migration\ClearResourceAccessCache</step>
+			<step>OCA\Talk\Migration\CacheUserDisplayNames</step>
+			<step>OCA\Talk\Migration\FixLastReadMessageZero</step>
+			<step>OCA\Talk\Migration\RegenerateSignalingKeys</step>
+			<step>OCA\Talk\Migration\FixHasFederationFlag</step>
+			<step>OCA\Talk\Migration\CleanupExpiredMessageLeftovers</step>
+		</post-migration>
+	</repair-steps>
+
+	<commands>
+		<command>OCA\Talk\Command\Bot\Install</command>
+		<command>OCA\Talk\Command\Bot\Create</command>
+		<command>OCA\Talk\Command\Bot\ListBots</command>
+		<command>OCA\Talk\Command\Bot\Remove</command>
+		<command>OCA\Talk\Command\Bot\State</command>
+		<command>OCA\Talk\Command\Bot\Setup</command>
+		<command>OCA\Talk\Command\Bot\Uninstall</command>
+
+		<command>OCA\Talk\Command\Developer\AgeChatMessages</command>
+		<command>OCA\Talk\Command\Developer\GenerateChats</command>
+		<command>OCA\Talk\Command\Developer\UpdateDocs</command>
+
+		<command>OCA\Talk\Command\MatrixAccount\ListAccounts</command>
+		<command>OCA\Talk\Command\MatrixAccount\Sync</command>
+		<command>OCA\Talk\Command\MatrixAccount\Unlink</command>
+		<command>OCA\Talk\Command\MatrixHomeserver\Add</command>
+		<command>OCA\Talk\Command\MatrixHomeserver\ListHomeservers</command>
+		<command>OCA\Talk\Command\MatrixHomeserver\Remove</command>
+		<command>OCA\Talk\Command\MatrixHomeserver\Test</command>
+
+		<command>OCA\Talk\Command\Monitor\Calls</command>
+		<command>OCA\Talk\Command\Monitor\HasActiveCalls</command>
+		<command>OCA\Talk\Command\Monitor\Room</command>
+
+		<command>OCA\Talk\Command\PhoneNumber\AddPhoneNumber</command>
+		<command>OCA\Talk\Command\PhoneNumber\FindPhoneNumber</command>
+		<command>OCA\Talk\Command\PhoneNumber\ImportPhoneNumbers</command>
+		<command>OCA\Talk\Command\PhoneNumber\RemoveUser</command>
+		<command>OCA\Talk\Command\PhoneNumber\RemovePhoneNumber</command>
+
+		<command>OCA\Talk\Command\Recording\Consent</command>
+
+		<command>OCA\Talk\Command\Room\Add</command>
+		<command>OCA\Talk\Command\Room\Create</command>
+		<command>OCA\Talk\Command\Room\Delete</command>
+		<command>OCA\Talk\Command\Room\Demote</command>
+		<command>OCA\Talk\Command\Room\Promote</command>
+		<command>OCA\Talk\Command\Room\Remove</command>
+		<command>OCA\Talk\Command\Room\Update</command>
+
+		<command>OCA\Talk\Command\Signaling\Add</command>
+		<command>OCA\Talk\Command\Signaling\Delete</command>
+		<command>OCA\Talk\Command\Signaling\ListCommand</command>
+		<command>OCA\Talk\Command\Signaling\VerifyKeys</command>
+
+		<command>OCA\Talk\Command\Stun\Add</command>
+		<command>OCA\Talk\Command\Stun\Delete</command>
+		<command>OCA\Talk\Command\Stun\ListCommand</command>
+
+		<command>OCA\Talk\Command\Turn\Add</command>
+		<command>OCA\Talk\Command\Turn\Delete</command>
+		<command>OCA\Talk\Command\Turn\ListCommand</command>
+
+		<command>OCA\Talk\Command\User\Remove</command>
+		<command>OCA\Talk\Command\User\TransferOwnership</command>
+	</commands>
+
+	<settings>
+		<admin>OCA\Talk\Settings\Admin\AdminSettings</admin>
+		<admin-section>OCA\Talk\Settings\Admin\Section</admin-section>
+	</settings>
+
+	<activity>
+		<settings>
+			<setting>OCA\Talk\Activity\Setting</setting>
+		</settings>
+
+		<providers>
+			<provider>OCA\Talk\Activity\Provider\Invitation</provider>
+			<provider>OCA\Talk\Activity\Provider\Call</provider>
+		</providers>
+	</activity>
+
+	<contactsmenu>
+		<provider>OCA\Talk\ContactsMenu\Providers\CallProvider</provider>
+	</contactsmenu>
+
+	<collaboration>
+		<plugins>
+			<plugin type="collaborator-search" share-type="SHARE_TYPE_ROOM">OCA\Talk\Collaboration\Collaborators\RoomPlugin</plugin>
+		</plugins>
+	</collaboration>
+
+	<openmetrics>
+		<exporter>OCA\Talk\OpenMetrics\ActiveCalls</exporter>
+		<exporter>OCA\Talk\OpenMetrics\InCallSessions</exporter>
+	</openmetrics>
+
+</info>
