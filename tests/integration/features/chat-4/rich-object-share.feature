@@ -54,6 +54,13 @@ Feature: chat-4/rich-object-share
     When user "participant1" shares rich-object "call" "R4nd0mT0k3n" '{"MISSINGname":"Another room","call-type":"group"}' to room "public room" with 400 (v1)
     Then user "participant1" sees the following messages in room "public room" with 200
 
+  Scenario: Can not share a poll as rich object to a chat
+    Given user "participant1" creates room "public room" (v4)
+      | roomType | 3 |
+      | roomName | room |
+    When user "participant1" shares rich-object "talk-poll" "1" '{"name":"What is the question?"}' to room "public room" with 400 (v1)
+    Then user "participant1" sees the following messages in room "public room" with 200
+
   Scenario: Share an invalid location to a chat
     Given user "participant1" creates room "public room" (v4)
       | roomType | 3 |

@@ -183,4 +183,15 @@ class CleanupExpiredMessageLeftoversTest extends TestCase {
 		$this->assertNotNull($this->findPoll($draftPoll));
 		$this->assertNotNull($this->findPoll($otherRoomPoll));
 	}
+
+	public function testRunDoesNotCopyExpireDateToPollOfOtherRoom(): void {
+		$otherRoomPoll = $this->createPoll($this->otherRoomId);
+		$attachment = $this->createAttachment($this->roomId, $this->createMessage($this->pollMessage($otherRoomPoll), new \DateTime('+1 hour')), Attachment::TYPE_POLL);
+
+		$repairStep = new CleanupExpiredMessageLeftovers($this->connection, $this->createMock(IAppConfig::class));
+		$repairStep->run($this->createMock(IOutput::class));
+
+		$this->assertNotNull($this->findAttachment($attachment->getId())['expire_date'] ?? null);
+		$this->assertNull($this->findPoll($otherRoomPoll)->getExpireDate());
+	}
 }
