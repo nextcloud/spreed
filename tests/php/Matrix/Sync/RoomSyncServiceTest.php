@@ -17,7 +17,6 @@ use OCA\Talk\Matrix\Client\Exception\MatrixException;
 use OCA\Talk\Matrix\Client\Model\Event;
 use OCA\Talk\Matrix\Client\Model\SyncBatch;
 use OCA\Talk\Matrix\Model\Account;
-use OCA\Talk\Matrix\Model\AccountMapper;
 use OCA\Talk\Matrix\Model\EventMap;
 use OCA\Talk\Matrix\Model\EventMapMapper;
 use OCA\Talk\Matrix\Model\MatrixMember;
@@ -51,7 +50,6 @@ class RoomSyncServiceTest extends TestCase {
 	private ParticipantService&MockObject $participantService;
 	private MatrixRoomMapper&MockObject $roomMapper;
 	private MatrixMemberMapper&MockObject $memberMapper;
-	private AccountMapper&MockObject $accountMapper;
 	private AttendeeMapper&MockObject $attendeeMapper;
 	private EventMapMapper&MockObject $eventMapMapper;
 	private MessageSyncService&MockObject $messageSyncService;
@@ -86,11 +84,6 @@ class RoomSyncServiceTest extends TestCase {
 			$this->insertedMembers[$member->getMxid()] = $inserted;
 			return $inserted;
 		});
-		$this->accountMapper = $this->createMock(AccountMapper::class);
-		$this->accountMapper->method('getByMxids')->willReturnCallback(fn (array $mxids): array => array_intersect_key(
-			['@alice:example.org' => $this->account()],
-			array_flip($mxids),
-		));
 		$this->attendeeMapper = $this->createMock(AttendeeMapper::class);
 		$this->eventMapMapper = $this->createMock(EventMapMapper::class);
 		$this->messageSyncService = $this->createMock(MessageSyncService::class);
@@ -118,7 +111,6 @@ class RoomSyncServiceTest extends TestCase {
 			$this->participantService,
 			$this->roomMapper,
 			$this->memberMapper,
-			$this->accountMapper,
 			$this->attendeeMapper,
 			$this->eventMapMapper,
 			$this->messageSyncService,
@@ -226,7 +218,7 @@ class RoomSyncServiceTest extends TestCase {
 			->willReturn(['events' => [self::message('$1')], 'end' => null]);
 		$this->messageSyncService->expects(self::once())
 			->method('apply')
-			->with($this->room, self::anything(), self::callback(static fn (array $timeline): bool => self::eventIds($timeline) === ['$1']), self::anything(), self::anything(), true)
+			->with($this->room, self::anything(), self::callback(static fn (array $timeline): bool => self::eventIds($timeline) === ['$1']), self::anything(), self::callback(static fn (array $accounts): bool => array_keys($accounts) === ['@alice:example.org']), true)
 			->willReturn(0);
 
 		$stats = $this->service->process($this->account(), $this->client, self::batch([
