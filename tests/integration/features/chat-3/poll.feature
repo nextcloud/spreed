@@ -175,6 +175,35 @@ Feature: chat-3/poll
       | room | actorType     | actorId      | systemMessage        | message                          | silent | messageParameters |
       | room | users         | participant1 | conversation_created | You created the conversation     | !ISSET | {"actor":{"type":"user","id":"participant1","name":"participant1-displayname","mention-id":"participant1"}} |
 
+  Scenario: Participants can not vote or close polls in read-only conversations
+    Given user "participant1" creates room "room" (v4)
+      | roomType | 2 |
+      | roomName | room |
+    When user "participant1" adds user "participant2" to room "room" with 200 (v4)
+    When user "participant1" creates a poll in room "room" with 201
+      | question   | What is the question? |
+      | options    | ["Where are you?","How much is the fish?"] |
+      | resultMode | public |
+      | maxVotes   | unlimited |
+    When user "participant1" locks room "room" with 200 (v4)
+    Then user "participant1" votes for options "[0]" on poll "What is the question?" in room "room" with 403
+    Then user "participant2" votes for options "[0]" on poll "What is the question?" in room "room" with 403
+    Then user "participant1" closes poll "What is the question?" in room "room" with 403
+    When user "participant1" unlocks room "room" with 200 (v4)
+    Then user "participant2" votes for options "[0]" on poll "What is the question?" in room "room" with 200
+      | id         | POLL_ID(What is the question?) |
+      | question   | What is the question? |
+      | options    | ["Where are you?","How much is the fish?"] |
+      | votes      | {"option-0":1}   |
+      | numVoters  | 1 |
+      | resultMode | public |
+      | maxVotes   | unlimited |
+      | actorType  | users |
+      | actorId    | participant1 |
+      | actorDisplayName    | participant1-displayname |
+      | status     | open |
+      | votedSelf  | [0] |
+
   Scenario: Participants can not exceed the maxVotes
     Given user "participant1" creates room "room" (v4)
       | roomType | 2 |
