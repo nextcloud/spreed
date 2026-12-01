@@ -784,6 +784,11 @@ class ChatController extends AEnvironmentAwareOCSController {
 			return new DataResponse(['error' => 'object'], Http::STATUS_BAD_REQUEST);
 		}
 
+		if ($objectType === 'talk-poll') {
+			// Polls can only be posted via the PollController
+			return new DataResponse(['error' => 'object'], Http::STATUS_BAD_REQUEST);
+		}
+
 		[$actorType, $actorId] = $this->getActorInfo($actorDisplayName);
 		if (!$actorId) {
 			return new DataResponse(['error' => 'actor'], Http::STATUS_NOT_FOUND);
