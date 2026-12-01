@@ -47,6 +47,17 @@ class AccountMapper extends QBMapper {
 	/**
 	 * @throws DoesNotExistException
 	 */
+	public function getById(string $id): Account {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($id)));
+		return $this->findEntity($qb);
+	}
+
+	/**
+	 * @throws DoesNotExistException
+	 */
 	public function getByUserId(string $userId): Account {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')
