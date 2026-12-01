@@ -57,16 +57,16 @@ class InvitationServiceTest extends TestCase {
 		);
 	}
 
-	private function invited(string $membership = 'invite', int $roomId = 0): void {
-		$this->roomMapper->method('getById')->with('100')->willReturn(MatrixRoom::fromRow(['id' => '100', 'room_id' => $roomId, 'matrix_room_id' => '!room:example.org']));
+	private function invited(string $membership = 'invite', int $roomId = 0, string $accountId = '7'): void {
+		$this->roomMapper->method('getById')->with('100')->willReturn(MatrixRoom::fromRow(['id' => '100', 'account_id' => $accountId, 'room_id' => $roomId, 'matrix_room_id' => '!room:example.org']));
 		$this->memberMapper->method('getForRoom')->with('100')->willReturn([
 			'@alice:example.org' => MatrixMember::fromRow(['mxid' => '@alice:example.org', 'membership' => $membership, 'account_id' => '7']),
 		]);
 	}
 
 	public function testAccept(): void {
-		$this->roomMapper->method('getById')->with('100')->willReturn(MatrixRoom::fromRow(['id' => '100', 'room_id' => 0, 'matrix_room_id' => '!room:example.org']));
-		$this->roomMapper->method('getByMatrixRoomId')->with('!room:example.org')->willReturn(MatrixRoom::fromRow(['id' => '100', 'room_id' => 23, 'matrix_room_id' => '!room:example.org']));
+		$this->roomMapper->method('getById')->with('100')->willReturn(MatrixRoom::fromRow(['id' => '100', 'account_id' => '7', 'room_id' => 0, 'matrix_room_id' => '!room:example.org']));
+		$this->roomMapper->method('getByMatrixRoomId')->with('7', '!room:example.org')->willReturn(MatrixRoom::fromRow(['id' => '100', 'account_id' => '7', 'room_id' => 23, 'matrix_room_id' => '!room:example.org']));
 		$this->memberMapper->method('getForRoom')->willReturn([
 			'@alice:example.org' => MatrixMember::fromRow(['mxid' => '@alice:example.org', 'membership' => 'invite', 'account_id' => '7']),
 		]);
@@ -80,6 +80,14 @@ class InvitationServiceTest extends TestCase {
 
 	public function testAcceptWithoutInvite(): void {
 		$this->invited('join');
+		$this->client->expects(self::never())->method('join');
+
+		$this->expectExceptionObject(new \InvalidArgumentException('invitation'));
+		$this->service->accept($this->account, '100');
+	}
+
+	public function testAcceptInviteOfAnotherAccount(): void {
+		$this->invited(accountId: '8');
 		$this->client->expects(self::never())->method('join');
 
 		$this->expectExceptionObject(new \InvalidArgumentException('invitation'));
@@ -107,7 +115,7 @@ class InvitationServiceTest extends TestCase {
 			->with('#room:example.org', ['other.org'])
 			->willReturn('!room:example.org');
 		$this->syncService->expects(self::once())->method('syncAccount');
-		$this->roomMapper->method('getByMatrixRoomId')->with('!room:example.org')->willThrowException(new DoesNotExistException(''));
+		$this->roomMapper->method('getByMatrixRoomId')->with('7', '!room:example.org')->willThrowException(new DoesNotExistException(''));
 
 		self::assertNull($this->service->join($this->account, 'https://matrix.to/#/%23room:example.org?via=other.org'), 'Not created yet by another sync');
 	}
@@ -131,7 +139,7 @@ class InvitationServiceTest extends TestCase {
 				'topic' => 'About us',
 			])
 			->willReturn('!room:example.org');
-		$this->roomMapper->method('getByMatrixRoomId')->willReturn(MatrixRoom::fromRow(['id' => '100', 'room_id' => 23, 'matrix_room_id' => '!room:example.org']));
+		$this->roomMapper->method('getByMatrixRoomId')->willReturn(MatrixRoom::fromRow(['id' => '100', 'account_id' => '7', 'room_id' => 23, 'matrix_room_id' => '!room:example.org']));
 		$room = $this->createMock(Room::class);
 		$this->manager->method('getRoomById')->with(23)->willReturn($room);
 

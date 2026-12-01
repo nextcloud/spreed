@@ -36,11 +36,12 @@ class MatrixRoomMapper extends QBMapper {
 	/**
 	 * @throws DoesNotExistException
 	 */
-	public function getByMatrixRoomId(string $matrixRoomId): MatrixRoom {
+	public function getByMatrixRoomId(string $accountId, string $matrixRoomId): MatrixRoom {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')
 			->from($this->getTableName())
-			->where($qb->expr()->eq('matrix_room_id', $qb->createNamedParameter($matrixRoomId)));
+			->where($qb->expr()->eq('account_id', $qb->createNamedParameter($accountId)))
+			->andWhere($qb->expr()->eq('matrix_room_id', $qb->createNamedParameter($matrixRoomId)));
 		return $this->findEntity($qb);
 	}
 

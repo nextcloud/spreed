@@ -142,6 +142,7 @@ class RoomSyncServiceTest extends TestCase {
 	private function matrixRoom(int $roomId = 23): MatrixRoom {
 		return MatrixRoom::fromRow([
 			'id' => '100',
+			'account_id' => '7',
 			'room_id' => $roomId,
 			'matrix_room_id' => '!room:example.org',
 			'name' => null,
@@ -191,14 +192,18 @@ class RoomSyncServiceTest extends TestCase {
 	}
 
 	public function testNewRoom(): void {
-		$this->roomMapper->method('getByMatrixRoomId')->willThrowException(new DoesNotExistException(''));
+		$this->roomMapper->method('getByMatrixRoomId')->with('7', '!room:example.org')->willThrowException(new DoesNotExistException(''));
 		$this->roomMapper->expects(self::once())
 			->method('insert')
-			->willReturnCallback(static fn (MatrixRoom $matrixRoom): MatrixRoom => MatrixRoom::fromRow([
-				'id' => '100',
-				'room_id' => 0,
-				'matrix_room_id' => $matrixRoom->getMatrixRoomId(),
-			]));
+			->willReturnCallback(static function (MatrixRoom $matrixRoom): MatrixRoom {
+				self::assertSame('7', $matrixRoom->getAccountId(), 'Mirrored for the syncing account');
+				return MatrixRoom::fromRow([
+					'id' => '100',
+					'account_id' => $matrixRoom->getAccountId(),
+					'room_id' => 0,
+					'matrix_room_id' => $matrixRoom->getMatrixRoomId(),
+				]);
+			});
 		$this->roomService->expects(self::once())
 			->method('createConversation')
 			->with(Room::TYPE_GROUP, 'Bob and Carol', null, Room::OBJECT_TYPE_MATRIX, '100', '', Room::READ_WRITE, Room::LISTABLE_NONE, 0, Webinary::LOBBY_NONE, null, Webinary::SIP_DISABLED, RoomSyncService::DEFAULT_PERMISSIONS)
@@ -350,7 +355,8 @@ class RoomSyncServiceTest extends TestCase {
 			->method('insert')
 			->willReturnCallback(static function (MatrixRoom $matrixRoom): MatrixRoom {
 				self::assertSame('Team', $matrixRoom->getName());
-				return MatrixRoom::fromRow(['id' => '100', 'room_id' => 0, 'matrix_room_id' => $matrixRoom->getMatrixRoomId(), 'name' => 'Team']);
+				self::assertSame('7', $matrixRoom->getAccountId());
+				return MatrixRoom::fromRow(['id' => '100', 'account_id' => '7', 'room_id' => 0, 'matrix_room_id' => $matrixRoom->getMatrixRoomId(), 'name' => 'Team']);
 			});
 		$this->memberMapper->method('getForRoom')->with('100')->willReturn([]);
 		$this->roomService->expects(self::never())->method('createConversation');
@@ -415,7 +421,7 @@ class RoomSyncServiceTest extends TestCase {
 	 * @param array<string, MatrixMember> $members
 	 */
 	private function existingRoom(?string $avatarUrl, array $members): MatrixRoom {
-		$matrixRoom = MatrixRoom::fromRow(['id' => '100', 'room_id' => 23, 'matrix_room_id' => '!room:example.org', 'avatar_url' => $avatarUrl]);
+		$matrixRoom = MatrixRoom::fromRow(['id' => '100', 'account_id' => '7', 'room_id' => 23, 'matrix_room_id' => '!room:example.org', 'avatar_url' => $avatarUrl]);
 		$this->roomMapper->method('getByMatrixRoomId')->willReturn($matrixRoom);
 		$this->manager->method('getRoomById')->with(23)->willReturn($this->room);
 		$this->memberMapper->method('getForRoom')->with('100')->willReturn($members);
@@ -679,7 +685,7 @@ class RoomSyncServiceTest extends TestCase {
 			$this->member('@alice:example.org', 'join', '7'),
 			MatrixMember::fromRow(['id' => '2', 'matrix_room_id' => '101', 'mxid' => '@alice:example.org', 'membership' => 'invite', 'account_id' => '7']),
 		]);
-		$this->roomMapper->method('getById')->with('100')->willReturn(MatrixRoom::fromRow(['id' => '100', 'room_id' => 23, 'matrix_room_id' => '!room:example.org']));
+		$this->roomMapper->method('getById')->with('100')->willReturn(MatrixRoom::fromRow(['id' => '100', 'account_id' => '7', 'room_id' => 23, 'matrix_room_id' => '!room:example.org']));
 		$this->manager->method('getRoomById')->with(23)->willReturn($this->room);
 		$alice = $this->participant(Attendee::ACTOR_USERS, 'alice');
 		$alice->getAttendee()->setNotificationLevel(Participant::NOTIFY_MENTION);

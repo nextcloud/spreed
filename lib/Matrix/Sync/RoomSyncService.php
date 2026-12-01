@@ -45,7 +45,7 @@ use OCP\Notification\INotification;
 use Psr\Log\LoggerInterface;
 
 /**
- * Mirrors the joined Matrix rooms of linked accounts as read-only
+ * Mirrors the joined Matrix rooms of each linked account as its own
  * conversations: name, description, the joined members as attendees and the
  * timeline as chat messages. Members with a linked account are added as
  * users, everyone else as Matrix actor.
@@ -148,7 +148,7 @@ class RoomSyncService {
 	 * @return int Number of new messages
 	 */
 	protected function applyJoinedRoom(Account $account, Client $client, JoinedRoom $joined, bool $initial): int {
-		$matrixRoom = $this->findMatrixRoom($joined->roomId);
+		$matrixRoom = $this->findMatrixRoom($account, $joined->roomId);
 		$state = new RoomState($joined->roomId);
 		$members = [];
 		if ($matrixRoom !== null) {
@@ -163,8 +163,8 @@ class RoomSyncService {
 
 		if ($matrixRoom === null) {
 			$matrixRoom = new MatrixRoom();
+			$matrixRoom->setAccountId((string)$account->getId());
 			$matrixRoom->setMatrixRoomId($joined->roomId);
-			// Unique on the Matrix room id, so a concurrent sync of another account fails here and retries later
 			$matrixRoom = $this->roomMapper->insert($matrixRoom);
 		}
 		$matrixRoom->setName($state->name !== null ? mb_substr($state->name, 0, 255) : null);
@@ -258,7 +258,7 @@ class RoomSyncService {
 	 * @param array<string, true> $sessions Session ids of the new room keys
 	 */
 	protected function decryptWaitingEventsOfRoom(Account $account, Client $client, string $matrixRoomId, array $sessions): void {
-		$matrixRoom = $this->findMatrixRoom($matrixRoomId);
+		$matrixRoom = $this->findMatrixRoom($account, $matrixRoomId);
 		$room = $matrixRoom !== null ? $this->findTalkRoom($matrixRoom) : null;
 		if ($matrixRoom === null || $room === null) {
 			return;
@@ -411,7 +411,7 @@ class RoomSyncService {
 	 * The account left the room, was removed or declined the invite
 	 */
 	public function leaveRoom(Account $account, string $matrixRoomId): void {
-		$matrixRoom = $this->findMatrixRoom($matrixRoomId);
+		$matrixRoom = $this->findMatrixRoom($account, $matrixRoomId);
 		if ($matrixRoom === null) {
 			return;
 		}
@@ -438,9 +438,10 @@ class RoomSyncService {
 			return;
 		}
 
-		$matrixRoom = $this->findMatrixRoom($matrixRoomId);
+		$matrixRoom = $this->findMatrixRoom($account, $matrixRoomId);
 		if ($matrixRoom === null) {
 			$matrixRoom = new MatrixRoom();
+			$matrixRoom->setAccountId((string)$account->getId());
 			$matrixRoom->setMatrixRoomId($matrixRoomId);
 			$matrixRoom->setName($state->name !== null ? mb_substr($state->name, 0, 255) : null);
 			$matrixRoom->setCanonicalAlias($state->canonicalAlias !== null ? mb_substr($state->canonicalAlias, 0, 255) : null);
@@ -754,9 +755,9 @@ class RoomSyncService {
 		return $name !== '' ? $name : $member->getMxid();
 	}
 
-	protected function findMatrixRoom(string $matrixRoomId): ?MatrixRoom {
+	protected function findMatrixRoom(Account $account, string $matrixRoomId): ?MatrixRoom {
 		try {
-			return $this->roomMapper->getByMatrixRoomId($matrixRoomId);
+			return $this->roomMapper->getByMatrixRoomId((string)$account->getId(), $matrixRoomId);
 		} catch (DoesNotExistException) {
 			return null;
 		}

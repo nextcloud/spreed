@@ -13,9 +13,13 @@ use OCP\AppFramework\Db\SnowflakeAwareEntity;
 use OCP\DB\Types;
 
 /**
- * A Matrix room mirrored as Talk conversation, the conversation has the
- * object type "matrix" and the id of this entity as object id
+ * A Matrix room mirrored as Talk conversation for one linked account, the
+ * conversation has the object type "matrix" and the id of this entity as
+ * object id. Every account gets its own conversation, so messages are only
+ * shown to users who received and decrypted them with their own account.
  *
+ * @method void setAccountId(string $accountId)
+ * @method string getAccountId()
  * @method void setRoomId(int $roomId)
  * @method int getRoomId()
  * @method void setMatrixRoomId(string $matrixRoomId)
@@ -42,6 +46,8 @@ use OCP\DB\Types;
  * @method ?string getAvatarUrl()
  */
 class MatrixRoom extends SnowflakeAwareEntity {
+	/** Id of the linked account the room is mirrored for */
+	protected string $accountId = '';
 	/** Id of the Talk conversation, 0 until it was created */
 	protected int $roomId = 0;
 	protected string $matrixRoomId = '';
@@ -62,6 +68,7 @@ class MatrixRoom extends SnowflakeAwareEntity {
 	protected ?string $avatarUrl = null;
 
 	public function __construct() {
+		$this->addType('accountId', Types::STRING);
 		$this->addType('roomId', Types::BIGINT);
 		$this->addType('matrixRoomId', Types::STRING);
 		$this->addType('name', Types::STRING);
