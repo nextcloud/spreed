@@ -508,42 +508,30 @@ class RoomSyncServiceTest extends TestCase {
 		self::assertSame(['rooms' => 0, 'messages' => 0, 'failed' => 1], $stats);
 	}
 
-	public function testLeaveDeletesConversationWithoutLinkedMembers(): void {
+	public function testLeaveDeletesConversation(): void {
 		$matrixRoom = $this->matrixRoom();
-		$this->roomMapper->method('getByMatrixRoomId')->willReturn($matrixRoom);
-		$this->roomMapper->method('getById')->with('100')->willReturn($matrixRoom);
+		$this->roomMapper->method('getByMatrixRoomId')->with('7', '!room:example.org')->willReturn($matrixRoom);
 		$this->manager->method('getRoomById')->with(23)->willReturn($this->room);
-		$member = $this->member('@alice:example.org', 'join', '7');
-		$this->memberMapper->method('getForRoom')->willReturn(['@alice:example.org' => $member]);
-		$this->memberMapper->expects(self::once())->method('update')->with($member);
-		$this->memberMapper->method('hasLinkedMembers')->with('100')->willReturn(false);
-
-		$alice = $this->participant(Attendee::ACTOR_USERS, 'alice');
-		$this->participantService->method('getParticipantByActor')->with($this->room, Attendee::ACTOR_USERS, 'alice')->willReturn($alice);
-		$this->participantService->expects(self::once())->method('removeAttendee')->with($this->room, $alice, AAttendeeRemovedEvent::REASON_LEFT);
+		$this->notification->expects(self::once())->method('setObject')->with('matrix_invite', '100')->willReturnSelf();
+		$this->notificationManager->expects(self::once())->method('markProcessed')->with($this->notification);
 		$this->memberMapper->expects(self::once())->method('deleteForRoom')->with('100');
-		$this->roomMapper->expects(self::once())->method('delete')->with($matrixRoom);
 		$this->eventMapMapper->expects(self::once())->method('deleteForRoom')->with('100');
+		$this->roomMapper->expects(self::once())->method('delete')->with($matrixRoom);
 		$this->roomService->expects(self::once())->method('deleteRoom')->with($this->room);
 
 		$this->service->process($this->account(), $this->client, self::batch([], ['!room:example.org']), false);
-
-		self::assertSame('leave', $member->getMembership());
 	}
 
-	public function testRemoveAccountKeepsConversationWithOtherLinkedMembers(): void {
-		$matrixRoom = $this->matrixRoom();
-		$member = $this->member('@alice:example.org', 'join', '7');
-		$this->memberMapper->method('getForAccount')->with('7')->willReturn([$member]);
-		$this->memberMapper->expects(self::once())
-			->method('update')
-			->with(self::callback(static fn (MatrixMember $member): bool => $member->getAccountId() === null));
-		$this->roomMapper->method('getById')->with('100')->willReturn($matrixRoom);
+	public function testRemoveAccountDeletesConversationsAndInvites(): void {
+		$joined = $this->matrixRoom();
+		$invited = MatrixRoom::fromRow(['id' => '101', 'account_id' => '7', 'room_id' => 0, 'matrix_room_id' => '!invite:example.org']);
+		$this->roomMapper->method('getForAccount')->with('7')->willReturn([$joined, $invited]);
 		$this->manager->method('getRoomById')->with(23)->willReturn($this->room);
-		$this->participantService->method('getParticipantByActor')->willThrowException(new ParticipantNotFoundException());
-		$this->participantService->expects(self::never())->method('removeAttendee');
-		$this->memberMapper->method('hasLinkedMembers')->with('100')->willReturn(true);
-		$this->roomService->expects(self::never())->method('deleteRoom');
+		$this->notificationManager->expects(self::exactly(2))->method('markProcessed');
+		$this->memberMapper->expects(self::exactly(2))->method('deleteForRoom');
+		$this->eventMapMapper->expects(self::exactly(2))->method('deleteForRoom');
+		$this->roomMapper->expects(self::exactly(2))->method('delete');
+		$this->roomService->expects(self::once())->method('deleteRoom')->with($this->room);
 
 		$this->service->removeAccount($this->account());
 	}

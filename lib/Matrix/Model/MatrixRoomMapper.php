@@ -33,6 +33,15 @@ class MatrixRoomMapper extends QBMapper {
 		return $this->findEntity($qb);
 	}
 
+	/** @return list<MatrixRoom> */
+	public function getForAccount(string $accountId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('account_id', $qb->createNamedParameter($accountId)));
+		return $this->findEntities($qb);
+	}
+
 	/**
 	 * @throws DoesNotExistException
 	 */

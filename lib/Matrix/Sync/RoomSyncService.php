@@ -129,17 +129,12 @@ class RoomSyncService {
 	}
 
 	/**
-	 * Remove the user of the account from all mirrored rooms and delete the
-	 * conversations no other linked account is in
+	 * Delete the mirrored rooms and invites of the account
 	 */
 	public function removeAccount(Account $account): void {
-		foreach ($this->memberMapper->getForAccount((string)$account->getId()) as $member) {
-			if ($member->getMembership() === Member::INVITE) {
-				$this->notificationManager->markProcessed($this->getInviteNotification($account, $member->getMatrixRoomId()));
-			}
-			$member->setAccountId(null);
-			$this->memberMapper->update($member);
-			$this->removeUserFromRoom($account, $member->getMatrixRoomId());
+		foreach ($this->roomMapper->getForAccount((string)$account->getId()) as $matrixRoom) {
+			$this->notificationManager->markProcessed($this->getInviteNotification($account, (string)$matrixRoom->getId()));
+			$this->deleteMirror($matrixRoom);
 		}
 	}
 
@@ -404,13 +399,8 @@ class RoomSyncService {
 			return;
 		}
 
-		$member = $this->memberMapper->getForRoom((string)$matrixRoom->getId())[$account->getMxid()] ?? null;
-		if ($member !== null) {
-			$member->setMembership(Member::LEAVE);
-			$this->memberMapper->update($member);
-		}
 		$this->notificationManager->markProcessed($this->getInviteNotification($account, (string)$matrixRoom->getId()));
-		$this->removeUserFromRoom($account, (string)$matrixRoom->getId());
+		$this->deleteMirror($matrixRoom);
 	}
 
 	/**
@@ -477,29 +467,16 @@ class RoomSyncService {
 			->setObject('matrix_invite', $matrixRoomId);
 	}
 
-	protected function removeUserFromRoom(Account $account, string $matrixRoomId): void {
-		try {
-			$matrixRoom = $this->roomMapper->getById($matrixRoomId);
-		} catch (DoesNotExistException) {
-			return;
-		}
-
+	/**
+	 * The conversation only belongs to the account, so it is deleted with the mirror
+	 */
+	protected function deleteMirror(MatrixRoom $matrixRoom): void {
 		$room = $this->findTalkRoom($matrixRoom);
+		$this->memberMapper->deleteForRoom((string)$matrixRoom->getId());
+		$this->eventMapMapper->deleteForRoom((string)$matrixRoom->getId());
+		$this->roomMapper->delete($matrixRoom);
 		if ($room !== null) {
-			try {
-				$participant = $this->participantService->getParticipantByActor($room, Attendee::ACTOR_USERS, $account->getUserId());
-				$this->participantService->removeAttendee($room, $participant, AAttendeeRemovedEvent::REASON_LEFT);
-			} catch (ParticipantNotFoundException) {
-			}
-		}
-
-		if (!$this->memberMapper->hasLinkedMembers($matrixRoomId)) {
-			$this->memberMapper->deleteForRoom($matrixRoomId);
-			$this->eventMapMapper->deleteForRoom($matrixRoomId);
-			$this->roomMapper->delete($matrixRoom);
-			if ($room !== null) {
-				$this->roomService->deleteRoom($room);
-			}
+			$this->roomService->deleteRoom($room);
 		}
 	}
 
