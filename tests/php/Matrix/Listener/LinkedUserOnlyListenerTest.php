@@ -12,7 +12,7 @@ use OCA\Talk\Events\BeforeAttendeesAddedEvent;
 use OCA\Talk\Events\BeforeGuestJoinedRoomEvent;
 use OCA\Talk\Events\BeforeUserJoinedRoomEvent;
 use OCA\Talk\Exceptions\ForbiddenException;
-use OCA\Talk\Matrix\Listener\OwnerOnlyListener;
+use OCA\Talk\Matrix\Listener\LinkedUserOnlyListener;
 use OCA\Talk\Matrix\Model\Account;
 use OCA\Talk\Matrix\Model\AccountMapper;
 use OCA\Talk\Matrix\Model\MatrixRoom;
@@ -25,10 +25,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use Test\TestCase;
 
-class OwnerOnlyListenerTest extends TestCase {
+class LinkedUserOnlyListenerTest extends TestCase {
 	private MatrixRoomMapper&MockObject $roomMapper;
 	private AccountMapper&MockObject $accountMapper;
-	private OwnerOnlyListener $listener;
+	private LinkedUserOnlyListener $listener;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -36,7 +36,7 @@ class OwnerOnlyListenerTest extends TestCase {
 		$this->roomMapper->method('getById')->with('100')->willReturn(MatrixRoom::fromRow(['id' => '100', 'account_id' => '7', 'room_id' => 23, 'matrix_room_id' => '!room:example.org']));
 		$this->accountMapper = $this->createMock(AccountMapper::class);
 		$this->accountMapper->method('getById')->with('7')->willReturn(Account::fromRow(['id' => '7', 'user_id' => 'alice', 'mxid' => '@alice:example.org']));
-		$this->listener = new OwnerOnlyListener($this->roomMapper, $this->accountMapper);
+		$this->listener = new LinkedUserOnlyListener($this->roomMapper, $this->accountMapper);
 	}
 
 	private function room(string $objectType = Room::OBJECT_TYPE_MATRIX): Room&MockObject {
@@ -58,7 +58,7 @@ class OwnerOnlyListenerTest extends TestCase {
 		return $event;
 	}
 
-	public function testOwnerAndMatrixActorsCanBeAdded(): void {
+	public function testLinkedUserAndMatrixActorsCanBeAdded(): void {
 		$this->listener->handle(new BeforeAttendeesAddedEvent($this->room(), [
 			self::attendee(Attendee::ACTOR_USERS, 'alice'),
 			self::attendee(Attendee::ACTOR_MATRIX, '@bob:example.org'),
@@ -87,7 +87,7 @@ class OwnerOnlyListenerTest extends TestCase {
 	public function testNobodyCanBeAddedWithoutMirror(): void {
 		$roomMapper = $this->createMock(MatrixRoomMapper::class);
 		$roomMapper->method('getById')->willThrowException(new DoesNotExistException(''));
-		$listener = new OwnerOnlyListener($roomMapper, $this->accountMapper);
+		$listener = new LinkedUserOnlyListener($roomMapper, $this->accountMapper);
 
 		$this->expectException(ForbiddenException::class);
 		$listener->handle(new BeforeAttendeesAddedEvent($this->room(), [self::attendee(Attendee::ACTOR_USERS, 'alice')]));
@@ -99,7 +99,7 @@ class OwnerOnlyListenerTest extends TestCase {
 		self::assertFalse($this->userJoins($this->room(''), 'bob')->getCancelJoin());
 	}
 
-	public function testOnlyOwnerCanJoin(): void {
+	public function testOnlyLinkedUserCanJoin(): void {
 		self::assertFalse($this->userJoins($this->room(), 'alice')->getCancelJoin());
 		self::assertTrue($this->userJoins($this->room(), 'bob')->getCancelJoin());
 	}

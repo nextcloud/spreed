@@ -27,7 +27,7 @@ use OCP\EventDispatcher\IEventListener;
  *
  * @template-implements IEventListener<Event>
  */
-class OwnerOnlyListener implements IEventListener {
+class LinkedUserOnlyListener implements IEventListener {
 	public function __construct(
 		private readonly MatrixRoomMapper $roomMapper,
 		private readonly AccountMapper $accountMapper,
@@ -47,15 +47,15 @@ class OwnerOnlyListener implements IEventListener {
 		}
 
 		if ($event instanceof BeforeAttendeesAddedEvent) {
-			$owner = $this->getOwner($room);
+			$linkedUser = $this->getLinkedUser($room);
 			foreach ($event->getAttendees() as $attendee) {
 				if ($attendee->getActorType() !== Attendee::ACTOR_MATRIX
-					&& ($attendee->getActorType() !== Attendee::ACTOR_USERS || $attendee->getActorId() !== $owner)) {
+					&& ($attendee->getActorType() !== Attendee::ACTOR_USERS || $attendee->getActorId() !== $linkedUser)) {
 					throw new ForbiddenException('Only the linked account of a Matrix conversation can be added as user');
 				}
 			}
 		} elseif ($event instanceof BeforeUserJoinedRoomEvent) {
-			if ($event->getUser()->getUID() !== $this->getOwner($room)) {
+			if ($event->getUser()->getUID() !== $this->getLinkedUser($room)) {
 				$event->setCancelJoin(true);
 			}
 		} else {
@@ -66,7 +66,7 @@ class OwnerOnlyListener implements IEventListener {
 	/**
 	 * @return string|null User id of the linked account, null when the mirror is gone
 	 */
-	protected function getOwner(Room $room): ?string {
+	protected function getLinkedUser(Room $room): ?string {
 		try {
 			$accountId = $this->roomMapper->getById($room->getObjectId())->getAccountId();
 			return $this->accountMapper->getById($accountId)->getUserId();

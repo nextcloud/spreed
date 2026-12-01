@@ -15,7 +15,7 @@ Nothing is federated between servers: changes made in Talk are sent to the homes
    * the server can reach the homeservers (homeservers in the local network need `allow_local_remote_servers`),
    * the PHP extension sodium is available, otherwise end-to-end encrypted rooms stay read-only.
 
-Users then link their account in the Talk settings, with their Matrix user and password or with the single sign-on of the homeserver (see below). For encrypted rooms they also verify the server with emoji from another Matrix device and can restore older keys with the recovery key of their key backup.
+Users then link their account in the Talk settings, with their Matrix user and password or with the single sign-on of the homeserver (see below). For encrypted rooms they also verify the server with emoji from another Matrix device and can restore older keys with the recovery key of their key backup. A Matrix user can only be linked by one user of the instance. This is only checked after the homeserver accepted the login and fails with the same error as other failed logins, so the linked Matrix users cannot be enumerated.
 
 Accounts are listed, synced and unlinked with the `occ talk:matrix-account:*` commands, see [Occ commands](occ.md).
 

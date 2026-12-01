@@ -67,6 +67,17 @@ class AccountMapper extends QBMapper {
 	}
 
 	/**
+	 * @throws DoesNotExistException
+	 */
+	public function getByMxid(string $mxid): Account {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('mxid', $qb->createNamedParameter($mxid)));
+		return $this->findEntity($qb);
+	}
+
+	/**
 	 * @param string $offset Only return accounts of users after this user id
 	 * @param string $homeserverId Only return accounts on this homeserver, empty for all
 	 * @return list<Account>
