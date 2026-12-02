@@ -673,7 +673,7 @@ class CloudFederationProviderTalk implements ICloudFederationProvider, ISignedCl
 		if ($attendee->getActorType() !== Attendee::ACTOR_FEDERATED_USERS) {
 			throw new ShareNotFound(FederationManager::OCM_RESOURCE_NOT_FOUND);
 		}
-		if ($attendee->getAccessToken() !== $sharedSecret) {
+		if (!hash_equals((string)$attendee->getAccessToken(), $sharedSecret)) {
 			throw new AuthenticationFailedException();
 		}
 		return $attendee;
