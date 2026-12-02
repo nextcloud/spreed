@@ -130,6 +130,10 @@ class CloudFederationProviderTalk implements ICloudFederationProvider, ISignedCl
 		$shareWith = $share->getShareWith();
 		$remoteId = $share->getProviderId();
 		$roomToken = $share->getResourceName();
+		if (!preg_match('/^[a-z0-9]{4,30}$/', $roomToken)) {
+			$this->logger->debug('Received a federation invite with an invalid room token.');
+			throw new ProviderCouldNotAddShareException('roomToken is not a valid room token', '', Http::STATUS_BAD_REQUEST);
+		}
 		$roomName = $share->getProtocol()['roomName'];
 		$roomDefaultPermissions = $share->getProtocol()['roomDefaultPermissions'] ?? Attendee::PERMISSIONS_DEFAULT;
 		if (isset($share->getProtocol()['invitedCloudId'])) {
