@@ -290,7 +290,7 @@ Feature: conversation-5/set-description
 
 
 
-  Scenario: owner can set description in a password request room
+  Scenario: owner can not set description in a password request room
     # The user is only needed in very specific tests, so it is not created in
     # the background step.
     Given user "owner of file" exists
@@ -300,13 +300,13 @@ Feature: conversation-5/set-description
     And user "guest" creates the password request room for last share with 201 (v1)
     And user "guest" joins room "password request for last share room" with 200 (v4)
     And user "owner of file" joins room "password request for last share room" with 200 (v4)
-    When user "owner of file" sets description for room "password request for last share room" to "the description" with 200 (v4)
+    When user "owner of file" sets description for room "password request for last share room" to "the description" with 400 (v4)
     Then user "owner of file" is participant of room "password request for last share room" (v4)
-      | description     |
-      | the description |
+      | description |
+      |             |
     And user "guest" is participant of room "password request for last share room" (v4)
-      | description     |
-      | the description |
+      | description |
+      |             |
 
 
 

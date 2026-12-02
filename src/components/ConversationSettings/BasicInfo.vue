@@ -19,7 +19,7 @@
 		:maxLength="CONVERSATION.MAX_NAME_LENGTH"
 		@submitText="handleUpdateName"
 		@update:editing="handleEditName" />
-	<template v-if="!isOneToOne">
+	<template v-if="!isOneToOne && !isVideoVerification">
 		<h4 class="app-settings-section__subtitle">
 			{{ t('spreed', 'Description') }}
 		</h4>
@@ -123,6 +123,10 @@ export default {
 
 		isEventConversation() {
 			return this.conversation.objectType === CONVERSATION.OBJECT_TYPE.EVENT
+		},
+
+		isVideoVerification() {
+			return this.conversation.objectType === CONVERSATION.OBJECT_TYPE.VIDEO_VERIFICATION
 		},
 	},
 
