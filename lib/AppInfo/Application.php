@@ -397,11 +397,6 @@ class Application extends App implements IBootstrap {
 		$context->registerEventListener(SessionLeftRoomEvent::class, PublicShareAuthListener::class);
 		$context->registerEventListener(GuestsCleanedUpEvent::class, PublicShareAuthListener::class);
 
-		// Matrix conversations only belong to the linked account
-		$context->registerEventListener(BeforeUserJoinedRoomEvent::class, \OCA\Talk\Matrix\Listener\LinkedUserOnlyListener::class);
-		$context->registerEventListener(BeforeGuestJoinedRoomEvent::class, \OCA\Talk\Matrix\Listener\LinkedUserOnlyListener::class);
-		$context->registerEventListener(BeforeAttendeesAddedEvent::class, \OCA\Talk\Matrix\Listener\LinkedUserOnlyListener::class);
-
 		// Register other integrations of Talk
 		$context->registerSearchProvider(ConversationSearch::class);
 		$context->registerSearchProvider(CurrentMessageSearch::class);
