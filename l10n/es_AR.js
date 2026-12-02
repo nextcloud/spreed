@@ -91,6 +91,8 @@ OC.L10N.register(
     "Move down" : "Mover hacia abajo",
     "Home" : "Casa",
     "Alphabetically" : "Alfabéticamente",
+    "Add" : "Agregar",
+    "Open" : "Abrir",
     "Users" : "Usuarios",
     "Groups" : "Grupos",
     "Advanced" : "Avanzado",

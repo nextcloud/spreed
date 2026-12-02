@@ -87,6 +87,8 @@ OC.L10N.register(
     "Tags" : "Etiquetas",
     "Home" : "Inicio",
     "Alphabetically" : "Alfabéticamente",
+    "Add" : "Guardar",
+    "Open" : "Abrir",
     "Users" : "Usuarios",
     "Groups" : "Grupos",
     "Devices" : "Dispositivos",
