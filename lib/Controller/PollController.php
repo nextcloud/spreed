@@ -9,7 +9,6 @@ declare(strict_types=1);
 
 namespace OCA\Talk\Controller;
 
-use JsonException;
 use OCA\Talk\Chat\ChatManager;
 use OCA\Talk\Exceptions\PollPropertyException;
 use OCA\Talk\Exceptions\WrongPermissionsException;
@@ -20,7 +19,6 @@ use OCA\Talk\Middleware\Attribute\RequireParticipant;
 use OCA\Talk\Middleware\Attribute\RequirePermission;
 use OCA\Talk\Middleware\Attribute\RequireReadWriteConversation;
 use OCA\Talk\Model\Poll;
-use OCA\Talk\Model\Vote;
 use OCA\Talk\ResponseDefinitions;
 use OCA\Talk\Room;
 use OCA\Talk\Service\AttachmentService;
@@ -149,7 +147,7 @@ class PollController extends AEnvironmentAwareOCSController {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 		}
 
-		return new DataResponse($this->renderPoll($poll), Http::STATUS_CREATED);
+		return new DataResponse($this->pollService->renderPoll($poll, $this->participant, []), Http::STATUS_CREATED);
 	}
 
 	/**
@@ -303,13 +301,7 @@ class PollController extends AEnvironmentAwareOCSController {
 			return new DataResponse(['error' => 'poll'], Http::STATUS_NOT_FOUND);
 		}
 
-		$votedSelf = $this->pollService->getVotesForActor($this->participant, $poll);
-		$detailedVotes = [];
-		if ($poll->getResultMode() === Poll::MODE_PUBLIC && $poll->getStatus() === Poll::STATUS_CLOSED) {
-			$detailedVotes = $this->pollService->getVotes($poll);
-		}
-
-		return new DataResponse($this->renderPoll($poll, $votedSelf, $detailedVotes));
+		return new DataResponse($this->pollService->renderPoll($poll, $this->participant));
 	}
 
 	/**
@@ -381,7 +373,7 @@ class PollController extends AEnvironmentAwareOCSController {
 			}
 		}
 
-		return new DataResponse($this->renderPoll($poll, $votedSelf));
+		return new DataResponse($this->pollService->renderPoll($poll, $this->participant, $votedSelf));
 	}
 
 	/**
@@ -458,41 +450,7 @@ class PollController extends AEnvironmentAwareOCSController {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 		}
 
-		$detailedVotes = [];
-		if ($poll->getResultMode() === Poll::MODE_PUBLIC) {
-			$detailedVotes = $this->pollService->getVotes($poll);
-		}
-
-		$votedSelf = $this->pollService->getVotesForActor($this->participant, $poll);
-
-		return new DataResponse($this->renderPoll($poll, $votedSelf, $detailedVotes));
+		return new DataResponse($this->pollService->renderPoll($poll, $this->participant));
 	}
 
-	/**
-	 * @return TalkPoll
-	 * @throws JsonException
-	 */
-	protected function renderPoll(Poll $poll, array $votedSelf = [], array $detailedVotes = []): array {
-		$data = $poll->renderAsPoll();
-
-		$canSeeSummary = !empty($votedSelf) && $poll->getResultMode() === Poll::MODE_PUBLIC;
-
-		if (!$canSeeSummary && $poll->getStatus() === Poll::STATUS_OPEN) {
-			$data['votes'] = [];
-			if ($this->participant->hasModeratorPermissions()
-				|| ($poll->getActorType() === $this->participant->getAttendee()->getActorType()
-					&& $poll->getActorId() === $this->participant->getAttendee()->getActorId())) {
-				// Allow moderators and the author to see the number of voters,
-				// So they know when to close the poll.
-			} else {
-				$data['numVoters'] = 0;
-			}
-		} elseif ($poll->getResultMode() === Poll::MODE_PUBLIC && $poll->getStatus() === Poll::STATUS_CLOSED) {
-			$data['details'] = array_values(array_map(static fn (Vote $vote) => $vote->asArray(), $detailedVotes));
-		}
-
-		$data['votedSelf'] = array_values(array_map(static fn (Vote $vote) => $vote->getOptionId(), $votedSelf));
-
-		return $data;
-	}
 }
