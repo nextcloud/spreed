@@ -458,6 +458,8 @@ OC.L10N.register(
     "Join a conversation or start a new one" : "Pievienoties sarunai vai sākt jaunu",
     "Clear filter" : "Notīrīt atlasi",
     "App settings" : "Lietotnes iestatījumi",
+    "Add" : "Pievienot",
+    "Open" : "Atvērt",
     "Users" : "Lietotāji",
     "Groups" : "Grupas",
     "Teams" : "Komandas",

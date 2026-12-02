@@ -98,6 +98,7 @@ OC.L10N.register(
     "Home" : "Inicio",
     "Alphabetically" : "Alfabéticamente",
     "Join a conversation or start a new one" : "Únete a la conversación o inicia una nueva",
+    "Add" : "Guardar",
     "Users" : "Usuarios",
     "Groups" : "Grupos",
     "Devices" : "Dispositivos",
