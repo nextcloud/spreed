@@ -9,7 +9,6 @@ declare(strict_types=1);
 namespace OCA\Talk\Migration;
 
 use Closure;
-use OCA\Talk\Exceptions\RoomNotFoundException;
 use OCA\Talk\Manager;
 use OCA\Talk\Service\RoomService;
 use OCP\DB\ISchemaWrapper;
@@ -23,12 +22,11 @@ use OCP\Migration\Attributes\DropIndex;
 use OCP\Migration\Attributes\IndexType;
 use OCP\Migration\IOutput;
 use OCP\Migration\SimpleMigrationStep;
-use OCP\Notification\IManager as INotificationManager;
+use OCP\Server;
 use Override;
 
 /**
- * Mirror Matrix rooms once per linked account instead of once per instance,
- * so users only see messages their own account could decrypt.
+ * One room per matrix user, clear all matrix data for this split
  */
 #[AddColumn(table: 'talk_matrix_rooms', name: 'account_id', type: ColumnType::BIGINT)]
 #[AddIndex(table: 'talk_matrix_rooms', type: IndexType::UNIQUE, description: 'One mirror per account and Matrix room')]
@@ -36,12 +34,11 @@ use Override;
 #[AddIndex(table: 'talk_matrix_events', type: IndexType::UNIQUE, description: 'Events are unique per mirrored room')]
 #[DropIndex(table: 'talk_matrix_events', type: IndexType::UNIQUE, description: 'Events were unique per instance')]
 #[DropIndex(table: 'talk_matrix_events', type: IndexType::INDEX, description: 'Covered by the new unique index')]
+#[AddIndex(table: 'talk_matrix_accounts', type: IndexType::UNIQUE, description: 'A Matrix user is linked by one user only')]
+#[DropIndex(table: 'talk_matrix_accounts', type: IndexType::INDEX, description: 'Covered by the new unique index')]
 class Version26000Date20261201120000 extends SimpleMigrationStep {
 	public function __construct(
 		protected IDBConnection $connection,
-		protected Manager $manager,
-		protected RoomService $roomService,
-		protected INotificationManager $notificationManager,
 	) {
 	}
 
@@ -54,7 +51,7 @@ class Version26000Date20261201120000 extends SimpleMigrationStep {
 	public function preSchemaChange(IOutput $output, Closure $schemaClosure, array $options): void {
 		/** @var ISchemaWrapper $schema */
 		$schema = $schemaClosure();
-		if (!$schema->hasTable('talk_matrix_rooms') || $schema->getTable('talk_matrix_rooms')->hasColumn('account_id')) {
+		if (!$schema->hasTable('talk_matrix_rooms')) {
 			return;
 		}
 
@@ -63,39 +60,24 @@ class Version26000Date20261201120000 extends SimpleMigrationStep {
 			->from('talk_matrix_rooms')
 			->where($query->expr()->neq('room_id', $query->createNamedParameter(0, IQueryBuilder::PARAM_INT)));
 		$result = $query->executeQuery();
+		$roomService = null;
+		$manager = null;
 		while ($row = $result->fetch()) {
 			try {
-				$this->roomService->deleteRoom($this->manager->getRoomById((int)$row['room_id']));
-			} catch (RoomNotFoundException) {
+				$roomService ??= Server::get(RoomService::class);
+				$manager ??= Server::get(Manager::class);
+				$roomService->deleteRoom($manager->getRoomById((int)$row['room_id']));
+			} catch (\Throwable) {
 			}
 		}
 		$result->closeCursor();
 
-		// The invites are notified again by the next sync, with the id of the new mirror
-		$query = $this->connection->getQueryBuilder();
-		$query->select('m.matrix_room_id', 'a.user_id')
-			->from('talk_matrix_members', 'm')
-			->innerJoin('m', 'talk_matrix_accounts', 'a', $query->expr()->eq('m.account_id', 'a.id'))
-			->where($query->expr()->eq('m.membership', $query->createNamedParameter('invite')));
-		$result = $query->executeQuery();
-		while ($row = $result->fetch()) {
-			$notification = $this->notificationManager->createNotification();
-			$notification->setApp('spreed')
-				->setUser((string)$row['user_id'])
-				->setObject('matrix_invite', (string)$row['matrix_room_id']);
-			$this->notificationManager->markProcessed($notification);
-		}
-		$result->closeCursor();
-
-		foreach (['talk_matrix_events', 'talk_matrix_members', 'talk_matrix_rooms'] as $table) {
-			$this->connection->getQueryBuilder()->delete($table)->executeStatement();
+		foreach (['talk_matrix_accounts', 'talk_matrix_devices', 'talk_matrix_events', 'talk_matrix_homeservers', 'talk_matrix_megolm_in', 'talk_matrix_megolm_out', 'talk_matrix_members', 'talk_matrix_olm_sessions', 'talk_matrix_rooms'] as $table) {
+			$qb = $this->connection->getQueryBuilder();
+			$query = $qb->delete($table);
+			$query->executeStatement();
 		}
 
-		$update = $this->connection->getQueryBuilder();
-		$update->update('talk_matrix_accounts')
-			->set('next_batch', $update->createNamedParameter(null, IQueryBuilder::PARAM_NULL))
-			->set('filter_id', $update->createNamedParameter(null, IQueryBuilder::PARAM_NULL));
-		$update->executeStatement();
 	}
 
 	/**
@@ -135,6 +117,15 @@ class Version26000Date20261201120000 extends SimpleMigrationStep {
 		}
 		if (!$table->hasIndex('tme_room_event')) {
 			$table->addUniqueIndex(['matrix_room_id', 'event_id'], 'tme_room_event');
+			$changed = true;
+		}
+
+		$table = $schema->getTable('talk_matrix_accounts');
+		if (!$table->hasIndex('tma_mxid_unique')) {
+			if ($table->hasIndex('tma_mxid')) {
+				$table->dropIndex('tma_mxid');
+			}
+			$table->addUniqueIndex(['mxid'], 'tma_mxid_unique');
 			$changed = true;
 		}
 
