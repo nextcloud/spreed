@@ -24,7 +24,11 @@ use OCA\Talk\Events\SystemMessagesMultipleSentEvent;
 use OCA\Talk\Manager;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Model\Message;
+use OCA\Talk\Model\Poll;
+use OCA\Talk\Model\PollMapper;
 use OCA\Talk\Model\Thread;
+use OCA\Talk\Model\Vote;
+use OCA\Talk\Model\VoteMapper;
 use OCA\Talk\Room;
 use OCA\Talk\Service\ParticipantService;
 use OCA\Talk\Service\PollService;
@@ -34,8 +38,10 @@ use OCA\Talk\Signaling\BackendNotifier;
 use OCA\Talk\Signaling\Listener;
 use OCA\Talk\Signaling\Messages;
 use OCA\Talk\Webinary;
+use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Comments\IComment;
+use OCP\IDBConnection;
 use OCP\IL10N;
 use OCP\L10N\IFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -502,6 +508,222 @@ class ListenerTest extends TestCase {
 			]);
 
 		$this->listener->handle($event);
+	}
+
+	protected function createPollSystemMessageEvent(string $systemMessage, array $parameters, ?Room $room = null): SystemMessageSentEvent {
+		if ($room === null) {
+			$room = $this->createMock(Room::class);
+			$room->method('getId')->willReturn(1);
+			$room->method('getLobbyState')->willReturn(Webinary::LOBBY_NONE);
+		}
+		$comment = $this->createMock(IComment::class);
+		$comment->method('getVerb')->willReturn(ChatManager::VERB_SYSTEM);
+		$comment->method('getMessage')->willReturn(json_encode(['message' => $systemMessage, 'parameters' => $parameters]));
+		$this->l10nFactory->method('get')
+			->willReturn($this->createStub(IL10N::class));
+		$this->messageParser->method('createMessage')
+			->willReturn($this->createConfiguredMock(Message::class, ['getVisibility' => true, 'toArray' => ['id' => 123]]));
+
+		return new SystemMessageSentEvent($room, $comment, skipLastActivityUpdate: false);
+	}
+
+	protected function createRealPoll(int $status, int $resultMode = Poll::MODE_PUBLIC, int $numVoters = 2): Poll {
+		$poll = new Poll();
+		$poll->setId(42);
+		$poll->setRoomId(1);
+		$poll->setQuestion('Q');
+		$poll->setOptions(['A', 'B']);
+		$poll->setVotes(json_encode($numVoters === 0 ? [] : [0 => 1, 1 => 1]));
+		$poll->setNumVoters($numVoters);
+		$poll->setActorType(Attendee::ACTOR_USERS);
+		$poll->setActorId('author');
+		$poll->setDisplayName('Author');
+		$poll->setStatus($status);
+		$poll->setResultMode($resultMode);
+		$poll->setMaxVotes(0);
+		return $poll;
+	}
+
+	public static function dataPollSystemMessageSentEvent(): array {
+		$pollParameter = ['poll' => ['type' => 'talk-poll', 'id' => 42, 'name' => 'Q']];
+		return [
+			'closed' => ['poll_closed', $pollParameter, Poll::STATUS_CLOSED],
+			'shared' => ['object_shared', ['objectType' => 'talk-poll', 'objectId' => 42], Poll::STATUS_OPEN],
+		];
+	}
+
+	#[DataProvider('dataPollSystemMessageSentEvent')]
+	public function testPollSystemMessageSentEvent(string $systemMessage, array $parameters, int $pollStatus): void {
+		$event = $this->createPollSystemMessageEvent($systemMessage, $parameters);
+
+		$poll = new Poll();
+		$poll->setStatus($pollStatus);
+		$this->pollService->expects($this->once())
+			->method('getPoll')
+			->with(1, 42)
+			->willReturn($poll);
+		$this->pollService->expects($this->once())
+			->method('renderPoll')
+			// Room-wide view: no participant
+			->with($poll)
+			->willReturn(['id' => 42, 'rendered' => true]);
+
+		$expectedComment = [
+			'id' => 123,
+			'lastCommonRead' => 0,
+			'poll' => ['id' => 42, 'rendered' => true],
+		];
+
+		$this->backendNotifier->expects($this->once())
+			->method('sendRoomMessage')
+			->with($event->getRoom(), [
+				'type' => 'chat',
+				'chat' => [
+					'refresh' => true,
+					'comment' => $expectedComment,
+				],
+			]);
+
+		$this->listener->handle($event);
+	}
+
+	public static function dataPollSystemMessageWithoutPollData(): array {
+		$pollParameter = ['poll' => ['type' => 'talk-poll', 'id' => 42, 'name' => 'Q']];
+		return [
+			'voted' => ['poll_voted', $pollParameter],
+			'shared non-poll object' => ['object_shared', ['objectType' => 'geo-location', 'objectId' => 'geo:52.5,13.4']],
+		];
+	}
+
+	#[DataProvider('dataPollSystemMessageWithoutPollData')]
+	public function testPollSystemMessageSentEventWithoutPollData(string $systemMessage, array $parameters): void {
+		$event = $this->createPollSystemMessageEvent($systemMessage, $parameters);
+
+		$this->pollService->expects($this->never())
+			->method('getPoll');
+		$this->pollService->expects($this->never())
+			->method('renderPoll');
+
+		$this->backendNotifier->expects($this->once())
+			->method('sendRoomMessage')
+			->with($event->getRoom(), [
+				'type' => 'chat',
+				'chat' => [
+					'refresh' => true,
+					'comment' => ['id' => 123, 'lastCommonRead' => 0],
+				],
+			]);
+
+		$this->listener->handle($event);
+	}
+
+	public static function dataPollSystemMessageWithRealPollService(): array {
+		$pollParameter = ['poll' => ['type' => 'talk-poll', 'id' => 42, 'name' => 'Q']];
+		$sharedParameter = ['objectType' => 'talk-poll', 'objectId' => 42, 'metaData' => ['type' => 'talk-poll', 'id' => 42, 'name' => 'Q']];
+		return [
+			'voted on open public poll' => ['poll_voted', $pollParameter, Poll::STATUS_OPEN, Poll::MODE_PUBLIC, null],
+			'shared open poll with votes hides results' => ['object_shared', $sharedParameter, Poll::STATUS_OPEN, Poll::MODE_PUBLIC, [
+				'votes' => [],
+				'numVoters' => 0,
+			]],
+			'closed public poll' => ['poll_closed', $pollParameter, Poll::STATUS_CLOSED, Poll::MODE_PUBLIC, [
+				'votes' => ['option-0' => 1, 'option-1' => 1],
+				'numVoters' => 2,
+				'details' => [
+					['actorType' => 'users', 'actorId' => 'voter', 'actorDisplayName' => 'Voter', 'optionId' => 0],
+				],
+			]],
+			'closed hidden poll' => ['poll_closed', $pollParameter, Poll::STATUS_CLOSED, Poll::MODE_HIDDEN, [
+				'votes' => ['option-0' => 1, 'option-1' => 1],
+				'numVoters' => 2,
+			]],
+		];
+	}
+
+	#[DataProvider('dataPollSystemMessageWithRealPollService')]
+	public function testPollSystemMessageWithRealPollService(string $systemMessage, array $parameters, int $pollStatus, int $resultMode, ?array $expectedPollData): void {
+		$event = $this->createPollSystemMessageEvent($systemMessage, $parameters);
+
+		$poll = $this->createRealPoll($pollStatus, $resultMode);
+		$pollMapper = $this->createMock(PollMapper::class);
+		$pollMapper->method('getPollByRoomIdAndPollId')
+			->with(1, 42)
+			->willReturn($poll);
+		$vote = new Vote();
+		$vote->setActorType(Attendee::ACTOR_USERS);
+		$vote->setActorId('voter');
+		$vote->setDisplayName('Voter');
+		$vote->setOptionId(0);
+		$voteMapper = $this->createMock(VoteMapper::class);
+		$voteMapper->method('findByPollId')
+			->willReturn([$vote]);
+		$voteMapper->method('findByPollIdForActor')
+			->willReturn([]);
+
+		$listener = new Listener(
+			$this->createMock(Config::class),
+			$this->createMock(Messages::class),
+			$this->backendNotifier,
+			$this->manager,
+			$this->participantService,
+			$this->sessionService,
+			$this->timeFactory,
+			$this->messageParser,
+			$this->threadService,
+			$this->l10nFactory,
+			new PollService($this->createMock(IDBConnection::class), $pollMapper, $voteMapper),
+		);
+
+		$this->backendNotifier->expects($this->once())
+			->method('sendRoomMessage')
+			->willReturnCallback(function (Room $room, array $data) use ($expectedPollData): void {
+				if ($expectedPollData === null) {
+					$this->assertArrayNotHasKey('poll', $data['chat']['comment']);
+					return;
+				}
+
+				$pollData = $data['chat']['comment']['poll'];
+				$this->assertSame($expectedPollData['votes'], $pollData['votes']);
+				$this->assertSame($expectedPollData['numVoters'], $pollData['numVoters']);
+				if (isset($expectedPollData['details'])) {
+					$this->assertSame($expectedPollData['details'], $pollData['details']);
+				} else {
+					$this->assertArrayNotHasKey('details', $pollData);
+				}
+				$this->assertArrayNotHasKey('votedSelf', $pollData);
+			});
+
+		$listener->handle($event);
+	}
+
+	public function testPollSystemMessageSentEventPollDeleted(): void {
+		$room = $this->createMock(Room::class);
+		$room->method('getId')->willReturn(1);
+		$room->method('getLobbyState')->willReturn(Webinary::LOBBY_NONE);
+		$comment = $this->createMock(IComment::class);
+		$comment->method('getVerb')->willReturn(ChatManager::VERB_SYSTEM);
+		$comment->method('getMessage')->willReturn(json_encode(['message' => 'poll_closed', 'parameters' => ['poll' => ['id' => 42]]]));
+		$this->l10nFactory->method('get')
+			->willReturn($this->createStub(IL10N::class));
+		$this->messageParser->method('createMessage')
+			->willReturn($this->createConfiguredMock(Message::class, ['getVisibility' => true, 'toArray' => ['id' => 123]]));
+
+		$this->pollService->method('getPoll')
+			->willThrowException(new DoesNotExistException(''));
+		$this->pollService->expects($this->never())
+			->method('renderPoll');
+
+		$this->backendNotifier->expects($this->once())
+			->method('sendRoomMessage')
+			->with($room, [
+				'type' => 'chat',
+				'chat' => [
+					'refresh' => true,
+					'comment' => ['id' => 123, 'lastCommonRead' => 0],
+				],
+			]);
+
+		$this->listener->handle(new SystemMessageSentEvent($room, $comment, skipLastActivityUpdate: false));
 	}
 
 	public function testSystemMessageSentEventSkippingUpdate(): void {
