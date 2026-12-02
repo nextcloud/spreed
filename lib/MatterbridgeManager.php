@@ -526,6 +526,11 @@ class MatterbridgeManager {
 		return $content;
 	}
 
+	/**
+	 * Defense in depth only: the hostname is validated when the bridge is saved and before it is started,
+	 * but Matterbridge resolves and connects on its own. SSRF through Matterbridge is considered an
+	 * accepted risk, see https://nextcloud.com/security/threat-model/#features-insecure
+	 */
 	protected function validateParts(array $parts): array {
 		foreach ($parts as $k => $part) {
 			if (!is_numeric($k)) {
