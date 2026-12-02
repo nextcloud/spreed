@@ -75,10 +75,10 @@ class RoomController {
 	 * 404: Room not found
 	 */
 	public function joinFederatedRoom(Room $room, Participant $participant): DataResponse {
-		$options = [
-			'sessionId' => $participant->getSession()->getSessionId(),
-		];
 
+		$options = [
+			'sessionId' => $participant->getSession()?->getSessionId() ?? '',
+		];
 		$proxy = $this->proxy->post(
 			$participant->getAttendee()->getInvitedCloudId(),
 			$participant->getAttendee()->getAccessToken(),
@@ -131,7 +131,7 @@ class RoomController {
 	 */
 	public function leaveFederatedRoom(Room $room, Participant $participant): DataResponse {
 		$options = [
-			'sessionId' => $participant->getSession()->getSessionId(),
+			'sessionId' => $participant->getSession()?->getSessionId() ?? '',
 		];
 
 		$proxy = $this->proxy->delete(

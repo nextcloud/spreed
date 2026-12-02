@@ -130,6 +130,9 @@ class CloudFederationProviderTalk implements ICloudFederationProvider, ISignedCl
 		$shareWith = $share->getShareWith();
 		$remoteId = $share->getProviderId();
 		$roomToken = $share->getResourceName();
+		if (!preg_match('/^[a-z0-9]{4,30}$/', $roomToken)) {
+			throw new ProviderCouldNotAddShareException('roomToken is not a valid room token', '', Http::STATUS_BAD_REQUEST);
+		}
 		$roomName = $share->getProtocol()['roomName'];
 		$roomDefaultPermissions = $share->getProtocol()['roomDefaultPermissions'] ?? Attendee::PERMISSIONS_DEFAULT;
 		if (isset($share->getProtocol()['invitedCloudId'])) {
@@ -226,7 +229,18 @@ class CloudFederationProviderTalk implements ICloudFederationProvider, ISignedCl
 			$attendee->setDisplayName($notification['displayName']);
 			$attendee->setState(Invitation::STATE_ACCEPTED);
 
-			if (!empty($notification['cloudId'])) {
+			if (!empty($notification['cloudId']) && $notification['cloudId'] !== $attendee->getActorId()) {
+				try {
+					$staleAttendee = $this->attendeeMapper->findByActor($attendee->getRoomId(), Attendee::ACTOR_FEDERATED_USERS, $notification['cloudId']);
+					if ($staleAttendee->getState() === Invitation::STATE_ACCEPTED) {
+						$staleRoom = $this->manager->getRoomById($staleAttendee->getRoomId());
+						$this->participantService->removeAttendee($staleRoom, new Participant($staleRoom, $staleAttendee, null), AAttendeeRemovedEvent::REASON_LEFT);
+					} else {
+						$this->attendeeMapper->delete($staleAttendee);
+					}
+				} catch (DoesNotExistException) {
+					// No other row with the canonical cloud ID
+				}
 				$attendee->setActorId($notification['cloudId']);
 			}
 
@@ -673,7 +687,8 @@ class CloudFederationProviderTalk implements ICloudFederationProvider, ISignedCl
 		if ($attendee->getActorType() !== Attendee::ACTOR_FEDERATED_USERS) {
 			throw new ShareNotFound(FederationManager::OCM_RESOURCE_NOT_FOUND);
 		}
-		if ($attendee->getAccessToken() !== $sharedSecret) {
+		$accessToken = $attendee->getAccessToken();
+		if ($accessToken === null || $accessToken === '' || !hash_equals($accessToken, $sharedSecret)) {
 			throw new AuthenticationFailedException();
 		}
 		return $attendee;

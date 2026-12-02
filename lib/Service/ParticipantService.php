@@ -55,6 +55,7 @@ use OCA\Talk\Manager;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Model\AttendeeMapper;
 use OCA\Talk\Model\BreakoutRoom;
+use OCA\Talk\Model\Invitation;
 use OCA\Talk\Model\InvitationList;
 use OCA\Talk\Model\SelectHelper;
 use OCA\Talk\Model\Session;
@@ -846,9 +847,13 @@ class ParticipantService {
 		$this->dispatcher->dispatchTyped($event);
 
 		$setFederationFlagAlready = $room->hasFederatedParticipants() & Room::HAS_FEDERATION_TALKv1;
+		$addedAttendees = [];
+		$resultAttendees = [];
 		foreach ($attendees as $attendee) {
+			$insertSuccess = false;
 			try {
 				$this->attendeeMapper->insert($attendee);
+				$insertSuccess = true;
 
 				// Clear share access cache
 				if ($attendee->getActorType() === Attendee::ACTOR_USERS) {
@@ -868,7 +873,17 @@ class ParticipantService {
 					if (isset($response['displayName']) && $response['displayName'] !== '') {
 						$attendee->setDisplayName($response['displayName']);
 					}
-					if (isset($response['cloudId']) && $response['cloudId'] !== '') {
+					if (isset($response['cloudId']) && $response['cloudId'] !== '' && $response['cloudId'] !== $attendee->getActorId()) {
+						try {
+							$staleAttendee = $this->attendeeMapper->findByActor($room->getId(), Attendee::ACTOR_FEDERATED_USERS, $response['cloudId']);
+							if ($staleAttendee->getState() === Invitation::STATE_ACCEPTED) {
+								$this->removeAttendee($room, new Participant($room, $staleAttendee, null), AAttendeeRemovedEvent::REASON_REMOVED);
+							} else {
+								$this->attendeeMapper->delete($staleAttendee);
+							}
+						} catch (DoesNotExistException) {
+							// No other row with the canonical cloud ID
+						}
 						$attendee->setActorId($response['cloudId']);
 					}
 
@@ -884,22 +899,34 @@ class ParticipantService {
 						$setFederationFlagAlready = true;
 					}
 				}
+
+				$addedAttendees[] = $attendee;
+				$resultAttendees[] = $attendee;
 			} catch (Exception $e) {
-				if ($e->getReason() !== Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
+				if ($e->getReason() !== Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION || $insertSuccess) {
 					throw $e;
 				}
+
+				try {
+					$resultAttendees[] = $this->attendeeMapper->findByActor($room->getId(), $attendee->getActorType(), $attendee->getActorId());
+				} catch (DoesNotExistException) {
+					// Removed again in the meantime
+				}
+				$this->logger->debug('Attendee ' . $attendee->getActorType() . '/' . $attendee->getActorId() . ' already exists in conversation ' . $room->getToken());
 			}
 		}
 
-		$event = new AttendeesAddedEvent($room, $attendees, true);
-		$this->dispatcher->dispatchTyped($event);
+		if (!empty($addedAttendees)) {
+			$event = new AttendeesAddedEvent($room, $addedAttendees, true);
+			$this->dispatcher->dispatchTyped($event);
 
-		$lastMessage = $event->getLastMessage();
-		if ($lastMessage instanceof IComment) {
-			$this->updateRoomLastMessage($room, $lastMessage);
+			$lastMessage = $event->getLastMessage();
+			if ($lastMessage instanceof IComment) {
+				$this->updateRoomLastMessage($room, $lastMessage);
+			}
 		}
 
-		return $attendees;
+		return $resultAttendees;
 	}
 
 	protected function updateRoomLastMessage(Room $room, IComment $message): void {
