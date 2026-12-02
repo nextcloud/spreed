@@ -45,7 +45,6 @@ use OCA\Talk\Model\BreakoutRoom;
 use OCA\Talk\Model\Message;
 use OCA\Talk\Model\Poll;
 use OCA\Talk\Model\Session;
-use OCA\Talk\Model\Vote;
 use OCA\Talk\Participant;
 use OCA\Talk\Room;
 use OCA\Talk\Service\ParticipantService;
@@ -609,21 +608,20 @@ class Listener implements IEventListener {
 		}
 
 		if ($messageType === 'object_shared' && isset($params['objectType']) && $params['objectType'] === 'talk-poll') {
-			$poll = $this->pollService->getPoll($event->getRoom()->getId(), $params['objectId']);
-			$data['chat']['comment']['poll'] = $poll->renderAsPoll();
-		}
-
-		if ($messageType === 'poll_voted' && isset($params['poll']['id'])) {
-			$poll = $this->pollService->getPoll($event->getRoom()->getId(), $params['poll']['id']);
-			$data['chat']['comment']['poll'] = $poll->renderAsPoll();
+			try {
+				$poll = $this->pollService->getPoll($room->getId(), (int)$params['objectId']);
+				$data['chat']['comment']['poll'] = $this->pollService->renderPoll($poll);
+			} catch (DoesNotExistException) {
+				// Poll was deleted in the meantime
+			}
 		}
 
 		if ($messageType === 'poll_closed' && isset($params['poll']['id'])) {
-			$poll = $this->pollService->getPoll($event->getRoom()->getId(), $params['poll']['id']);
-			$data['chat']['comment']['poll'] = $poll->renderAsPoll();
-			if ($poll->getResultMode() !== Poll::MODE_HIDDEN) {
-				$votes = $this->pollService->getVotes($poll);
-				$data['chat']['comment']['poll']['votes'] = array_map(fn (Vote $vote) => $vote->asArray(), $votes);
+			try {
+				$poll = $this->pollService->getPoll($room->getId(), (int)$params['poll']['id']);
+				$data['chat']['comment']['poll'] = $this->pollService->renderPoll($poll);
+			} catch (DoesNotExistException) {
+				// Poll was deleted in the meantime
 			}
 		}
 

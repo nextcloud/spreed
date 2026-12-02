@@ -9163,6 +9163,22 @@ export interface operations {
                     "text/csv": string;
                 };
             };
+            /** @description Poll is not closed yet */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ocs: {
+                            meta: components["schemas"]["OCSMeta"];
+                            data: {
+                                error: string;
+                            };
+                        };
+                    };
+                };
+            };
             /** @description Missing permissions to export poll */
             403: {
                 headers: {
