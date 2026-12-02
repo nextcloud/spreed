@@ -12,7 +12,6 @@ use Closure;
 use OCA\Talk\Manager;
 use OCA\Talk\Service\RoomService;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\DB\Types;
 use OCP\IDBConnection;
 use OCP\Migration\Attributes\AddColumn;
