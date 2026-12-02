@@ -42,24 +42,16 @@ interface CallParticipantModel {
 	off: (event: string, handler: (model: CallParticipantModel, ...args: any[]) => void) => void
 }
 
-interface BlockTiming {
-	/** When the current utterance (the last chunk) started. */
-	utteranceStartedAt: number
-	updatedAt: number
-}
-
 /**
  * Time without transcripts after which the speaker at the bottom no longer
- * holds the floor, so the next one to speak takes it rather than being shown
- * as an interjection.
+ * holds the floor, so the next one to speak takes it, rather than being shown
+ * as an interjection, and a current interjection is moved to the floor.
+ *
+ * The floor is never taken from someone who is still talking: if two people
+ * talk at the same time for a long while, each one keeps their own region
+ * instead of swapping places back and forth.
  */
 const FLOOR_IDLE_TIME = 3000
-
-/**
- * Time a single utterance of an interjection has to last, while the speaker at
- * the bottom is still talking, to take the floor.
- */
-const PROMOTE_INTERJECTION_AFTER = 5000
 
 /**
  * Minimum time an interjection stays after its last transcript.
@@ -117,7 +109,7 @@ export default {
 			interjectionBlocks: [] as TranscriptBlockData[],
 			nextBlockId: 0,
 			// Not reactive: only read when transcripts arrive.
-			blockTimings: markRaw(new Map<number, BlockTiming>()),
+			lastTranscriptTimes: markRaw(new Map<number, number>()),
 			interjectionExpirations: markRaw(new Map<number, ReturnType<typeof setTimeout>>()),
 		}
 	},
@@ -183,9 +175,8 @@ export default {
 		 *
 		 * New blocks go to the floor if it is free (nobody holds it, or its
 		 * holder has been silent for FLOOR_IDLE_TIME), and to the
-		 * interjections otherwise. An interjection takes the floor when its
-		 * speaker talks without pause for PROMOTE_INTERJECTION_AFTER, or after
-		 * the floor became free.
+		 * interjections otherwise. An interjection that is still being spoken
+		 * takes the floor once the floor becomes free.
 		 *
 		 * @param model the CallParticipantModel for the participant
 		 *        that was transcribed.
@@ -207,7 +198,6 @@ export default {
 					chunks: [],
 					rightToLeft,
 				}
-				this.blockTimings.set(block.id, { utteranceStartedAt: now, updatedAt: now })
 
 				if (this.isFloorFree(now)) {
 					this.floorBlocks.push(block)
@@ -222,16 +212,14 @@ export default {
 				final,
 			}
 
-			const timing = this.blockTimings.get(block.id)!
 			const lastChunk = block.chunks.at(-1)
 			if (!lastChunk || lastChunk.final) {
 				block.chunks.push(newChunk)
-				timing.utteranceStartedAt = now
 			} else {
 				block.chunks.splice(-1, 1, newChunk)
 			}
 
-			timing.updatedAt = now
+			this.lastTranscriptTimes.set(block.id, now)
 
 			if (this.interjectionBlocks.includes(block)) {
 				this.updateInterjection(block, now)
@@ -277,13 +265,12 @@ export default {
 				return true
 			}
 
-			return now - this.blockTimings.get(floorHolderBlock.id)!.updatedAt >= FLOOR_IDLE_TIME
+			return now - this.lastTranscriptTimes.get(floorHolderBlock.id)! >= FLOOR_IDLE_TIME
 		},
 
 		/**
-		 * Promote the interjection to the floor if its speaker has talked long
-		 * enough or the floor became free; otherwise (re)schedule its
-		 * expiration.
+		 * Promote the interjection to the floor if the floor became free;
+		 * otherwise (re)schedule its expiration.
 		 *
 		 * @param block the interjection that was updated.
 		 * @param now the current time.
@@ -292,7 +279,7 @@ export default {
 			clearTimeout(this.interjectionExpirations.get(block.id))
 			this.interjectionExpirations.delete(block.id)
 
-			if (now - this.blockTimings.get(block.id)!.utteranceStartedAt >= PROMOTE_INTERJECTION_AFTER || this.isFloorFree(now)) {
+			if (this.isFloorFree(now)) {
 				this.interjectionBlocks.splice(this.interjectionBlocks.indexOf(block), 1)
 				this.floorBlocks.push(block)
 
@@ -314,7 +301,7 @@ export default {
 			ids.forEach((id) => {
 				clearTimeout(this.interjectionExpirations.get(id))
 				this.interjectionExpirations.delete(id)
-				this.blockTimings.delete(id)
+				this.lastTranscriptTimes.delete(id)
 			})
 
 			this.interjectionBlocks = this.interjectionBlocks.filter((block) => !ids.includes(block.id))
@@ -325,8 +312,8 @@ export default {
 		 */
 		removeFloorBlocks(ids: number[]) {
 			// The floor holder is the last block, which is never scrolled out,
-			// so its timing is kept.
-			ids.forEach((id) => this.blockTimings.delete(id))
+			// so its time is kept.
+			ids.forEach((id) => this.lastTranscriptTimes.delete(id))
 
 			this.floorBlocks = this.floorBlocks.filter((block) => !ids.includes(block.id))
 		},

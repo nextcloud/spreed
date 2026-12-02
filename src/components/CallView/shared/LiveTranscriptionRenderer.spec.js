@@ -90,21 +90,18 @@ describe('LiveTranscriptionRenderer.vue', () => {
 		expect(floor()).toEqual(['alice: long talk'])
 	})
 
-	test('an interjection that keeps talking takes the floor', () => {
+	test('two speakers talking non-stop keep their own regions', () => {
 		alice.say('i am talking', false)
 		bob.say('one thing', false)
 
-		for (let elapsed = 0; elapsed < 5000; elapsed += 1000) {
+		for (let elapsed = 0; elapsed < 30000; elapsed += 1000) {
 			vi.advanceTimersByTime(1000)
 			alice.say('i am still talking', false)
 			bob.say('one thing though the translations', false)
 		}
 
-		expect(interjections()).toEqual([])
-		expect(floor()).toEqual([
-			'alice: i am still talking',
-			'bob: one thing though the translations',
-		])
+		expect(floor()).toEqual(['alice: i am still talking'])
+		expect(interjections()).toEqual(['bob: one thing though the translations'])
 	})
 
 	test('several short final utterances do not take the floor', () => {
