@@ -230,6 +230,7 @@ OC.L10N.register(
     "Move down" : "Lëviz poshtë",
     "Home" : "Kryefaqja",
     "Alphabetically" : "Alfabetikisht",
+    "Add" : "Shto ",
     "Create" : "Krijo",
     "Users" : "Përdoruesit",
     "Groups" : "Grupet",

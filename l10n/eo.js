@@ -323,6 +323,7 @@ OC.L10N.register(
     "Move down" : "Movi malsupren",
     "Home" : "Hejmo",
     "Alphabetically" : "Alfabete",
+    "Open" : "Malfermi",
     "Users" : "Uzantoj",
     "Groups" : "Grupoj",
     "Advanced" : "Progresinta",

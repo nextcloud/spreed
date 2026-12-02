@@ -749,6 +749,8 @@ OC.L10N.register(
     "Threads" : "Fils",
     "Show more threads" : "Mostrar mai de fils",
     "App settings" : "Paramètres d’aplicacion",
+    "Add" : "Apondre",
+    "Open" : "Dobrir",
     "Create" : "Crear",
     "Users" : "Utilizaires",
     "Other sources" : "Autras fonts",

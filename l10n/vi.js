@@ -698,6 +698,8 @@ OC.L10N.register(
     "Unread messages" : "Tin nhắn chưa đọc",
     "Join a conversation or start a new one" : "Tham gia cuộc trò chuyện hoặc bắt đầu một cuộc trò chuyện mới",
     "Clear filter" : "Làm sạch bộ lọc",
+    "Add" : "Thêm",
+    "Open" : "Mở",
     "Create" : "Tạo",
     "Users" : "Người dùng",
     "Groups" : "Nhóm",
