@@ -64,6 +64,27 @@ const INTERJECTION_MIN_DISPLAY_TIME = 4000
  */
 const INTERJECTION_DISPLAY_TIME_PER_WORD = 300
 
+/**
+ * Finds words also in languages written without spaces between them, like
+ * Chinese, Japanese or Thai. The boundaries come from the text itself, so the
+ * language of the transcript does not need to be given.
+ */
+const wordSegmenter = new Intl.Segmenter(undefined, { granularity: 'word' })
+
+/**
+ * @param text the text to count the words of.
+ */
+function countWords(text: string) {
+	let count = 0
+	for (const segment of wordSegmenter.segment(text)) {
+		if (segment.isWordLike) {
+			count++
+		}
+	}
+
+	return count
+}
+
 export default {
 	name: 'LiveTranscriptionRenderer',
 
@@ -286,7 +307,7 @@ export default {
 				return
 			}
 
-			const words = block.chunks.reduce((count, chunk) => count + chunk.message.split(/\s+/).length, 0)
+			const words = block.chunks.reduce((count, chunk) => count + countWords(chunk.message), 0)
 			const displayTime = Math.max(INTERJECTION_MIN_DISPLAY_TIME, words * INTERJECTION_DISPLAY_TIME_PER_WORD)
 
 			this.interjectionExpirations.set(block.id, setTimeout(() => {

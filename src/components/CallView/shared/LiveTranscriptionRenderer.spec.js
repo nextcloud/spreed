@@ -90,6 +90,20 @@ describe('LiveTranscriptionRenderer.vue', () => {
 		expect(floor()).toEqual(['alice: long talk'])
 	})
 
+	test('a long interjection without spaces between words stays longer', () => {
+		const sentence = '我觉得我们应该把截止日期往后推因为测试还没有做完而且翻译人员也需要更多的时间'
+
+		alice.say('long talk', false)
+		bob.say(sentence)
+
+		// 22 words, so it needs more than the minimum of 4 s to be read
+		vi.advanceTimersByTime(6000)
+		expect(interjections()).toEqual([`bob: ${sentence}`])
+
+		vi.advanceTimersByTime(600)
+		expect(interjections()).toEqual([])
+	})
+
 	test('two speakers talking non-stop keep their own regions', () => {
 		alice.say('i am talking', false)
 		bob.say('one thing', false)
