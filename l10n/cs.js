@@ -1381,6 +1381,7 @@ OC.L10N.register(
     "New room" : "Nová místnost",
     "Join room" : "Připojit se do místnosti",
     "Topic" : "Téma",
+    "No users found" : "Nenalezeni žádní uživatelé",
     "Create" : "Vytvářet",
     "Users" : "Uživatelé",
     "Groups" : "Skupiny",

@@ -1241,6 +1241,7 @@ OC.L10N.register(
     "Threads" : "Fils",
     "Archived conversations" : "Converses arxivades",
     "Clear filter" : "Esborra el filtre",
+    "No users found" : "No s'ha trobat cap usuari",
     "Create" : "Crea",
     "Groups" : "Grups",
     "Teams" : "Equips",

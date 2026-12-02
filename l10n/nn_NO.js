@@ -109,6 +109,7 @@ OC.L10N.register(
     "Home" : "Heim",
     "Unread messages" : "Meldingar er ikkje lest",
     "Join a conversation or start a new one" : "Delta i ein samtale eller start ein ny ein",
+    "Add" : "Legg til",
     "Create" : "Opprett",
     "Users" : "Brukarare",
     "Groups" : "Grupper",

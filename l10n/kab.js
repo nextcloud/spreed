@@ -348,6 +348,8 @@ OC.L10N.register(
     "Threads" : "Asqerdec",
     "Archived conversations" : "Isqerdicen yettwaɣebren",
     "App settings" : "Iɣewwaren n usnas",
+    "Add" : "Rnu",
+    "Open" : "Ldi",
     "Create" : "Snulfu-d",
     "Users" : "Iseqdacen",
     "Groups" : "Igrawen",
