@@ -66,7 +66,7 @@ type TranscriptBlockInstance = InstanceType<typeof TranscriptBlock>
 const LINE_SCROLL_INTERVAL = 2000
 
 export type {
-	TranscriptBlockData
+	TranscriptBlockData,
 }
 
 export default {
