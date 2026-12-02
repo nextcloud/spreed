@@ -95,7 +95,6 @@ class CircleMembershipListenerTest extends TestCase {
 			'owner to moderator' => [Participant::MODERATOR, Participant::OWNER, true],
 			'owner to user' => [Participant::USER, Participant::OWNER, true],
 			'moderator to user' => [Participant::USER, Participant::MODERATOR, true],
-			'self-joined stays self-joined' => [Participant::USER, Participant::USER_SELF_JOINED, false],
 		];
 	}
 

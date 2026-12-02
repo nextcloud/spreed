@@ -230,10 +230,6 @@ class CircleMembershipListener extends AMembershipListener {
 				continue;
 			}
 
-			$currentType = $participant->getAttendee()->getParticipantType();
-			if ($participantType === Participant::USER && $currentType === Participant::USER_SELF_JOINED) {
-				continue;
-			}
 			$this->participantService->updateParticipantType($room, $participant, $participantType);
 		}
 	}
