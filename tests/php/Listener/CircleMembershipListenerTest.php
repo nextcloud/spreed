@@ -137,6 +137,13 @@ class CircleMembershipListenerTest extends TestCase {
 		self::invokePrivate($this->listener, 'setUserTypeInTeamConversations', ['team', 'alice', $newType]);
 	}
 
+	private function skipWithoutCircles(): void {
+		if (!class_exists(Member::class)) {
+			// Only for Talk's unit test CI: the Circles app is not installed there
+			$this->markTestSkipped('The Circles app is not installed');
+		}
+	}
+
 	private function makeMember(string $userId, int $level): Member&MockObject {
 		$member = $this->createMock(Member::class);
 		$member->method('getUserType')->willReturn(Member::TYPE_USER);
@@ -195,6 +202,7 @@ class CircleMembershipListenerTest extends TestCase {
 	}
 
 	public function testNewOwnerOfTheTeamBecomesOwnerOfTheTeamConversation(): void {
+		$this->skipWithoutCircles();
 		// The owner promoted another member: the former owner is admin of the team now
 		$updates = $this->changeOwner($this->makeMember('alice', Member::LEVEL_ADMIN), $this->makeMember('bob', Member::LEVEL_OWNER));
 
@@ -203,6 +211,7 @@ class CircleMembershipListenerTest extends TestCase {
 	}
 
 	public function testNewOwnerIsSetWhenTheOwnerLeavesTheTeam(): void {
+		$this->skipWithoutCircles();
 		// The former owner keeps the owner level until they are removed (RemovingCircleMemberEvent)
 		$updates = $this->changeOwner($this->makeMember('alice', Member::LEVEL_OWNER), $this->makeMember('bob', Member::LEVEL_OWNER));
 
@@ -210,6 +219,7 @@ class CircleMembershipListenerTest extends TestCase {
 	}
 
 	public function testOwnerChangeIsAttributedToTheUserWhoMadeIt(): void {
+		$this->skipWithoutCircles();
 		$updates = $this->changeOwner(
 			$this->makeMember('alice', Member::LEVEL_ADMIN),
 			$this->makeMember('bob', Member::LEVEL_OWNER),
