@@ -373,9 +373,15 @@ export default {
 			if (result === null) {
 				return
 			}
-			this.matrixSsoResult = { result, reason: params.get('reason') ?? '' }
+			const retryAfter = Number.parseInt(params.get('retry_after') ?? '', 10)
+			this.matrixSsoResult = {
+				result,
+				reason: params.get('reason') ?? '',
+				retryAfter: Number.isNaN(retryAfter) ? null : retryAfter,
+			}
 			params.delete('matrix_sso')
 			params.delete('reason')
+			params.delete('retry_after')
 			const query = params.toString()
 			window.history.replaceState(window.history.state, '', window.location.pathname + (query ? '?' + query : '') + window.location.hash)
 			this.showSettings = true

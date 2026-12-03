@@ -7,7 +7,7 @@
 import type { MatrixAccount, MatrixLinkHomeserver } from '../../types/index.ts'
 
 import { showError, showSuccess } from '@nextcloud/dialogs'
-import { t } from '@nextcloud/l10n'
+import { n, t } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
 import { spawnDialog } from '@nextcloud/vue/functions/dialog'
 import { computed, onMounted, reactive, ref } from 'vue'
@@ -38,7 +38,7 @@ import { isAxiosErrorResponse } from '../../types/guards.ts'
 
 const props = defineProps<{
 	/** Result of a single sign-on the server sent the browser back with */
-	ssoResult?: { result: string, reason: string } | null
+	ssoResult?: { result: string, reason: string, retryAfter: number | null } | null
 }>()
 
 const LINK_ERRORS: Record<string, string> = {
@@ -64,6 +64,32 @@ const SSO_ERRORS: Record<string, string> = {
 	cancelled: t('spreed', 'The login was cancelled'),
 	sso: t('spreed', 'The homeserver does not offer single sign-on'),
 	account: t('spreed', 'No Matrix account is linked'),
+}
+
+/**
+ * Message for a login the homeserver rate limits
+ *
+ * @param retryAfter Seconds to wait before trying again, when the homeserver tells it
+ */
+function rateLimitMessage(retryAfter?: number | null): string {
+	return retryAfter
+		? n('spreed', 'The homeserver received too many login attempts, try again in %n minute', 'The homeserver received too many login attempts, try again in %n minutes', Math.ceil(retryAfter / 60))
+		: t('spreed', 'The homeserver received too many login attempts, try again later')
+}
+
+/**
+ * Message for a failed login on the homeserver
+ *
+ * @param error The error of the request
+ * @param errors Messages for the reasons the server returns
+ * @param fallback Message when the reason is unknown
+ */
+function loginErrorMessage(error: unknown, errors: Record<string, string>, fallback: string): string {
+	const data = isAxiosErrorResponse<{ error: string, retryAfter?: number | null }>(error) ? error.response?.data?.ocs?.data : undefined
+	if (data?.error === 'ratelimited') {
+		return rateLimitMessage(data.retryAfter)
+	}
+	return (data?.error && errors[data.error]) || fallback
 }
 
 const { getActionStatus, runAction } = useActionStatus()
@@ -126,6 +152,8 @@ function showSsoResult() {
 	}
 	if (props.ssoResult.result === 'ok') {
 		showSuccess(t('spreed', 'Logged in to Matrix'))
+	} else if (props.ssoResult.reason === 'ratelimited') {
+		showError(rateLimitMessage(props.ssoResult.retryAfter))
 	} else {
 		showError(SSO_ERRORS[props.ssoResult.reason] || t('spreed', 'Could not log in to Matrix'))
 	}
@@ -203,8 +231,7 @@ async function linkAccount() {
 		form.user = ''
 	} catch (error) {
 		console.error(error)
-		const reason = isAxiosErrorResponse<{ error: string }>(error) ? error.response?.data?.ocs?.data?.error : undefined
-		showError((reason && LINK_ERRORS[reason]) || t('spreed', 'Could not link the Matrix account'))
+		showError(loginErrorMessage(error, LINK_ERRORS, t('spreed', 'Could not link the Matrix account')))
 	} finally {
 		form.password = ''
 		loading.value = false
@@ -226,8 +253,7 @@ async function reloginAccount() {
 		connected.value = true
 	} catch (error) {
 		console.error(error)
-		const reason = isAxiosErrorResponse<{ error: string }>(error) ? error.response?.data?.ocs?.data?.error : undefined
-		showError((reason && RELOGIN_ERRORS[reason]) || t('spreed', 'Could not log in to Matrix again'))
+		showError(loginErrorMessage(error, RELOGIN_ERRORS, t('spreed', 'Could not log in to Matrix again')))
 	} finally {
 		form.password = ''
 		loading.value = false

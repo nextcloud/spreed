@@ -10,6 +10,7 @@ namespace OCA\Talk\Controller;
 
 use OCA\Talk\Matrix\Client\Exception\ForbiddenException;
 use OCA\Talk\Matrix\Client\Exception\MatrixException;
+use OCA\Talk\Matrix\Client\Exception\RateLimitedException;
 use OCA\Talk\Matrix\Client\Exception\TransportException;
 use OCA\Talk\Matrix\Model\Homeserver;
 use OCA\Talk\Matrix\Service\AccountService;
@@ -164,6 +165,8 @@ class MatrixSsoController extends Controller {
 		} catch (\InvalidArgumentException $e) {
 			$reason = in_array($e->getMessage(), ['not-allowed', 'already-linked', 'homeserver', 'user'], true) ? $e->getMessage() : 'matrix';
 			return $this->result('error', $reason);
+		} catch (RateLimitedException $e) {
+			return $this->result('error', 'ratelimited', $e->getRetryAfterSeconds());
 		} catch (ForbiddenException) {
 			$response = $this->result('error', 'token');
 			$response->throttle(['action' => 'matrixLink']);
@@ -185,11 +188,16 @@ class MatrixSsoController extends Controller {
 
 	/**
 	 * Back to Talk, which opens the settings with the result
+	 *
+	 * @param ?int $retryAfter Seconds to wait before trying again, when the homeserver rate limits the login and tells it
 	 */
-	private function result(string $result, string $reason = ''): RedirectResponse {
+	private function result(string $result, string $reason = '', ?int $retryAfter = null): RedirectResponse {
 		$query = ['matrix_sso' => $result];
 		if ($reason !== '') {
 			$query['reason'] = $reason;
+		}
+		if ($retryAfter !== null) {
+			$query['retry_after'] = $retryAfter;
 		}
 		return new RedirectResponse($this->urlGenerator->linkToRoute('spreed.Page.index') . '?' . http_build_query($query));
 	}
