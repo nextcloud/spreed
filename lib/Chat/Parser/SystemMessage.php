@@ -1197,8 +1197,8 @@ class SystemMessage implements IEventListener {
 		}
 
 		return [
-			'type' => 'highlight',
-			'id' => Attendee::ACTOR_MATRIX . '/' . $mxid,
+			'type' => 'matrix',
+			'id' => $mxid,
 			'name' => $this->guestNames[$key],
 		];
 	}
