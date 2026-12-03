@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace OCA\Talk\Listener;
 
 use OCA\Circles\Events\AddingCircleMemberEvent;
+use OCA\Circles\Events\ChangingCircleOwnerEvent;
 use OCA\Circles\Events\CircleGenericEvent;
 use OCA\Circles\Events\EditingCircleMemberEvent;
 use OCA\Circles\Events\RemovingCircleMemberEvent;
@@ -62,6 +63,10 @@ class CircleMembershipListener extends AMembershipListener {
 
 		if ($event instanceof EditingCircleMemberEvent && $event->getType() === CircleGenericEvent::LEVEL) {
 			$this->updateMemberInTeamConversations($event);
+		}
+
+		if ($event instanceof ChangingCircleOwnerEvent) {
+			$this->updateOwnersInTeamConversations($event);
 		}
 	}
 
@@ -216,6 +221,38 @@ class CircleMembershipListener extends AMembershipListener {
 		$this->session->remove('talk-overwrite-actor-displayname');
 		$this->session->remove('talk-overwrite-actor-id');
 		$this->session->remove('talk-overwrite-actor-cli');
+	}
+
+	protected function updateOwnersInTeamConversations(ChangingCircleOwnerEvent $event): void {
+		$changedBy = $event->getCircle()->hasInitiator() ? $event->getCircle()->getInitiator() : null;
+		if ($changedBy?->getUserType() === Member::TYPE_USER && $changedBy->getUserId() !== '') {
+			$this->session->set('talk-overwrite-actor-id', $changedBy->getUserId());
+			$this->session->set('talk-overwrite-actor-displayname', $changedBy->getDisplayName());
+		} elseif ($changedBy?->getUserType() === Member::TYPE_APP && $changedBy->getBasedOn()?->getSource() === Member::APP_OCC) {
+			$this->session->set('talk-overwrite-actor-cli', 'cli');
+		}
+
+		// new owner first so there's always at least one owner instead of none during transition
+		$newOwner = $event->getNewOwner();
+		$newOwnerParticipantType = match (true) {
+			$newOwner->getLevel() >= Member::LEVEL_ADMIN => Participant::OWNER,
+			$newOwner->getLevel() >= Member::LEVEL_MODERATOR => Participant::MODERATOR,
+			default => Participant::USER,
+		};
+		$this->setUserTypeInTeamConversations($event->getCircle()->getSingleId(), $newOwner->getUserId(), $newOwnerParticipantType);
+
+		$previousOwner = $event->getPreviousOwner();
+		$previousOwnerParticipantType = match (true) {
+			$previousOwner->getLevel() >= Member::LEVEL_ADMIN => Participant::OWNER, // demoted team owners can still be admins and that is mapped to room owners
+			$previousOwner->getLevel() >= Member::LEVEL_MODERATOR => Participant::MODERATOR,
+			default => Participant::USER,
+		};
+		$this->setUserTypeInTeamConversations($event->getCircle()->getSingleId(), $previousOwner->getUserId(), $previousOwnerParticipantType);
+
+		$this->session->remove('talk-overwrite-actor-displayname');
+		$this->session->remove('talk-overwrite-actor-id');
+		$this->session->remove('talk-overwrite-actor-cli');
+
 	}
 
 	protected function setUserTypeInTeamConversations(string $teamId, string $userId, int $participantType): void {

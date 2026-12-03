@@ -33,6 +33,15 @@ namespace OCA\Circles\Events {
 		}
 	}
 
+	class ChangingCircleOwnerEvent extends CircleGenericEvent {
+		public function getCircle(): Circle {
+		}
+		public function getPreviousOwner(): Member {
+		}
+		public function getNewOwner(): Member {
+		}
+	}
+
 	class CircleDestroyedEvent extends Event {
 		public function getCircle(): Circle {
 		}
