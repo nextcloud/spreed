@@ -564,6 +564,7 @@ OC.L10N.register(
     "Home" : "Degemer",
     "Alphabetically" : "Urzh alfabetek",
     "Join a conversation or start a new one" : "Mont en un diviz pe kregiñ unan nevez ",
+    "Open" : "Digeriñ",
     "Users" : "Implijer",
     "Groups" : "Strolladoù",
     "Other sources" : "Orin all",
