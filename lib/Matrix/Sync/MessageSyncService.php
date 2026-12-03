@@ -21,10 +21,12 @@ use OCA\Talk\Matrix\Model\EventMap;
 use OCA\Talk\Matrix\Model\EventMapMapper;
 use OCA\Talk\Matrix\Model\MatrixMember;
 use OCA\Talk\Matrix\Model\MatrixRoom;
+use OCA\Talk\Matrix\Service\MediaService;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Model\Thread;
 use OCA\Talk\Participant;
 use OCA\Talk\Room;
+use OCA\Talk\Service\AttachmentService;
 use OCA\Talk\Service\ParticipantService;
 use OCA\Talk\Service\ThreadService;
 use OCP\AppFramework\Utility\ITimeFactory;
@@ -32,9 +34,8 @@ use OCP\Comments\IComment;
 use OCP\Comments\ICommentsManager;
 use OCP\Comments\NotFoundException;
 use OCP\DB\Exception;
+use OCP\Files\File;
 use OCP\IL10N;
-use OCP\IURLGenerator;
-use OCP\Security\ICrypto;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -48,10 +49,10 @@ class MessageSyncService {
 		private readonly ICommentsManager $commentsManager,
 		private readonly ParticipantService $participantService,
 		private readonly ThreadService $threadService,
-		private readonly ICrypto $crypto,
+		private readonly MediaService $mediaService,
+		private readonly AttachmentService $attachmentService,
 		private readonly EventMapMapper $eventMapMapper,
 		private readonly ITimeFactory $timeFactory,
-		private readonly IURLGenerator $urlGenerator,
 		private readonly IL10N $l,
 		private readonly LoggerInterface $logger,
 	) {
@@ -106,7 +107,7 @@ class MessageSyncService {
 					$event->type === 'm.reaction' => $this->applyReaction($room, $matrixRoom, $event, $actorType, $actorId),
 					$event->type === 'm.room.redaction' => $this->applyRedaction($room, $matrixRoom, $event, $actorType, $actorId),
 					$event->getRelationType() === 'm.replace' => $this->applyEdit($room, $matrixRoom, $event, $actorType, $actorId),
-					default => $this->postMessage($room, $matrixRoom, $eventMap, $event, $members, $accounts, $actorType, $actorId, $silent),
+					default => $this->postMessage($room, $matrixRoom, $event, $members, $accounts, $actorType, $actorId, $silent),
 				};
 			} catch (\Throwable $e) {
 				$this->logger->warning('Matrix event ' . $event->eventId . ' could not be mirrored', ['exception' => $e]);
@@ -128,7 +129,7 @@ class MessageSyncService {
 	 * @param array<string, MatrixMember> $members
 	 * @param array<string, Account> $accounts
 	 */
-	protected function postMessage(Room $room, MatrixRoom $matrixRoom, EventMap $eventMap, Event $event, array $members, array $accounts, string $actorType, string $actorId, bool $silent): ?IComment {
+	protected function postMessage(Room $room, MatrixRoom $matrixRoom, Event $event, array $members, array $accounts, string $actorType, string $actorId, bool $silent): ?IComment {
 		$threadId = $event->getRelationType() === 'm.thread' ? $this->getThreadId($room, $matrixRoom, $event) : Thread::THREAD_NONE;
 		$replyTo = null;
 		$parentEventId = $event->getInReplyTo();
@@ -138,14 +139,14 @@ class MessageSyncService {
 			$replyTo = $this->getComment($this->getEventMap($matrixRoom, $parentEventId));
 		}
 
-		$object = $this->getSharedObject($eventMap, $event);
-		if ($object !== null) {
+		$sharedObject = $this->getSharedObject($room, $matrixRoom, $event);
+		if ($sharedObject !== null) {
 			return $this->chatManager->addSystemMessage(
 				$room,
 				null,
 				$actorType,
 				$actorId,
-				self::getSharedObjectMessage($object),
+				$sharedObject,
 				$this->getDateTime($event),
 				!$silent,
 				replyTo: $replyTo,
@@ -200,13 +201,13 @@ class MessageSyncService {
 			return;
 		}
 
-		$object = $this->getSharedObject($eventMap, $event);
-		if ($object !== null) {
-			$this->eventMapMapper->update($eventMap);
-			// ponytail: the attachment is not added to the shared items of the conversation
+		$sharedObject = $this->getSharedObject($room, $matrixRoom, $event);
+		if ($sharedObject !== null) {
 			$comment->setVerb(ChatManager::VERB_OBJECT_SHARED);
-			$comment->setMessage(self::getSharedObjectMessage($object));
+			$comment->setMessage($sharedObject);
 			$this->commentsManager->save($comment);
+			$data = json_decode($sharedObject, true, flags: JSON_THROW_ON_ERROR);
+			$this->attachmentService->createAttachmentEntry($room, $comment, $data['message'], $data['parameters']);
 			return;
 		}
 
@@ -240,35 +241,30 @@ class MessageSyncService {
 	}
 
 	/**
-	 * @param array{type: string, id: string, ...} $object
-	 */
-	protected static function getSharedObjectMessage(array $object): string {
-		return json_encode(['message' => 'object_shared', 'parameters' => ['objectType' => $object['type'], 'objectId' => $object['id'], 'metaData' => $object]], JSON_THROW_ON_ERROR);
-	}
-
-	/**
-	 * Attachments become a link to download them through the homeserver of
-	 * the viewer (images also a thumbnail), locations a location object. The
-	 * keys of encrypted attachments are set on the event map.
+	 * Locations become a location object. Attachments are saved decrypted in the
+	 * attachment folder of the linked user and shared like a file uploaded in
+	 * Talk, attachments that could not be saved are shown like a shared file
+	 * that is no longer available.
 	 *
-	 * @return array{type: string, id: string, name: string, link?: string, latitude?: string, longitude?: string, mxc?: string, thumb?: string, mimetype?: string}|null
+	 * @return string|null The system message about the shared object, null for other events
 	 */
-	protected function getSharedObject(EventMap $eventMap, Event $event): ?array {
+	protected function getSharedObject(Room $room, MatrixRoom $matrixRoom, Event $event): ?string {
 		$msgtype = $event->type === 'm.sticker' ? 'm.image' : ($event->content['msgtype'] ?? null);
-		$name = trim($event->getBody());
+		$body = mb_trim($event->getBody());
 
 		if ($msgtype === 'm.location') {
 			$geoUri = is_string($event->content['geo_uri'] ?? null) ? $event->content['geo_uri'] : '';
 			if (!preg_match(ChatManager::GEO_LOCATION_VALIDATOR, $geoUri) || !preg_match('/^geo:(-?[\d.]+),(-?[\d.]+)/i', $geoUri, $matches)) {
 				return null;
 			}
-			return [
+			$object = [
 				'type' => 'geo-location',
 				'id' => $geoUri,
-				'name' => $name !== '' ? mb_substr($name, 0, 255) : $this->l->t('Location'),
+				'name' => $body !== '' ? mb_substr($body, 0, 255) : $this->l->t('Location'),
 				'latitude' => $matches[1],
 				'longitude' => $matches[2],
 			];
+			return json_encode(['message' => 'object_shared', 'parameters' => ['objectType' => $object['type'], 'objectId' => $object['id'], 'metaData' => $object]], JSON_THROW_ON_ERROR);
 		}
 
 		// Attachments of encrypted rooms are encrypted with their own key
@@ -277,31 +273,32 @@ class MessageSyncService {
 		if (!in_array($msgtype, ['m.image', 'm.file', 'm.video', 'm.audio'], true) || !is_string($mxc) || !str_starts_with($mxc, 'mxc://')) {
 			return null;
 		}
+		$keys = null;
 		if ($file !== null) {
 			try {
 				$keys = Attachment::getKeys($file);
 			} catch (CryptoException) {
 				return null;
 			}
-			$eventMap->setMediaKeys($this->crypto->encrypt(json_encode(array_map('base64_encode', $keys), JSON_THROW_ON_ERROR)));
 		}
 
-		$object = [
-			'type' => 'highlight',
-			'id' => 'matrix-media/' . $eventMap->getId(),
-			'name' => $name !== '' ? mb_substr($name, 0, 255) : $this->l->t('Attachment'),
-			'link' => $this->urlGenerator->linkToRouteAbsolute('spreed.MatrixMedia.download', ['id' => (string)$eventMap->getId()]),
-			'mxc' => $mxc,
-		];
-		$mimetype = $event->content['info']['mimetype'] ?? null;
-		if ($file !== null && is_string($mimetype)) {
-			// The homeserver only knows encrypted files as application/octet-stream
-			$object['mimetype'] = mb_substr($mimetype, 0, 255);
+		// With a file name the body is the caption
+		$fileName = is_string($event->content['filename'] ?? null) ? mb_trim($event->content['filename']) : '';
+		$caption = $fileName !== '' && $fileName !== $body ? $body : '';
+		$name = $fileName !== '' ? $fileName : $body;
+		$name = $name !== '' ? mb_substr($name, 0, 127) : $this->l->t('Attachment');
+
+		$node = $this->mediaService->store($room, $matrixRoom, $mxc, $keys, $name);
+		if (!$node instanceof File) {
+			// Without a file the message is shown as a shared file that is no longer available
+			return json_encode(['message' => 'file_shared', 'parameters' => ['metaData' => []]], JSON_THROW_ON_ERROR);
 		}
-		if ($msgtype === 'm.image') {
-			$object['thumb'] = $this->urlGenerator->linkToRouteAbsolute('spreed.MatrixMedia.preview', ['id' => (string)$eventMap->getId()]);
+
+		$metaData = ['mimeType' => $node->getMimeType()];
+		if ($caption !== '') {
+			$metaData['caption'] = mb_substr($caption, 0, ChatManager::MAX_CHAT_LENGTH);
 		}
-		return $object;
+		return json_encode(['message' => 'file_shared', 'parameters' => ['fileId' => (string)$node->getId(), 'metaData' => $metaData]], JSON_THROW_ON_ERROR);
 	}
 
 	protected function applyEdit(Room $room, MatrixRoom $matrixRoom, Event $event, string $actorType, string $actorId): ?IComment {
