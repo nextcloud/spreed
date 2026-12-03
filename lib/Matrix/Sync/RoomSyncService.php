@@ -22,7 +22,6 @@ use OCA\Talk\Matrix\Client\Model\RoomState;
 use OCA\Talk\Matrix\Client\Model\SyncBatch;
 use OCA\Talk\Matrix\Client\Room\NameCalculator;
 use OCA\Talk\Matrix\Model\Account;
-use OCA\Talk\Matrix\Model\AccountMapper;
 use OCA\Talk\Matrix\Model\EventMap;
 use OCA\Talk\Matrix\Model\EventMapMapper;
 use OCA\Talk\Matrix\Model\MatrixMember;
@@ -45,10 +44,11 @@ use OCP\Notification\INotification;
 use Psr\Log\LoggerInterface;
 
 /**
- * Mirrors the joined Matrix rooms of linked accounts as read-only
+ * Mirrors the joined Matrix rooms of each linked account as its own
  * conversations: name, description, the joined members as attendees and the
- * timeline as chat messages. Members with a linked account are added as
- * users, everyone else as Matrix actor.
+ * timeline as chat messages. Only the account itself is added as user,
+ * everyone else as Matrix actor, also users of this instance, so nobody can
+ * join a conversation of another account.
  */
 class RoomSyncService {
 	/** Chat and reactions are mirrored, calls are not supported */
@@ -66,7 +66,6 @@ class RoomSyncService {
 		private readonly ParticipantService $participantService,
 		private readonly MatrixRoomMapper $roomMapper,
 		private readonly MatrixMemberMapper $memberMapper,
-		private readonly AccountMapper $accountMapper,
 		private readonly AttendeeMapper $attendeeMapper,
 		private readonly EventMapMapper $eventMapMapper,
 		private readonly MessageSyncService $messageSyncService,
@@ -130,17 +129,12 @@ class RoomSyncService {
 	}
 
 	/**
-	 * Remove the user of the account from all mirrored rooms and delete the
-	 * conversations no other linked account is in
+	 * Delete the mirrored rooms and invites of the account
 	 */
 	public function removeAccount(Account $account): void {
-		foreach ($this->memberMapper->getForAccount((string)$account->getId()) as $member) {
-			if ($member->getMembership() === Member::INVITE) {
-				$this->notificationManager->markProcessed($this->getInviteNotification($account, $member->getMatrixRoomId()));
-			}
-			$member->setAccountId(null);
-			$this->memberMapper->update($member);
-			$this->removeUserFromRoom($account, $member->getMatrixRoomId());
+		foreach ($this->roomMapper->getForAccount((string)$account->getId()) as $matrixRoom) {
+			$this->notificationManager->markProcessed($this->getInviteNotification($account, (string)$matrixRoom->getId()));
+			$this->deleteMirror($matrixRoom);
 		}
 	}
 
@@ -148,7 +142,7 @@ class RoomSyncService {
 	 * @return int Number of new messages
 	 */
 	protected function applyJoinedRoom(Account $account, Client $client, JoinedRoom $joined, bool $initial): int {
-		$matrixRoom = $this->findMatrixRoom($joined->roomId);
+		$matrixRoom = $this->findMatrixRoom($account, $joined->roomId);
 		$state = new RoomState($joined->roomId);
 		$members = [];
 		if ($matrixRoom !== null) {
@@ -163,8 +157,8 @@ class RoomSyncService {
 
 		if ($matrixRoom === null) {
 			$matrixRoom = new MatrixRoom();
+			$matrixRoom->setAccountId((string)$account->getId());
 			$matrixRoom->setMatrixRoomId($joined->roomId);
-			// Unique on the Matrix room id, so a concurrent sync of another account fails here and retries later
 			$matrixRoom = $this->roomMapper->insert($matrixRoom);
 		}
 		$matrixRoom->setName($state->name !== null ? mb_substr($state->name, 0, 255) : null);
@@ -178,13 +172,13 @@ class RoomSyncService {
 		$matrixRoom->setPowerLevels($state->powerLevels !== [] ? json_encode($state->powerLevels, JSON_THROW_ON_ERROR) : null);
 
 		$wasInvited = ($members[$account->getMxid()] ?? null)?->getMembership() === Member::INVITE;
-		$members = $this->updateMembers($matrixRoom, $state, $members);
+		$members = $this->updateMembers($account, $matrixRoom, $state, $members);
 		if ($wasInvited) {
 			$this->notificationManager->markProcessed($this->getInviteNotification($account, (string)$matrixRoom->getId()));
 		}
-		$accounts = $this->getLinkedAccounts($members);
+		$accounts = [$account->getMxid() => $account];
 
-		$name = $this->getName($state, $joined, $account, $members);
+		$name = $this->getName($state, $joined, $account);
 		$description = mb_substr($state->topic ?? '', 0, Room::DESCRIPTION_MAXIMUM_LENGTH);
 		// Messages to encrypted rooms need the sodium extension
 		$readOnly = $state->encrypted && !$this->cryptoService->isAvailable() ? Room::READ_ONLY : Room::READ_WRITE;
@@ -258,7 +252,7 @@ class RoomSyncService {
 	 * @param array<string, true> $sessions Session ids of the new room keys
 	 */
 	protected function decryptWaitingEventsOfRoom(Account $account, Client $client, string $matrixRoomId, array $sessions): void {
-		$matrixRoom = $this->findMatrixRoom($matrixRoomId);
+		$matrixRoom = $this->findMatrixRoom($account, $matrixRoomId);
 		$room = $matrixRoom !== null ? $this->findTalkRoom($matrixRoom) : null;
 		if ($matrixRoom === null || $room === null) {
 			return;
@@ -272,7 +266,7 @@ class RoomSyncService {
 		}
 
 		$members = $this->memberMapper->getForRoom((string)$matrixRoom->getId());
-		$accounts = $this->getLinkedAccounts($members);
+		$accounts = [$account->getMxid() => $account];
 		foreach ($eventMaps as $eventMap) {
 			$encrypted = new Event($eventMap->getEventId(), 'm.room.encrypted', $eventMap->getSender(), json_decode((string)$eventMap->getCiphertext(), true) ?: []);
 			$event = $this->cryptoService->decryptRoomEvent($account, $client, $matrixRoomId, $encrypted);
@@ -280,17 +274,6 @@ class RoomSyncService {
 				$this->messageSyncService->applyDecrypted($room, $matrixRoom, $eventMap, $event, $members, $accounts);
 			}
 		}
-	}
-
-	/**
-	 * @param array<string, MatrixMember> $members
-	 * @return array<string, Account> indexed by Matrix user id
-	 */
-	protected function getLinkedAccounts(array $members): array {
-		return $this->accountMapper->getByMxids(array_values(array_filter(array_map(
-			static fn (MatrixMember $member): ?string => $member->getAccountId() !== null ? $member->getMxid() : null,
-			$members,
-		))));
 	}
 
 	/**
@@ -411,18 +394,13 @@ class RoomSyncService {
 	 * The account left the room, was removed or declined the invite
 	 */
 	public function leaveRoom(Account $account, string $matrixRoomId): void {
-		$matrixRoom = $this->findMatrixRoom($matrixRoomId);
+		$matrixRoom = $this->findMatrixRoom($account, $matrixRoomId);
 		if ($matrixRoom === null) {
 			return;
 		}
 
-		$member = $this->memberMapper->getForRoom((string)$matrixRoom->getId())[$account->getMxid()] ?? null;
-		if ($member !== null) {
-			$member->setMembership(Member::LEAVE);
-			$this->memberMapper->update($member);
-		}
 		$this->notificationManager->markProcessed($this->getInviteNotification($account, (string)$matrixRoom->getId()));
-		$this->removeUserFromRoom($account, (string)$matrixRoom->getId());
+		$this->deleteMirror($matrixRoom);
 	}
 
 	/**
@@ -438,9 +416,10 @@ class RoomSyncService {
 			return;
 		}
 
-		$matrixRoom = $this->findMatrixRoom($matrixRoomId);
+		$matrixRoom = $this->findMatrixRoom($account, $matrixRoomId);
 		if ($matrixRoom === null) {
 			$matrixRoom = new MatrixRoom();
+			$matrixRoom->setAccountId((string)$account->getId());
 			$matrixRoom->setMatrixRoomId($matrixRoomId);
 			$matrixRoom->setName($state->name !== null ? mb_substr($state->name, 0, 255) : null);
 			$matrixRoom->setCanonicalAlias($state->canonicalAlias !== null ? mb_substr($state->canonicalAlias, 0, 255) : null);
@@ -488,29 +467,16 @@ class RoomSyncService {
 			->setObject('matrix_invite', $matrixRoomId);
 	}
 
-	protected function removeUserFromRoom(Account $account, string $matrixRoomId): void {
-		try {
-			$matrixRoom = $this->roomMapper->getById($matrixRoomId);
-		} catch (DoesNotExistException) {
-			return;
-		}
-
+	/**
+	 * The conversation only belongs to the account, so it is deleted with the mirror
+	 */
+	protected function deleteMirror(MatrixRoom $matrixRoom): void {
 		$room = $this->findTalkRoom($matrixRoom);
+		$this->memberMapper->deleteForRoom((string)$matrixRoom->getId());
+		$this->eventMapMapper->deleteForRoom((string)$matrixRoom->getId());
+		$this->roomMapper->delete($matrixRoom);
 		if ($room !== null) {
-			try {
-				$participant = $this->participantService->getParticipantByActor($room, Attendee::ACTOR_USERS, $account->getUserId());
-				$this->participantService->removeAttendee($room, $participant, AAttendeeRemovedEvent::REASON_LEFT);
-			} catch (ParticipantNotFoundException) {
-			}
-		}
-
-		if (!$this->memberMapper->hasLinkedMembers($matrixRoomId)) {
-			$this->memberMapper->deleteForRoom($matrixRoomId);
-			$this->eventMapMapper->deleteForRoom($matrixRoomId);
-			$this->roomMapper->delete($matrixRoom);
-			if ($room !== null) {
-				$this->roomService->deleteRoom($room);
-			}
+			$this->roomService->deleteRoom($room);
 		}
 	}
 
@@ -563,11 +529,8 @@ class RoomSyncService {
 	 * @param array<string, MatrixMember> $members
 	 * @return array<string, MatrixMember>
 	 */
-	protected function updateMembers(MatrixRoom $matrixRoom, RoomState $state, array $members): array {
-		$stateMembers = $state->getMembers();
-		$accounts = $this->accountMapper->getByMxids(array_map('strval', array_keys($stateMembers)));
-
-		foreach ($stateMembers as $mxid => $stateMember) {
+	protected function updateMembers(Account $account, MatrixRoom $matrixRoom, RoomState $state, array $members): array {
+		foreach ($state->getMembers() as $mxid => $stateMember) {
 			$mxid = (string)$mxid;
 			$member = $members[$mxid] ?? null;
 			if ($member === null) {
@@ -578,7 +541,7 @@ class RoomSyncService {
 			$member->setMembership($stateMember->membership);
 			$member->setDisplayName($stateMember->displayName !== null ? mb_substr($stateMember->displayName, 0, 255) : null);
 			$member->setAvatarUrl($stateMember->avatarUrl !== null ? mb_substr($stateMember->avatarUrl, 0, 255) : null);
-			$member->setAccountId(isset($accounts[$mxid]) ? (string)$accounts[$mxid]->getId() : null);
+			$member->setAccountId($mxid === $account->getMxid() ? (string)$account->getId() : null);
 
 			if ($member->getId() === null) {
 				$members[$mxid] = $this->memberMapper->insert($member);
@@ -590,19 +553,12 @@ class RoomSyncService {
 	}
 
 	/**
-	 * Unnamed rooms are named after their members as seen by the first linked
-	 * member, so the name does not change depending on which account synced
-	 *
-	 * @param array<string, MatrixMember> $members
+	 * Unnamed rooms are named after their members as seen by the account
 	 */
-	protected function getName(RoomState $state, JoinedRoom $joined, Account $account, array $members): string {
-		$linked = array_keys(array_filter($members, static fn (MatrixMember $member): bool => $member->getAccountId() !== null && $member->getMembership() === Member::JOIN));
-		$linked = array_map('strval', $linked);
-		sort($linked);
-
+	protected function getName(RoomState $state, JoinedRoom $joined, Account $account): string {
 		$name = NameCalculator::calculate(
 			$state,
-			$linked[0] ?? $account->getMxid(),
+			$account->getMxid(),
 			$joined->heroes,
 			$joined->joinedMemberCount,
 			$joined->invitedMemberCount,
@@ -754,9 +710,9 @@ class RoomSyncService {
 		return $name !== '' ? $name : $member->getMxid();
 	}
 
-	protected function findMatrixRoom(string $matrixRoomId): ?MatrixRoom {
+	protected function findMatrixRoom(Account $account, string $matrixRoomId): ?MatrixRoom {
 		try {
-			return $this->roomMapper->getByMatrixRoomId($matrixRoomId);
+			return $this->roomMapper->getByMatrixRoomId((string)$account->getId(), $matrixRoomId);
 		} catch (DoesNotExistException) {
 			return null;
 		}

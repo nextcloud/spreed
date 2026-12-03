@@ -23,6 +23,7 @@ use OCA\Talk\Matrix\Model\HomeserverMapper;
 use OCA\Talk\Matrix\Sync\RoomSyncService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\DB\Exception;
 use OCP\Defaults;
 use OCP\ICache;
 use OCP\ICacheFactory;
@@ -79,7 +80,7 @@ class AccountService {
 	}
 
 	/**
-	 * @throws \InvalidArgumentException 'not-allowed' | 'already-linked' | 'homeserver' | 'user'
+	 * @throws \InvalidArgumentException 'not-allowed' | 'already-linked' | 'homeserver' | 'user' | 'matrix'
 	 * @throws MatrixException login failure, ForbiddenException for wrong credentials
 	 */
 	public function link(IUser $user, string $homeserverId, string $matrixUser, #[\SensitiveParameter] string $password): Account {
@@ -94,17 +95,17 @@ class AccountService {
 			throw new \InvalidArgumentException('user');
 		}
 
-		$login = $this->clientFactory->forHomeserver($homeserver)
-			->loginWithPassword(Identifier::localpart($mxid), $password, $this->getDeviceName());
+		$client = $this->clientFactory->forHomeserver($homeserver);
+		$login = $client->loginWithPassword(Identifier::localpart($mxid), $password, $this->getDeviceName());
 
-		return $this->insertAccount($user, $homeserver, $login->userId !== '' ? $login->userId : $mxid, $login);
+		return $this->insertAccount($user, $homeserver, $client, $login->userId !== '' ? $login->userId : $mxid, $login);
 	}
 
 	/**
 	 * Link an account with the login token of a single sign-on, the homeserver
 	 * decides which Matrix user it belongs to
 	 *
-	 * @throws \InvalidArgumentException 'not-allowed' | 'already-linked' | 'homeserver' | 'user'
+	 * @throws \InvalidArgumentException 'not-allowed' | 'already-linked' | 'homeserver' | 'user' | 'matrix'
 	 * @throws MatrixException login failure, ForbiddenException for an invalid or expired token
 	 */
 	public function linkWithLoginToken(IUser $user, string $homeserverId, #[\SensitiveParameter] string $loginToken): Account {
@@ -117,7 +118,7 @@ class AccountService {
 			throw new \InvalidArgumentException('user');
 		}
 
-		return $this->insertAccount($user, $homeserver, $login->userId, $login);
+		return $this->insertAccount($user, $homeserver, $client, $login->userId, $login);
 	}
 
 	/**
@@ -141,14 +142,37 @@ class AccountService {
 		}
 	}
 
-	private function insertAccount(IUser $user, Homeserver $homeserver, string $mxid, LoginResult $login): Account {
+	/**
+	 * A Matrix user can only be linked by one user. This is checked only after
+	 * the homeserver accepted the login, so only someone who can log in as the
+	 * Matrix user learns that linking failed.
+	 *
+	 * @throws \InvalidArgumentException 'matrix' when the Matrix user is linked by another user
+	 */
+	private function insertAccount(IUser $user, Homeserver $homeserver, Client $client, string $mxid, LoginResult $login): Account {
+		try {
+			$this->mapper->getByMxid($mxid);
+			$this->logoutQuietly($client, $login->accessToken, $mxid);
+			throw new \InvalidArgumentException('matrix');
+		} catch (DoesNotExistException) {
+		}
+
 		$account = new Account();
 		$account->setUserId($user->getUID());
 		$account->setHomeserverId((string)$homeserver->getId());
 		$account->setMxid($mxid);
 		$account->setAccessToken($this->crypto->encrypt($login->accessToken));
 		$account->setDeviceId($login->deviceId);
-		return $this->mapper->insert($account);
+		try {
+			return $this->mapper->insert($account);
+		} catch (Exception $e) {
+			if ($e->getReason() !== Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
+				throw $e;
+			}
+			// Linked at the same time by another request
+			$this->logoutQuietly($client, $login->accessToken, $mxid);
+			throw new \InvalidArgumentException('matrix');
+		}
 	}
 
 	private function logoutQuietly(Client $client, #[\SensitiveParameter] string $accessToken, string $mxid): void {
@@ -158,7 +182,7 @@ class AccountService {
 		try {
 			$client->withAccessToken($accessToken)->logout();
 		} catch (MatrixException $e) {
-			$this->logger->info('Matrix logout of mismatching login failed for ' . $mxid, ['exception' => $e]);
+			$this->logger->info('Matrix logout of a rejected login failed for ' . $mxid, ['exception' => $e]);
 		}
 	}
 

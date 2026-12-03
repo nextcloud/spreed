@@ -114,7 +114,7 @@ class InvitationService {
 		$this->syncService->syncAccount($account, self::SYNC_BUDGET);
 
 		try {
-			$roomId = $this->roomMapper->getByMatrixRoomId($matrixRoomId)->getRoomId();
+			$roomId = $this->roomMapper->getByMatrixRoomId((string)$account->getId(), $matrixRoomId)->getRoomId();
 			return $roomId !== 0 ? $this->manager->getRoomById($roomId) : null;
 		} catch (DoesNotExistException|RoomNotFoundException) {
 			return null;
@@ -140,6 +140,9 @@ class InvitationService {
 		try {
 			$matrixRoom = $this->roomMapper->getById($id);
 		} catch (DoesNotExistException) {
+			throw new \InvalidArgumentException('invitation');
+		}
+		if ($matrixRoom->getAccountId() !== (string)$account->getId()) {
 			throw new \InvalidArgumentException('invitation');
 		}
 		$member = $this->memberMapper->getForRoom($id)[$account->getMxid()] ?? null;

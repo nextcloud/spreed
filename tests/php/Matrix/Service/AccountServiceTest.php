@@ -27,6 +27,7 @@ use OCA\Talk\Matrix\Service\CryptoService;
 use OCA\Talk\Matrix\Sync\RoomSyncService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\DB\Exception;
 use OCP\Defaults;
 use OCP\ICacheFactory;
 use OCP\IUser;
@@ -54,12 +55,13 @@ class AccountServiceTest extends TestCase {
 	/** @var list<RequestInterface> */
 	private array $requests = [];
 	private CryptoService&MockObject $cryptoService;
+	private ?Exception $insertException = null;
 	private AccountService $service;
 
 	protected function setUp(): void {
 		parent::setUp();
 		$this->mapper = $this->createMock(AccountMapper::class);
-		$this->mapper->method('insert')->willReturnArgument(0);
+		$this->mapper->method('insert')->willReturnCallback(fn (Account $account): Account => $this->insertException === null ? $account : throw $this->insertException);
 		$this->mapper->method('update')->willReturnArgument(0);
 		$this->homeserverMapper = $this->createMock(HomeserverMapper::class);
 		$this->config = $this->createMock(Config::class);
@@ -141,9 +143,20 @@ class AccountServiceTest extends TestCase {
 		return $homeserver;
 	}
 
-	private function allowLinking(): void {
+	private function allowLinking(bool $linkedByOtherUser = false): void {
 		$this->config->method('canLinkMatrixAccount')->with($this->user)->willReturn(true);
 		$this->mapper->method('getByUserId')->willThrowException(new DoesNotExistException(''));
+		if ($linkedByOtherUser) {
+			$this->mapper->method('getByMxid')->with('@bob:example.org')->willReturn(new Account());
+		} else {
+			$this->mapper->method('getByMxid')->willThrowException(new DoesNotExistException(''));
+		}
+	}
+
+	private function assertLoggedOutAfterLogin(string $accessToken): void {
+		self::assertCount(2, $this->requests);
+		self::assertSame('/_matrix/client/v3/logout', $this->requests[1]->getUri()->getPath());
+		self::assertSame('Bearer ' . $accessToken, $this->requests[1]->getHeaderLine('Authorization'));
 	}
 
 	public static function dataLinkUserInput(): array {
@@ -252,6 +265,59 @@ class AccountServiceTest extends TestCase {
 
 		$this->expectException(TransportException::class);
 		$this->service->link($this->user, '42', 'bob', 'secret');
+	}
+
+	public function testLinkWrongPasswordOfMatrixUserLinkedByOtherUser(): void {
+		$this->allowLinking(true);
+		$this->homeserver();
+		$this->responses['POST /_matrix/client/v3/login'] = $this->json(403, ['errcode' => 'M_FORBIDDEN', 'error' => 'Invalid password']);
+		$this->mapper->expects(self::never())->method('insert');
+
+		$this->expectException(ForbiddenException::class);
+		$this->service->link($this->user, '42', 'bob', 'wrong');
+	}
+
+	public function testLinkMatrixUserLinkedByOtherUser(): void {
+		$this->allowLinking(true);
+		$this->homeserver();
+		$this->responses['POST /_matrix/client/v3/login'] = $this->json(200, [
+			'user_id' => '@bob:example.org',
+			'access_token' => 'syt_token',
+			'device_id' => 'DEVICE',
+		]);
+		$this->responses['POST /_matrix/client/v3/logout'] = $this->json(200, []);
+		$this->mapper->expects(self::never())->method('insert');
+
+		try {
+			$this->service->link($this->user, '42', 'bob', 'secret');
+			self::fail('Expected exception');
+		} catch (\InvalidArgumentException $e) {
+			self::assertSame('matrix', $e->getMessage());
+		}
+		$this->assertLoggedOutAfterLogin('syt_token');
+	}
+
+	public function testLinkMatrixUserLinkedConcurrently(): void {
+		$this->allowLinking();
+		$this->homeserver();
+		$this->responses['POST /_matrix/client/v3/login'] = $this->json(200, [
+			'user_id' => '@bob:example.org',
+			'access_token' => 'syt_token',
+			'device_id' => 'DEVICE',
+		]);
+		$this->responses['POST /_matrix/client/v3/logout'] = $this->json(200, []);
+
+		$duplicate = $this->createMock(Exception::class);
+		$duplicate->method('getReason')->willReturn(Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION);
+		$this->insertException = $duplicate;
+
+		try {
+			$this->service->link($this->user, '42', 'bob', 'secret');
+			self::fail('Expected exception');
+		} catch (\InvalidArgumentException $e) {
+			self::assertSame('matrix', $e->getMessage());
+		}
+		$this->assertLoggedOutAfterLogin('syt_token');
 	}
 
 	private function account(int $status = Account::STATUS_ACTIVE): Account {
@@ -396,6 +462,26 @@ class AccountServiceTest extends TestCase {
 
 		$this->expectExceptionObject(new \InvalidArgumentException('already-linked'));
 		$this->service->linkWithLoginToken($this->user, '42', 'login-token');
+	}
+
+	public function testLinkWithLoginTokenOfMatrixUserLinkedByOtherUser(): void {
+		$this->allowLinking(true);
+		$this->homeserver();
+		$this->responses['POST /_matrix/client/v3/login'] = $this->json(200, [
+			'user_id' => '@bob:example.org',
+			'access_token' => 'syt_token',
+			'device_id' => 'DEVICE',
+		]);
+		$this->responses['POST /_matrix/client/v3/logout'] = $this->json(200, []);
+		$this->mapper->expects(self::never())->method('insert');
+
+		try {
+			$this->service->linkWithLoginToken($this->user, '42', 'login-token');
+			self::fail('Expected exception');
+		} catch (\InvalidArgumentException $e) {
+			self::assertSame('matrix', $e->getMessage());
+		}
+		$this->assertLoggedOutAfterLogin('syt_token');
 	}
 
 	public function testLinkWithInvalidLoginToken(): void {
