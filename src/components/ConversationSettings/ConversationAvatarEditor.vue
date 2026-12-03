@@ -198,6 +198,7 @@ export default {
 				autoCropArea: 1,
 				minContainerWidth: 300,
 				minContainerHeight: 300,
+				responsive: false,
 			},
 
 			backgroundColor: '',
