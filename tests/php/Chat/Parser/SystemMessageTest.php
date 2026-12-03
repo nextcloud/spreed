@@ -1500,9 +1500,9 @@ class SystemMessageTest extends TestCase {
 			});
 
 		$parser = $this->getParser();
-		$this->assertSame(['type' => 'highlight', 'id' => 'matrix/@bob:example.org', 'name' => 'Bob'], self::invokePrivate($parser, 'getMatrixUser', [$room, '@bob:example.org']));
-		$this->assertSame(['type' => 'highlight', 'id' => 'matrix/@bob:example.org', 'name' => 'Bob'], self::invokePrivate($parser, 'getMatrixUser', [$room, '@bob:example.org']), 'Display name is cached');
-		$this->assertSame(['type' => 'highlight', 'id' => 'matrix/@carol:example.org', 'name' => '@carol:example.org'], self::invokePrivate($parser, 'getMatrixUser', [$room, '@carol:example.org']));
+		$this->assertSame(['type' => 'matrix', 'id' => '@bob:example.org', 'name' => 'Bob'], self::invokePrivate($parser, 'getMatrixUser', [$room, '@bob:example.org']));
+		$this->assertSame(['type' => 'matrix', 'id' => '@bob:example.org', 'name' => 'Bob'], self::invokePrivate($parser, 'getMatrixUser', [$room, '@bob:example.org']), 'Display name is cached');
+		$this->assertSame(['type' => 'matrix', 'id' => '@carol:example.org', 'name' => '@carol:example.org'], self::invokePrivate($parser, 'getMatrixUser', [$room, '@carol:example.org']));
 	}
 
 	public static function dataGetUser(): array {

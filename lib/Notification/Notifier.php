@@ -622,6 +622,21 @@ class Notifier implements INotifier {
 						: 'Bot',
 				];
 			}
+		} elseif ($subjectParameters['userType'] === Attendee::ACTOR_MATRIX && !empty($subjectParameters['userId'])) {
+			$mxid = $subjectParameters['userId'];
+			try {
+				$matrixUser = $this->participantService->getParticipantByActor($room, Attendee::ACTOR_MATRIX, $mxid);
+				$displayName = $matrixUser->getAttendee()->getDisplayName();
+			} catch (ParticipantNotFoundException) {
+				// No longer a member, use the name sent along for attribution
+				$displayName = $subjectParameters['userDisplayName'] ?? '';
+			}
+
+			$richSubjectUser = [
+				'type' => 'matrix',
+				'id' => $mxid,
+				'name' => mb_trim($displayName) !== '' ? $displayName : $mxid,
+			];
 		} else {
 			$isGuest = true;
 		}
@@ -1421,11 +1436,16 @@ class Notifier implements INotifier {
 
 		$parameters = $notification->getSubjectParameters();
 		$inviter = (string)($parameters['inviter'] ?? '');
+		$inviterName = (string)($parameters['inviterName'] ?? $inviter);
 		$richParameters = [
-			'user' => [
+			'user' => $inviter !== '' ? [
+				'type' => 'matrix',
+				'id' => $inviter,
+				'name' => mb_trim($inviterName) !== '' ? $inviterName : $inviter,
+			] : [
 				'type' => 'highlight',
-				'id' => 'matrix/' . $inviter,
-				'name' => (string)($parameters['inviterName'] ?? $inviter),
+				'id' => 'matrix/',
+				'name' => $inviterName,
 			],
 			'roomName' => [
 				'type' => 'highlight',
