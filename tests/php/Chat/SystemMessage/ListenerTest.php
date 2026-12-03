@@ -21,7 +21,6 @@ use OCA\Talk\Manager;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Participant;
 use OCA\Talk\Room;
-use OCA\Talk\Service\ConversationFolderService;
 use OCA\Talk\Service\ParticipantService;
 use OCA\Talk\Service\ThreadService;
 use OCA\Talk\TalkSession;
@@ -57,7 +56,6 @@ class ListenerTest extends TestCase {
 	protected ParticipantService&MockObject $participantService;
 	protected MessageParser&MockObject $messageParser;
 	protected ThreadService&MockObject $threadService;
-	protected ConversationFolderService&MockObject $conversationFolderService;
 	protected LoggerInterface&MockObject $logger;
 	protected ?array $handlers = null;
 	protected ?\DateTime $dummyTime = null;
@@ -85,7 +83,6 @@ class ListenerTest extends TestCase {
 		$this->participantService = $this->createMock(ParticipantService::class);
 		$this->messageParser = $this->createMock(MessageParser::class);
 		$this->threadService = $this->createMock(ThreadService::class);
-		$this->conversationFolderService = $this->createMock(ConversationFolderService::class);
 		$this->logger = $this->createMock(LoggerInterface::class);
 		$l = $this->createMock(IL10N::class);
 		$l->expects($this->any())
@@ -111,7 +108,6 @@ class ListenerTest extends TestCase {
 			$this->participantService,
 			$this->messageParser,
 			$this->threadService,
-			$this->conversationFolderService,
 			$l,
 			$this->logger,
 		);
@@ -702,7 +698,6 @@ class ListenerTest extends TestCase {
 			$this->participantService,
 			$this->messageParser,
 			$this->threadService,
-			$this->conversationFolderService,
 			$l,
 			$this->logger,
 		);
@@ -743,19 +738,6 @@ class ListenerTest extends TestCase {
 		$this->chatManager->expects($this->never())->method('addSystemMessage');
 
 		$listener = $this->makeListenerWithRoute('ocs.spreed.chat.probeattachmentfolder');
-		self::invokePrivate($listener, 'handle', [new ShareCreatedEvent($share)]);
-	}
-
-	public function testFixMimeTypeSkippedForConversationSubfolderShare(): void {
-		$share = $this->makeShareMock(IShare::TYPE_ROOM, 'roomtoken', 'httpd/unix-directory');
-		$room = $this->createStub(Room::class);
-		$this->manager->method('getRoomByToken')->with('roomtoken')->willReturn($room);
-		$this->conversationFolderService->method('isSharingSubfolder')->willReturn(true);
-
-		$this->chatManager->expects($this->never())->method('addSystemMessage');
-
-		// E.g. created by the sync of a Matrix conversation, without a request
-		$listener = $this->makeListenerWithRoute('');
 		self::invokePrivate($listener, 'handle', [new ShareCreatedEvent($share)]);
 	}
 

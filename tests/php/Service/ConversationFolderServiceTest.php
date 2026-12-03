@@ -20,7 +20,6 @@ use OCP\Files\IUserFolder;
 use OCP\Files\Node;
 use OCP\Files\NotEnoughSpaceException;
 use OCP\Files\NotFoundException;
-use OCP\IUser;
 use OCP\Share\Exceptions\GenericShareException;
 use OCP\Share\IManager as IShareManager;
 use OCP\Share\IShare;
@@ -377,36 +376,6 @@ class ConversationFolderServiceTest extends TestCase {
 		$this->assertSame($subfolder, $result);
 	}
 
-	public function testIsSharingSubfolderOnlyWhileTheShareIsCreated(): void {
-		$room = $this->makeRoom('tok6');
-
-		$userFolder = $this->makeUserFolderMock();
-		$attachmentNode = $this->createMock(Folder::class);
-		$convFolder = $this->createMock(Folder::class);
-		$subfolder = $this->createStub(Folder::class);
-
-		$this->talkConfig->method('getAttachmentFolder')->willReturn('/Talk');
-		$this->talkConfig->method('getConversationFolderName')->willReturn('Room-tok6');
-		$this->talkConfig->method('getConversationSubfolderName')->willReturn('Alice-alice');
-
-		$this->rootFolder->method('getUserFolder')->willReturn($userFolder);
-		$userFolder->method('get')->willReturn($attachmentNode);
-		$attachmentNode->method('get')->willReturn($convFolder);
-		$convFolder->method('get')->willReturn($subfolder);
-
-		$this->shareManager->method('newShare')->willReturn($this->makeShareMock());
-		$sharing = null;
-		$this->shareManager->method('createShare')
-			->willReturnCallback(function (IShare $share) use (&$sharing): IShare {
-				$sharing = $this->service->isSharingSubfolder();
-				return $share;
-			});
-
-		$this->service->getOrCreateSubfolder('alice', $room, false);
-		$this->assertTrue($sharing);
-		$this->assertFalse($this->service->isSharingSubfolder());
-	}
-
 	// -------------------------------------------------------------------------
 	// ensureSubfolderShared — non-duplicate exceptions are re-thrown
 	// -------------------------------------------------------------------------
@@ -651,28 +620,6 @@ class ConversationFolderServiceTest extends TestCase {
 			->willReturn($file);
 
 		$this->service->moveToDeletedFolder('alice', 'tok', 42);
-	}
-
-	public function testMoveToDeletedFolderUsesOwnerOfFile(): void {
-		[$convFolder, $file] = $this->makeAttachmentInSubfolder('tok');
-		$owner = $this->createMock(IUser::class);
-		$owner->method('getUID')->willReturn('alice');
-		$ownedFile = $this->createMock(Node::class);
-		$ownedFile->method('getOwner')->willReturn($owner);
-		$this->rootFolder->method('getFirstNodeById')->with(42)->willReturn($ownedFile);
-
-		$deletedFolder = $this->createMock(Folder::class);
-		$deletedFolder->method('get')->with('photo.jpg')->willThrowException(new NotFoundException());
-		$deletedFolder->method('getPath')->willReturn('/alice/files/Talk/Room-tok/Deleted');
-		$convFolder->method('get')->with('Deleted')->willReturn($deletedFolder);
-
-		$file->expects($this->once())
-			->method('move')
-			->with('/alice/files/Talk/Room-tok/Deleted/photo.jpg')
-			->willReturn($file);
-
-		// Attachments of Matrix users belong to the linked user
-		$this->service->moveToDeletedFolder(null, 'tok', 42);
 	}
 
 	public function testMoveToDeletedFolderSkipsWhenParentNotSharedWithRoom(): void {

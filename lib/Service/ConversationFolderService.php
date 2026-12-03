@@ -35,8 +35,6 @@ use Psr\Log\LoggerInterface;
 class ConversationFolderService {
 	public const UPDATABLE_SUFFIX = ' (u)';
 
-	private bool $sharingSubfolder = false;
-
 	public function __construct(
 		private readonly TalkConfig $talkConfig,
 		private readonly IRootFolder $rootFolder,
@@ -162,15 +160,9 @@ class ConversationFolderService {
 	 * non-shared Deleted folder, so only the owner can still access it.
 	 * Does nothing when the file is no longer inside a folder shared with the room.
 	 *
-	 * @param ?string $ownerId Null to use the owner of the file
 	 * @throws \OCP\Files\NotPermittedException
 	 */
-	public function moveToDeletedFolder(?string $ownerId, string $token, int $fileId): void {
-		$ownerId ??= $this->rootFolder->getFirstNodeById($fileId)?->getOwner()?->getUID();
-		if ($ownerId === null) {
-			return;
-		}
-
+	public function moveToDeletedFolder(string $ownerId, string $token, int $fileId): void {
 		$node = $this->rootFolder->getUserFolder($ownerId)->getFirstNodeById($fileId);
 		if ($node === null || $node->getType() !== FileInfo::TYPE_FILE) {
 			return;
@@ -345,7 +337,6 @@ class ConversationFolderService {
 			->setPermissions($permissions)
 			->setMailSend(false);
 
-		$this->sharingSubfolder = true;
 		try {
 			$this->shareManager->createShare($share);
 			$this->logger->debug('ConversationFolderService: created TYPE_ROOM share on {path} for room {token}', [
@@ -357,11 +348,6 @@ class ConversationFolderService {
 				throw $e;
 			}
 			// Share already exists — nothing to do.
-		} finally {
-			$this->sharingSubfolder = false;
 		}
-	}
-	public function isSharingSubfolder(): bool {
-		return $this->sharingSubfolder;
 	}
 }
