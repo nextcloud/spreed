@@ -47,6 +47,9 @@ use Psr\Log\LoggerInterface;
  * @psalm-import-type TalkRoom from ResponseDefinitions
  */
 class AvatarController extends AEnvironmentAwareOCSController {
+
+	private const MATRIX_AVATAR_TYPES = ['image/gif', 'image/jpeg', 'image/png', 'image/webp'];
+
 	public function __construct(
 		string $appName,
 		IRequest $request,
@@ -370,7 +373,7 @@ class AvatarController extends AEnvironmentAwareOCSController {
 			return $this->getPlaceholderResponse($darkTheme);
 		}
 		$contentType = strtolower(trim(explode(';', $thumbnail->getHeaderLine('Content-Type'))[0]));
-		if (!in_array($contentType, MatrixMediaController::INLINE_TYPES, true)) {
+		if (!in_array($contentType, self::MATRIX_AVATAR_TYPES, true)) {
 			return $this->getPlaceholderResponse($darkTheme);
 		}
 
