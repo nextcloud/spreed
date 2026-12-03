@@ -123,3 +123,19 @@ Feature: conversation-5/team-participants
       | users      | participant1    | 1               |
       | circles    | TEAM_ID(Team A) | 3               |
       | users      | participant2    | 3               |
+
+  Scenario: A new team owner is mirrored when the owner leaves the team
+    Given user "participant3" exists
+    And add user "participant3" to team "Team A"
+    And user "participant3" is promoted to moderator in team "Team A"
+    When user "participant1" creates room "room" with 201 (v4)
+      | roomType   | 2               |
+      | roomName   | Team A          |
+      | objectType | team            |
+      | objectId   | TEAM_ID(Team A) |
+    And user "participant1" leaves team "Team A"
+    Then user "participant3" sees the following attendees in room "room" with 200 (v4)
+      | actorType  | actorId         | participantType |
+      | circles    | TEAM_ID(Team A) | 3               |
+      | users      | participant2    | 3               |
+      | users      | participant3    | 1               |

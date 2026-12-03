@@ -4617,6 +4617,12 @@ class FeatureContext implements Context {
 		$this->theCommandWasSuccessful();
 	}
 
+	#[Given('/^user "([^"]*)" leaves team "([^"]*)"$/')]
+	public function leaveTeam(string $user, string $team): void {
+		$this->runOcc(['circles:manage:leave', '--type', '1', self::$createdTeams[$this->currentServer][$team], $user]);
+		$this->theCommandWasSuccessful();
+	}
+
 	public function deleteTeam(string $team): void {
 		$this->runOcc(['circles:manage:destroy', self::$createdTeams[$this->currentServer][$team]]);
 		$this->theCommandWasSuccessful();
