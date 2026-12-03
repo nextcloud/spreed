@@ -279,6 +279,8 @@ OC.L10N.register(
     "Home" : "Tuis",
     "Alphabetically" : "Alfabeties",
     "Clear filters" : "Maak filter skoon",
+    "Add" : "Voeg toe",
+    "Open" : "Open",
     "Users" : "Gebruikers",
     "Groups" : "Groepe",
     "Advanced" : "Gevorderd",
