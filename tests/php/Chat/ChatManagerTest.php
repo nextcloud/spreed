@@ -770,6 +770,24 @@ class ChatManagerTest extends TestCase {
 		$this->chatManager->deleteExpiredMessages();
 	}
 
+	public function testDeleteExpiredMessagesMovesAttachmentsOfMatrixUsers(): void {
+		$attachment = $this->createMock(IComment::class);
+		$attachment->method('getActorType')->willReturn(Attendee::ACTOR_MATRIX);
+		$attachment->method('getActorId')->willReturn('@bob:example.org');
+		$attachment->method('getMessage')
+			->willReturn(json_encode(['message' => 'file_shared', 'parameters' => ['fileId' => '42']]));
+
+		$this->commentsManager->method('getExpiredObjectSharedMessages')
+			->willReturn([['token' => 'T0k3N', 'comment' => $attachment]]);
+
+		// Saved in the folder of the linked user, the owner of the file
+		$this->conversationFolderService->expects($this->once())
+			->method('moveToDeletedFolder')
+			->with(null, 'T0k3N', 42);
+
+		$this->chatManager->deleteExpiredMessages();
+	}
+
 	public function testDeleteMessageFileShareNotFound(): void {
 		$mapper = new AttendeeMapper(\OCP\Server::get(IDBConnection::class));
 		$attendee = $mapper->createAttendeeFromRow([

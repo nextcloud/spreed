@@ -597,12 +597,13 @@ class ChatManager {
 	private function moveConversationFolderAttachment(IComment $comment, string $token, array $messageData): bool {
 		if (!isset($messageData['message'], $messageData['parameters']['fileId'])
 			|| $messageData['message'] !== 'file_shared'
-			|| $comment->getActorType() !== Attendee::ACTOR_USERS) {
+			|| !in_array($comment->getActorType(), [Attendee::ACTOR_USERS, Attendee::ACTOR_MATRIX], true)) {
 			return false;
 		}
 
+		$ownerId = $comment->getActorType() === Attendee::ACTOR_USERS ? $comment->getActorId() : null;
 		try {
-			$this->conversationFolderService->moveToDeletedFolder($comment->getActorId(), $token, (int)$messageData['parameters']['fileId']);
+			$this->conversationFolderService->moveToDeletedFolder($ownerId, $token, (int)$messageData['parameters']['fileId']);
 		} catch (\Exception $e) {
 			$this->logger->error('Failed to move attachment of deleted message', ['exception' => $e]);
 		}
