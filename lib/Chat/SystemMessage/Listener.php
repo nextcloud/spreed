@@ -33,6 +33,7 @@ use OCA\Talk\Model\Session;
 use OCA\Talk\Participant;
 use OCA\Talk\Room;
 use OCA\Talk\RoomAttributes;
+use OCA\Talk\Service\ConversationFolderService;
 use OCA\Talk\Service\NoteToSelfService;
 use OCA\Talk\Service\ParticipantService;
 use OCA\Talk\Service\SampleConversationsService;
@@ -70,6 +71,7 @@ class Listener implements IEventListener {
 		private readonly ParticipantService $participantService,
 		private readonly MessageParser $messageParser,
 		private readonly ThreadService $threadService,
+		private readonly ConversationFolderService $conversationFolderService,
 		private readonly IL10N $l,
 		private readonly LoggerInterface $logger,
 	) {
@@ -144,7 +146,7 @@ class Listener implements IEventListener {
 
 			// Attachment endpoint posts its own file_shared message by node ID;
 			// the folder-level TYPE_ROOM share it creates here is only for access control.
-			if ($route === 'ocs.spreed.chat.postattachmenttoroom') {
+			if ($route === 'ocs.spreed.chat.postattachmenttoroom' || $this->conversationFolderService->isSharingSubfolder()) {
 				return;
 			}
 
@@ -398,7 +400,8 @@ class Listener implements IEventListener {
 		// purely for access control — it must not be given a message-expiration date.
 		$route = strtolower($this->request->getParam('_route') ?? '');
 		if ($route === 'ocs.spreed.chat.postattachmenttoroom'
-			|| $route === 'ocs.spreed.chat.probeattachmentfolder') {
+			|| $route === 'ocs.spreed.chat.probeattachmentfolder'
+			|| $this->conversationFolderService->isSharingSubfolder()) {
 			return;
 		}
 
