@@ -21,12 +21,14 @@ use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\Files\NotEnoughSpaceException;
+use OCP\Files\NotFoundException;
 use OCP\Security\ICrypto;
 use Psr\Log\LoggerInterface;
 
 /**
- * Attachments of Matrix rooms are saved decrypted in the attachment folder of
- * the linked account, like files the user shares in other Talk rooms
+ * Attachments of Matrix rooms are saved decrypted in the conversation folder of
+ * the linked account. They are not shared with the conversation, the linked
+ * user is its only member and owns the files.
  */
 class MediaService {
 	public function __construct(
@@ -82,19 +84,28 @@ class MediaService {
 	}
 
 	/**
-	 * The conversation subfolder like for uploads in Talk, the attachment
-	 * folder when conversation subfolders are disabled
+	 * The conversation folder in the attachment folder, the attachment folder
+	 * itself when conversation subfolders are disabled
 	 */
 	protected function getFolder(string $userId, Room $room): Folder {
-		if ($this->talkConfig->isConversationSubfoldersEnabled()) {
-			return $this->conversationFolderService->getOrCreateSubfolder($userId, $room, $this->talkConfig->getAppValueBool(Config::DEFAULT_ATTACHMENTS_ALLOW_EDIT));
-		}
-
 		$this->conversationFolderService->ensureAttachmentFolderExists($userId);
 		$folder = $this->rootFolder->getUserFolder($userId)->get(mb_ltrim($this->talkConfig->getAttachmentFolder($userId), '/'));
 		if (!$folder instanceof Folder) {
 			throw new \RuntimeException('Attachment folder is not a directory');
 		}
-		return $folder;
+		if (!$this->talkConfig->isConversationSubfoldersEnabled()) {
+			return $folder;
+		}
+
+		$name = $this->talkConfig->getConversationFolderName($room, $userId);
+		try {
+			$conversationFolder = $folder->get($name);
+		} catch (NotFoundException) {
+			return $folder->newFolder($name);
+		}
+		if (!$conversationFolder instanceof Folder) {
+			throw new \RuntimeException('Conversation folder is not a directory');
+		}
+		return $conversationFolder;
 	}
 }

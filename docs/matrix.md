@@ -40,7 +40,7 @@ The Matrix user is the one the homeserver logged in. It has to belong to the hom
 ## Supported features
 
 * Messages with formatting, replies, threads, edits, deletions, reactions and mentions in both directions
-* Attachments in both directions and locations from Matrix. Attachments from Matrix are saved decrypted in the attachment folder of the user, like files shared in Talk, and count against their storage quota. Attachments that can not be saved, e.g. because the quota is exceeded, fetching or decryption fails, are shown as a shared file that is no longer available. After a failure, there is currently no way to retry them.
+* Attachments in both directions and locations from Matrix. Attachments from Matrix are saved decrypted in the folder of the conversation in the attachment folder of the user. The folder is not shared with the conversation, and the files count against the storage quota of the user. Attachments that can not be saved, e.g. because the quota is exceeded, fetching or decryption fails, are shown as a shared file that is no longer available. After a failure, there is currently no way to retry them.
 * Read markers and read receipts, notification levels synced with the push rules of the account
 * Room name, description and avatar, avatars of Matrix users
 * Inviting, removing, promoting and demoting members, leaving rooms, accepting and declining invites

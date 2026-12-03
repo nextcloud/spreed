@@ -26,6 +26,7 @@ use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\Files\IUserFolder;
+use OCP\Files\NotFoundException;
 use OCP\Security\ICrypto;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
@@ -75,10 +76,28 @@ class MediaServiceTest extends TestCase {
 		);
 	}
 
-	private function subfolders(bool $enabled): void {
+	/**
+	 * @param bool $exists Whether the conversation folder already exists
+	 */
+	private function subfolders(bool $enabled, bool $exists = true): void {
 		$this->talkConfig->method('isConversationSubfoldersEnabled')->willReturn($enabled);
+		$this->talkConfig->method('getAttachmentFolder')->with('alice')->willReturn('/Talk');
+		$attachmentFolder = $enabled ? $this->createMock(Folder::class) : $this->folder;
+		$userFolder = $this->createMock(IUserFolder::class);
+		$userFolder->method('get')->with('Talk')->willReturn($attachmentFolder);
+		$this->rootFolder->method('getUserFolder')->with('alice')->willReturn($userFolder);
+		// Saved files stay with their owner, the folder is never shared with the conversation
+		$this->conversationFolderService->expects(self::never())->method('getOrCreateSubfolder');
+
 		if ($enabled) {
-			$this->conversationFolderService->method('getOrCreateSubfolder')->with('alice', $this->room, false)->willReturn($this->folder);
+			$this->talkConfig->method('getConversationFolderName')->with($this->room, 'alice')->willReturn('Room-tok');
+			if ($exists) {
+				$attachmentFolder->method('get')->with('Room-tok')->willReturn($this->folder);
+				$attachmentFolder->expects(self::never())->method('newFolder');
+			} else {
+				$attachmentFolder->method('get')->with('Room-tok')->willThrowException(new NotFoundException());
+				$attachmentFolder->expects(self::once())->method('newFolder')->with('Room-tok')->willReturn($this->folder);
+			}
 		}
 	}
 
@@ -86,7 +105,7 @@ class MediaServiceTest extends TestCase {
 		$this->client->method('downloadMedia')->with('mxc://example.org/abc')->willReturn(new Response(200, ['Content-Length' => (string)strlen($content)], $content));
 	}
 
-	public function testStoresInConversationSubfolder(): void {
+	public function testStoresInConversationFolder(): void {
 		$this->subfolders(true);
 		$this->download('content');
 		$file = $this->createMock(File::class);
@@ -99,6 +118,14 @@ class MediaServiceTest extends TestCase {
 			});
 
 		self::assertSame($file, $this->service->store($this->room, $this->matrixRoom, 'mxc://example.org/abc', null, 'cat.jpg'));
+	}
+
+	public function testCreatesConversationFolder(): void {
+		$this->subfolders(true, false);
+		$this->download('content');
+		$this->folder->expects(self::once())->method('newFile')->willReturn($this->createMock(File::class));
+
+		self::assertNotNull($this->service->store($this->room, $this->matrixRoom, 'mxc://example.org/abc', null, 'cat.jpg'));
 	}
 
 	public function testStoresDecryptedAttachment(): void {
@@ -120,11 +147,7 @@ class MediaServiceTest extends TestCase {
 
 	public function testStoresInAttachmentFolderWithoutConversationSubfolders(): void {
 		$this->subfolders(false);
-		$this->talkConfig->method('getAttachmentFolder')->with('alice')->willReturn('/Talk');
-		$userFolder = $this->createMock(IUserFolder::class);
-		$userFolder->method('get')->with('Talk')->willReturn($this->folder);
-		$this->rootFolder->method('getUserFolder')->with('alice')->willReturn($userFolder);
-		$this->conversationFolderService->expects(self::never())->method('getOrCreateSubfolder');
+		$this->talkConfig->expects(self::never())->method('getConversationFolderName');
 		$this->download('content');
 		$this->folder->expects(self::once())->method('newFile')->willReturn($this->createMock(File::class));
 
