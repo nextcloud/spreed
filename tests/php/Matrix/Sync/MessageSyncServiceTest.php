@@ -17,19 +17,20 @@ use OCA\Talk\Matrix\Model\EventMap;
 use OCA\Talk\Matrix\Model\EventMapMapper;
 use OCA\Talk\Matrix\Model\MatrixMember;
 use OCA\Talk\Matrix\Model\MatrixRoom;
+use OCA\Talk\Matrix\Service\MediaService;
 use OCA\Talk\Matrix\Sync\MessageSyncService;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Participant;
 use OCA\Talk\Room;
+use OCA\Talk\Service\AttachmentService;
 use OCA\Talk\Service\ParticipantService;
 use OCA\Talk\Service\ThreadService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Comments\IComment;
 use OCP\Comments\ICommentsManager;
 use OCP\Comments\NotFoundException;
+use OCP\Files\File;
 use OCP\IL10N;
-use OCP\IURLGenerator;
-use OCP\Security\ICrypto;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
 use Test\TestCase;
@@ -47,6 +48,8 @@ class MessageSyncServiceTest extends TestCase {
 	private array $comments = [];
 	private ThreadService&MockObject $threadService;
 	private EventMapMapper&MockObject $eventMapMapper;
+	private MediaService&MockObject $mediaService;
+	private AttachmentService&MockObject $attachmentService;
 	private MessageSyncService $service;
 
 	protected function setUp(): void {
@@ -79,13 +82,10 @@ class MessageSyncServiceTest extends TestCase {
 
 		$timeFactory = $this->createMock(ITimeFactory::class);
 		$timeFactory->method('getDateTime')->willReturnCallback(static fn (string $time): \DateTime => new \DateTime($time));
-		$urlGenerator = $this->createMock(IURLGenerator::class);
-		$urlGenerator->method('linkToRouteAbsolute')->willReturnCallback(static fn (string $route, array $parameters): string => 'https://cloud.example/' . $route . '/' . $parameters['id']);
 		$l = $this->createMock(IL10N::class);
 		$l->method('t')->willReturnArgument(0);
-
-		$crypto = $this->createMock(ICrypto::class);
-		$crypto->method('encrypt')->willReturnCallback(static fn (string $plain): string => 'encrypted:' . $plain);
+		$this->mediaService = $this->createMock(MediaService::class);
+		$this->attachmentService = $this->createMock(AttachmentService::class);
 
 		$this->room = $this->createMock(Room::class);
 		$this->matrixRoom = MatrixRoom::fromRow(['id' => '100', 'room_id' => 23, 'matrix_room_id' => '!room:example.org']);
@@ -96,10 +96,10 @@ class MessageSyncServiceTest extends TestCase {
 			$this->commentsManager,
 			$this->participantService,
 			$this->threadService,
-			$crypto,
+			$this->mediaService,
+			$this->attachmentService,
 			$eventMapMapper,
 			$timeFactory,
-			$urlGenerator,
 			$l,
 			$this->createMock(LoggerInterface::class),
 		);
@@ -138,6 +138,13 @@ class MessageSyncServiceTest extends TestCase {
 			'comment_id' => $commentId,
 		]);
 		$this->eventMaps[$eventId] = $eventMap;
+	}
+
+	private function storedFile(int $id, string $mimeType): File&MockObject {
+		$file = $this->createMock(File::class);
+		$file->method('getId')->willReturn($id);
+		$file->method('getMimeType')->willReturn($mimeType);
+		return $file;
 	}
 
 	private static function event(string $eventId, string $type, array $content, string $sender = '@bob:example.org', ?string $redacts = null): Event {
@@ -286,8 +293,11 @@ class MessageSyncServiceTest extends TestCase {
 		$placeholder = $this->comment(11);
 		$this->mapped('$secret', 11);
 		$placeholder->expects(self::once())->method('setVerb')->with(ChatManager::VERB_OBJECT_SHARED);
-		$placeholder->expects(self::once())->method('setMessage')->with(self::stringContains('"objectType":"highlight"'));
+		$message = ['message' => 'file_shared', 'parameters' => ['fileId' => '42', 'metaData' => ['mimeType' => 'image/jpeg']]];
+		$placeholder->expects(self::once())->method('setMessage')->with(json_encode($message));
 		$this->commentsManager->expects(self::once())->method('save')->with($placeholder);
+		$this->mediaService->method('store')->willReturn($this->storedFile(42, 'image/jpeg'));
+		$this->attachmentService->expects(self::once())->method('createAttachmentEntry')->with($this->room, $placeholder, 'file_shared', $message['parameters']);
 		$this->chatManager->expects(self::never())->method('editMessage');
 		$event = self::event('$secret', 'm.room.encrypted', [])->withDecryptedContent('m.room.message', ['msgtype' => 'm.image', 'body' => 'cat.jpg', 'url' => 'mxc://example.org/abc'], 'session', 7);
 
@@ -417,21 +427,17 @@ class MessageSyncServiceTest extends TestCase {
 	}
 
 	public function testAttachment(): void {
+		$this->mediaService->expects(self::once())
+			->method('store')
+			->with($this->room, $this->matrixRoom, 'mxc://example.org/abc', null, 'cat.jpg')
+			->willReturn($this->storedFile(42, 'image/jpeg'));
 		$this->chatManager->expects(self::never())->method('sendMessage');
 		$this->chatManager->expects(self::once())
 			->method('addSystemMessage')
 			->willReturnCallback(function (Room $room, ?Participant $participant, string $actorType, string $actorId, string $message, \DateTime $creationDateTime, bool $sendNotifications): IComment {
 				self::assertSame(Attendee::ACTOR_MATRIX, $actorType);
 				self::assertFalse($sendNotifications);
-				$object = [
-					'type' => 'highlight',
-					'id' => 'matrix-media/55',
-					'name' => 'cat.jpg',
-					'link' => 'https://cloud.example/spreed.MatrixMedia.download/55',
-					'mxc' => 'mxc://example.org/abc',
-					'thumb' => 'https://cloud.example/spreed.MatrixMedia.preview/55',
-				];
-				self::assertSame(['message' => 'object_shared', 'parameters' => ['objectType' => 'highlight', 'objectId' => 'matrix-media/55', 'metaData' => $object]], json_decode($message, true));
+				self::assertSame(['message' => 'file_shared', 'parameters' => ['fileId' => '42', 'metaData' => ['mimeType' => 'image/jpeg']]], json_decode($message, true));
 				return $this->comment(11, ChatManager::VERB_OBJECT_SHARED);
 			});
 
@@ -446,40 +452,50 @@ class MessageSyncServiceTest extends TestCase {
 			'iv' => rtrim(base64_encode(str_repeat('i', 16)), '='),
 			'hashes' => ['sha256' => rtrim(base64_encode(str_repeat('h', 32)), '=')],
 		];
+		$this->mediaService->expects(self::once())
+			->method('store')
+			->with($this->room, $this->matrixRoom, 'mxc://example.org/encrypted', ['key' => str_repeat('k', 32), 'iv' => str_repeat('i', 16), 'sha256' => str_repeat('h', 32)], 'cat.jpg')
+			->willReturn($this->storedFile(42, 'image/jpeg'));
 		$this->chatManager->expects(self::once())
 			->method('addSystemMessage')
 			->willReturnCallback(function (Room $room, ?Participant $participant, string $actorType, string $actorId, string $message): IComment {
-				self::assertSame([
-					'type' => 'highlight',
-					'id' => 'matrix-media/55',
-					'name' => 'cat.jpg',
-					'link' => 'https://cloud.example/spreed.MatrixMedia.download/55',
-					'mxc' => 'mxc://example.org/encrypted',
-					'mimetype' => 'image/jpeg',
-					'thumb' => 'https://cloud.example/spreed.MatrixMedia.preview/55',
-				], json_decode($message, true)['parameters']['metaData'], 'The keys are not part of the message');
+				self::assertSame(['fileId' => '42', 'metaData' => ['mimeType' => 'image/jpeg']], json_decode($message, true)['parameters'], 'The keys are not part of the message');
 				return $this->comment(11, ChatManager::VERB_OBJECT_SHARED);
 			});
 
 		$this->apply([self::event('$image', 'm.room.message', ['msgtype' => 'm.image', 'body' => 'cat.jpg', 'info' => ['mimetype' => 'image/jpeg'], 'file' => $file])]);
-
-		self::assertSame('encrypted:' . json_encode(['key' => base64_encode(str_repeat('k', 32)), 'iv' => base64_encode(str_repeat('i', 16)), 'sha256' => base64_encode(str_repeat('h', 32))]), $this->eventMaps['$image']->getMediaKeys());
 	}
 
 	public function testUnsupportedEncryptedAttachmentIsText(): void {
+		$this->mediaService->expects(self::never())->method('store');
 		$this->chatManager->expects(self::never())->method('addSystemMessage');
 		$this->chatManager->expects(self::once())->method('sendMessage')->willReturn($this->comment(11));
 
 		$this->apply([self::event('$image', 'm.room.message', ['msgtype' => 'm.image', 'body' => 'cat.jpg', 'file' => ['url' => 'mxc://example.org/encrypted', 'v' => 'v1']])]);
-
-		self::assertNull($this->eventMaps['$image']->getMediaKeys());
 	}
 
-	public function testFileHasNoPreview(): void {
+	public function testAttachmentWithFileNameHasCaption(): void {
+		$this->mediaService->expects(self::once())
+			->method('store')
+			->with($this->room, $this->matrixRoom, 'mxc://example.org/abc', null, 'report.pdf')
+			->willReturn($this->storedFile(42, 'application/pdf'));
 		$this->chatManager->expects(self::once())
 			->method('addSystemMessage')
 			->willReturnCallback(function (Room $room, ?Participant $participant, string $actorType, string $actorId, string $message): IComment {
-				self::assertArrayNotHasKey('thumb', json_decode($message, true)['parameters']['metaData']);
+				self::assertSame(['mimeType' => 'application/pdf', 'caption' => 'The report'], json_decode($message, true)['parameters']['metaData']);
+				return $this->comment(11, ChatManager::VERB_OBJECT_SHARED);
+			});
+
+		$this->apply([self::event('$file', 'm.room.message', ['msgtype' => 'm.file', 'body' => 'The report', 'filename' => 'report.pdf', 'url' => 'mxc://example.org/abc'])]);
+	}
+
+	public function testAttachmentThatCanNotBeSavedIsUnavailableFile(): void {
+		$this->mediaService->method('store')->willReturn(null);
+		$this->chatManager->expects(self::never())->method('sendMessage');
+		$this->chatManager->expects(self::once())
+			->method('addSystemMessage')
+			->willReturnCallback(function (Room $room, ?Participant $participant, string $actorType, string $actorId, string $message): IComment {
+				self::assertSame(['message' => 'file_shared', 'parameters' => ['metaData' => []]], json_decode($message, true));
 				return $this->comment(11, ChatManager::VERB_OBJECT_SHARED);
 			});
 

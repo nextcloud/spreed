@@ -81,4 +81,27 @@ class AttachmentServiceTest extends TestCase {
 
 		$this->service->updateLinkAttachment($room, $comment, $hadLink);
 	}
+
+	public static function dataCreateAttachmentEntryForSharedFile(): array {
+		return [
+			'share' => [['share' => '12', 'metaData' => ['mimeType' => 'image/png']], Attachment::TYPE_MEDIA],
+			'file id' => [['fileId' => '42', 'metaData' => ['mimeType' => 'application/pdf']], Attachment::TYPE_FILE],
+			'never saved' => [['metaData' => []], null],
+		];
+	}
+
+	#[DataProvider('dataCreateAttachmentEntryForSharedFile')]
+	public function testCreateAttachmentEntryForSharedFile(array $parameters, ?string $objectType): void {
+		$room = $this->createMock(Room::class);
+		$room->method('getId')->willReturn(23);
+		$comment = $this->createMock(IComment::class);
+		$comment->method('getId')->willReturn('42');
+		$comment->method('getCreationDateTime')->willReturn(new \DateTime());
+
+		$this->attachmentMapper->expects($objectType !== null ? $this->once() : $this->never())
+			->method('insert')
+			->with($this->callback(static fn (Attachment $a): bool => $a->getObjectType() === $objectType && $a->getMessageId() === 42));
+
+		$this->service->createAttachmentEntry($room, $comment, 'file_shared', $parameters);
+	}
 }

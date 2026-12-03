@@ -38,6 +38,11 @@ class AttachmentService {
 	}
 
 	public function createAttachmentEntry(Room $room, IComment $comment, string $messageType, array $parameters): void {
+		if ($messageType === 'file_shared' && !isset($parameters['share']) && !isset($parameters['fileId'])) {
+			// No file was ever saved, e.g. an attachment from Matrix could not be decrypted, so there is nothing to list
+			return;
+		}
+
 		$attachment = new Attachment();
 		$attachment->setRoomId($room->getId());
 		$attachment->setActorType($comment->getActorType());

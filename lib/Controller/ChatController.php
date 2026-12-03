@@ -75,6 +75,7 @@ use OCP\Comments\IComment;
 use OCP\Comments\MessageTooLongException;
 use OCP\Comments\NotFoundException;
 use OCP\EventDispatcher\IEventDispatcher;
+use OCP\Files\File;
 use OCP\Files\FileInfo;
 use OCP\Files\NotEnoughSpaceException;
 use OCP\Files\NotFoundException as FileNotFoundException;
@@ -2721,6 +2722,14 @@ class ChatController extends AEnvironmentAwareOCSController {
 			$silent,
 			$threadId,
 		);
+
+		if ($this->room->getObjectType() === Room::OBJECT_TYPE_MATRIX && $node instanceof File) {
+			try {
+				$this->matrixSendService->sendFile($this->room, $comment, $node, $metaData['caption'] ?? '');
+			} catch (SendException $e) {
+				$this->logger->warning('Attachment could not be uploaded to the Matrix room of conversation ' . $this->room->getToken(), ['exception' => $e]);
+			}
+		}
 
 		if ($createThread) {
 			$thread = $this->threadService->createThread($this->room, (int)$comment->getId(), $threadTitle);
