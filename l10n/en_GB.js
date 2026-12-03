@@ -1544,6 +1544,7 @@ OC.L10N.register(
     "Invite Matrix users" : "Invite Matrix users",
     "Matrix user" : "Matrix user",
     "No users found" : "No users found",
+    "Open" : "Open",
     "Create" : "Create",
     "Users" : "Users",
     "Groups" : "Groups",
