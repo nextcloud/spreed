@@ -160,26 +160,25 @@
 								class="actions"
 								:class="{ 'hidden-visually': isSearching }">
 								<template #icon>
-									<IconChatPlusOutline :size="20" />
+									<IconPlus :size="20" />
 								</template>
+								<NcActionButton
+									closeAfterClick
+									@click="showNewOneToOneDialog = true">
+									<template #icon>
+										<IconAccountOutline :size="20" />
+									</template>
+									{{ t('spreed', 'New conversation') }}
+								</NcActionButton>
+
 								<NcActionButton
 									v-if="canStartConversations"
 									closeAfterClick
 									@click="showModalNewConversation">
 									<template #icon>
-										<IconPlus :size="20" />
+										<IconAccountMultipleOutline :size="20" />
 									</template>
-									{{ t('spreed', 'Create a new conversation') }}
-								</NcActionButton>
-
-								<NcActionButton
-									v-if="isMatrixEnabled"
-									closeAfterClick
-									@click="showMatrixRoomDialog = true">
-									<template #icon>
-										<IconPlus :size="20" />
-									</template>
-									{{ t('spreed', 'Create or join a Matrix room') }}
+									{{ t('spreed', 'New group conversation') }}
 								</NcActionButton>
 
 								<NcActionButton
@@ -199,6 +198,19 @@
 										<IconFormatListBulleted :size="20" />
 									</template>
 									{{ t('spreed', 'Join open conversations') }}
+								</NcActionButton>
+
+								<!-- Conversations outside this Nextcloud -->
+								<NcActionSeparator v-if="hasExternalConversationActions" />
+
+								<NcActionButton
+									v-if="isMatrixEnabled"
+									closeAfterClick
+									@click="showMatrixRoomDialog = true">
+									<template #icon>
+										<NcIconSvgWrapper :svg="IconMatrix" :size="20" />
+									</template>
+									{{ t('spreed', 'Create or join a Matrix room') }}
 								</NcActionButton>
 
 								<NcActionButton
@@ -226,6 +238,8 @@
 						<OpenConversationsList ref="openConversationsList" />
 
 						<MatrixRoomDialog v-if="showMatrixRoomDialog" @close="showMatrixRoomDialog = false" />
+
+						<NewOneToOneDialog v-if="showNewOneToOneDialog" @close="showNewOneToOneDialog = false" />
 
 						<!-- New Conversation dialog -->
 						<NewConversationDialog ref="newConversationDialog" :canModerateSipDialOut />
@@ -448,6 +462,7 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcChip from '@nextcloud/vue/components/NcChip'
 import NcCounterBubble from '@nextcloud/vue/components/NcCounterBubble'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
+import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import IconAccountMultipleOutline from 'vue-material-design-icons/AccountMultipleOutline.vue'
 import IconAccountMultiplePlusOutline from 'vue-material-design-icons/AccountMultiplePlusOutline.vue'
 import IconAccountOutline from 'vue-material-design-icons/AccountOutline.vue'
@@ -455,7 +470,6 @@ import IconArchiveOutline from 'vue-material-design-icons/ArchiveOutline.vue'
 import IconArrowLeft from 'vue-material-design-icons/ArrowLeft.vue'
 import IconAt from 'vue-material-design-icons/At.vue'
 import IconCalendarBlankOutline from 'vue-material-design-icons/CalendarBlankOutline.vue'
-import IconChatPlusOutline from 'vue-material-design-icons/ChatPlusOutline.vue'
 import IconClockOutline from 'vue-material-design-icons/ClockOutline.vue'
 import IconCogOutline from 'vue-material-design-icons/CogOutline.vue'
 import IconFilterVariant from 'vue-material-design-icons/FilterVariant.vue'
@@ -470,6 +484,7 @@ import IconPhoneOutline from 'vue-material-design-icons/PhoneOutline.vue'
 import IconPlus from 'vue-material-design-icons/Plus.vue'
 import IconSortAlphabeticalAscending from 'vue-material-design-icons/SortAlphabeticalAscending.vue'
 import NewConversationDialog from '../NewConversationDialog/NewConversationDialog.vue'
+import NewOneToOneDialog from '../NewOneToOneDialog.vue'
 import ThreadItem from '../RightSidebar/Threads/ThreadItem.vue'
 import LoadingPlaceholder from '../UIShared/LoadingPlaceholder.vue'
 import SearchBox from '../UIShared/SearchBox.vue'
@@ -481,6 +496,7 @@ import LeftSidebarButton from './LeftSidebarButton.vue'
 import MatrixRoomDialog from './MatrixRoomDialog.vue'
 import OpenConversationsList from './OpenConversationsList/OpenConversationsList.vue'
 import SearchConversationsResults from './SearchConversationsResults/SearchConversationsResults.vue'
+import IconMatrix from '../../../img/bridge-services/matrix.svg?raw'
 import { useArrowNavigation } from '../../composables/useArrowNavigation.js'
 import { useGetToken } from '../../composables/useGetToken.ts'
 import { ATTENDEE, CONVERSATION, SIGNALING } from '../../constants.ts'
@@ -571,6 +587,7 @@ export default {
 		NcChip,
 		SearchBox,
 		NewConversationDialog,
+		NewOneToOneDialog,
 		MatrixRoomDialog,
 		OpenConversationsList,
 		NcActions,
@@ -578,6 +595,7 @@ export default {
 		NcActionCaption,
 		NcActionSeparator,
 		NcEmptyContent,
+		NcIconSvgWrapper,
 		TransitionWrapper,
 		ConversationsListVirtual,
 		SearchConversationsResults,
@@ -596,7 +614,6 @@ export default {
 		IconHomeOutline,
 		IconPhoneOutline,
 		IconPlus,
-		IconChatPlusOutline,
 		IconCogOutline,
 		IconFormatListBulleted,
 		IconNoteEditOutline,
@@ -636,6 +653,7 @@ export default {
 		} = useSearchConversationsResults()
 
 		return {
+			IconMatrix,
 			token: useGetToken(),
 			initializeNavigation,
 			resetNavigation,
@@ -685,6 +703,7 @@ export default {
 			canStartConversations: getTalkConfig('local', 'conversations', 'can-create'),
 			isMatrixEnabled: getTalkConfig('local', 'matrix', 'enabled') === true,
 			showMatrixRoomDialog: false,
+			showNewOneToOneDialog: false,
 			debounceFetchSearchResults: () => {},
 			debounceFetchConversations: () => {},
 			debounceHandleScroll: () => {},
@@ -722,6 +741,10 @@ export default {
 
 		hasUnreadMentionsInList() {
 			return this.sortedConversationsList.filter(hasUnreadMentionsOrImportant).length
+		},
+
+		hasExternalConversationActions() {
+			return this.isMatrixEnabled || this.canModerateSipDialOut || this.hintSipDialOut
 		},
 
 		emptyContentLabel() {
