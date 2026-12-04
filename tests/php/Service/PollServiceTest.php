@@ -22,6 +22,27 @@ use PHPUnit\Framework\MockObject\MockObject;
 use Test\TestCase;
 
 class PollServiceTest extends TestCase {
+	public static function visibilityFlagModes(): array {
+		return array_map(static fn (int $mode): array => [$mode], range(0, 15));
+	}
+
+	#[DataProvider('visibilityFlagModes')]
+	public function testBroadcastRespectsVisibilityFlags(int $mode): void {
+		$poll = $this->createPoll(Poll::STATUS_OPEN, $mode);
+		$anonymous = ($mode & Poll::MODE_HIDDEN) !== 0;
+		$names = !$anonymous && ($mode & Poll::MODE_SHOW_NAMES_BEFORE_VOTING) !== 0;
+		$results = $names || ($mode & Poll::MODE_SHOW_RESULTS_BEFORE_VOTING) !== 0;
+		$vote = $this->createVote('alice', 0);
+		$this->voteMapper->expects($names ? $this->once() : $this->never())->method('findByPollId')->willReturn([$vote]);
+		$this->voteMapper->expects($this->never())->method('findByPollIdForActor');
+
+		$data = $this->service->renderPoll($poll);
+		$this->assertSame($results ? ['option-0' => 2, 'option-1' => 1] : [], $data['votes']);
+		$this->assertSame($results ? 3 : 0, $data['numVoters']);
+		$this->assertSame($names, isset($data['details']));
+		$this->assertArrayNotHasKey('votedSelf', $data);
+	}
+
 	protected IDBConnection&MockObject $connection;
 	protected PollMapper&MockObject $pollMapper;
 	protected VoteMapper&MockObject $voteMapper;
