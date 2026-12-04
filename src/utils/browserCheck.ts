@@ -35,6 +35,11 @@ export const isYandex = browser.name === 'Yandex'
 export const majorVersion = browser.major ? parseInt(browser.major, 10) : 0
 
 /**
+ * Is the browser using the WebKit engine (Safari, or any browser on iOS)
+ */
+export const isWebKit = isSafari || isIOS
+
+/**
  * WebRTC feature support
  */
 
