@@ -123,6 +123,8 @@ export default function SimpleWebRTC(opts) {
 				message: message.message,
 				languageId: message.langId,
 				final: message.final !== undefined ? message.final : true,
+				// Only sent with final texts by services that keep a history.
+				seq: message.seq,
 			})
 		} else if (peers.length) {
 			peers.forEach(function(peer) {
