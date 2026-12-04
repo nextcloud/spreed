@@ -9,6 +9,7 @@ import { cloneDeep } from 'es-toolkit'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { createStore } from 'vuex'
+import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import LeftSidebar from './LeftSidebar.vue'
 import router from '../../__mocks__/router.js'
 import { localCapabilities } from '../../services/CapabilitiesManager.ts'
@@ -615,6 +616,18 @@ describe('LeftSidebar.vue', () => {
 			const wrapper = mountComponent()
 			expect(findNcActionButton(wrapper, 'New conversation').exists()).toBeTruthy()
 			expect(findNcActionButton(wrapper, 'New group conversation').exists()).toBeFalsy()
+		})
+		test('lists the Matrix entry below the entries for this Nextcloud', () => {
+			localCapabilities.spreed.config.matrix.enabled = true
+
+			try {
+				const wrapper = mountComponent()
+				const labels = wrapper.findAllComponents(NcActionButton).map((actionButton) => actionButton.text())
+				expect(labels.indexOf('Create or join a Matrix room')).toBeGreaterThan(labels.indexOf('Join open conversations'))
+				expect(labels.indexOf('Join open conversations')).toBeGreaterThan(labels.indexOf('New group conversation'))
+			} finally {
+				localCapabilities.spreed.config.matrix.enabled = false
+			}
 		})
 	})
 

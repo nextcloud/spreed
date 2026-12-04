@@ -182,16 +182,6 @@
 								</NcActionButton>
 
 								<NcActionButton
-									v-if="isMatrixEnabled"
-									closeAfterClick
-									@click="showMatrixRoomDialog = true">
-									<template #icon>
-										<IconPlus :size="20" />
-									</template>
-									{{ t('spreed', 'Create or join a Matrix room') }}
-								</NcActionButton>
-
-								<NcActionButton
 									v-if="canNoteToSelf && !hasNoteToSelf"
 									closeAfterClick
 									@click="restoreNoteToSelfConversation">
@@ -208,6 +198,19 @@
 										<IconFormatListBulleted :size="20" />
 									</template>
 									{{ t('spreed', 'Join open conversations') }}
+								</NcActionButton>
+
+								<!-- Conversations outside this Nextcloud -->
+								<NcActionSeparator v-if="hasExternalConversationActions" />
+
+								<NcActionButton
+									v-if="isMatrixEnabled"
+									closeAfterClick
+									@click="showMatrixRoomDialog = true">
+									<template #icon>
+										<NcIconSvgWrapper :svg="IconMatrix" :size="20" />
+									</template>
+									{{ t('spreed', 'Create or join a Matrix room') }}
 								</NcActionButton>
 
 								<NcActionButton
@@ -459,6 +462,7 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcChip from '@nextcloud/vue/components/NcChip'
 import NcCounterBubble from '@nextcloud/vue/components/NcCounterBubble'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
+import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import IconAccountMultipleOutline from 'vue-material-design-icons/AccountMultipleOutline.vue'
 import IconAccountMultiplePlusOutline from 'vue-material-design-icons/AccountMultiplePlusOutline.vue'
 import IconAccountOutline from 'vue-material-design-icons/AccountOutline.vue'
@@ -492,6 +496,7 @@ import LeftSidebarButton from './LeftSidebarButton.vue'
 import MatrixRoomDialog from './MatrixRoomDialog.vue'
 import OpenConversationsList from './OpenConversationsList/OpenConversationsList.vue'
 import SearchConversationsResults from './SearchConversationsResults/SearchConversationsResults.vue'
+import IconMatrix from '../../../img/bridge-services/matrix.svg?raw'
 import { useArrowNavigation } from '../../composables/useArrowNavigation.js'
 import { useGetToken } from '../../composables/useGetToken.ts'
 import { ATTENDEE, CONVERSATION, SIGNALING } from '../../constants.ts'
@@ -590,6 +595,7 @@ export default {
 		NcActionCaption,
 		NcActionSeparator,
 		NcEmptyContent,
+		NcIconSvgWrapper,
 		TransitionWrapper,
 		ConversationsListVirtual,
 		SearchConversationsResults,
@@ -647,6 +653,7 @@ export default {
 		} = useSearchConversationsResults()
 
 		return {
+			IconMatrix,
 			token: useGetToken(),
 			initializeNavigation,
 			resetNavigation,
@@ -734,6 +741,10 @@ export default {
 
 		hasUnreadMentionsInList() {
 			return this.sortedConversationsList.filter(hasUnreadMentionsOrImportant).length
+		},
+
+		hasExternalConversationActions() {
+			return this.isMatrixEnabled || this.canModerateSipDialOut || this.hintSipDialOut
 		},
 
 		emptyContentLabel() {
