@@ -22,12 +22,12 @@ a698a8c82e39e9fd1e0ebb65c0d08cb9 node-test.yml
 58d55b805a7e91980b16749623677f69 psalm.yml
 221cebeb13a95c8091aa717a63990be8 reuse.yml
 abcb8206c3f6c5a9dc86cccf57846bfc update-nextcloud-ocp-approve-merge.yml
-99d849e388e8c4e79849d6cef6e9f5e7 update-nextcloud-ocp.yml
+3b926d34635c4641a7f4e0af584f5c4a update-nextcloud-ocp.yml
 8545e396530d512dcf70ff302f6a7694 update-stable-titles.yml
 e45ddab13e0662bc0511cfaee1a4b310 lint-typescript.yml
-9cd7a228b701fc50652806ab1e62c68c sync-workflow-templates.yml
+b80caa55ba1b5c2e290781536246b098 sync-workflow-templates.yml
 ea52a16c71081514a41df3e15364ef82 ai-policy.yml
 cf8e272546cabbbd1e8c189f3681cfb0 npm-build.yml
-c9388deea36b4b96bbf5d1b599972299 npm-audit-fix.yml
+e8a4c36c0ff7e841e42446755de030c6 npm-audit-fix.yml
 88c38f5b804530a52706b3ef4f54b246 rector-apply.yml
 3e3f2e8c60b239e731d4ebe4508aca65 release-relay.yml
