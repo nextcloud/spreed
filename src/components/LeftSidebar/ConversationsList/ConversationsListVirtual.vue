@@ -115,7 +115,7 @@ const listItems = computed<VirtualListItem[]>(() => {
 		otherUnreadCount: 0,
 	})
 
-	if (!groupedConversations.hasTagged && groupedConversations.favorites.length === 0) {
+	if (!groupedConversations.hasTagged && groupedConversations.favorites.length === 0 && tagsStore.customTags.length === 0) {
 		// no custom tags and favorites, fall back to a flat list
 		return props.conversations
 	}
@@ -131,7 +131,7 @@ const listItems = computed<VirtualListItem[]>(() => {
 				? groupedConversations.other
 				: (groupedConversations.tagged[tag.id] ?? [])
 
-		if (conversations.length === 0) {
+		if (conversations.length === 0 && tag.type !== 'custom') {
 			return acc
 		}
 
