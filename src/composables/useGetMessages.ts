@@ -191,6 +191,7 @@ export function useGetMessagesProvider() {
 		store.dispatch('cancelPollNewMessages', { requestId: currentToken.value })
 		clearInterval(pollingTimeout)
 		clearInterval(expirationInterval)
+		clearInterval(fallbackPollInterval)
 	})
 
 	/**
@@ -579,6 +580,7 @@ export function useGetMessagesProvider() {
 
 			clearTimeout(pollingTimeout)
 			if (chatRelaySupported) {
+				chatStore.setLastServerResponseId(token, chatStore.getLastServerResponseId(token) ?? lastKnownMessageId)
 				restartFallbackPollNewMessages()
 				return
 			}
