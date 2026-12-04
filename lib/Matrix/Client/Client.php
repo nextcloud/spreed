@@ -306,15 +306,37 @@ class Client {
 	 * @throws MatrixException
 	 */
 	public function getRoomMembers(string $roomId): array {
-		$response = $this->transport->get(self::PREFIX . '/rooms/' . rawurlencode($roomId) . '/members', ['not_membership' => Member::LEAVE]);
 		$members = [];
-		foreach (is_array($response['chunk'] ?? null) ? $response['chunk'] : [] as $event) {
-			$membership = $event['content']['membership'] ?? null;
-			if (is_string($event['state_key'] ?? null) && ($membership === Member::JOIN || $membership === Member::INVITE)) {
-				$members[] = $event['state_key'];
+		foreach ($this->getMemberEvents($roomId) as $event) {
+			$membership = $event->content['membership'] ?? null;
+			if ($membership === Member::JOIN || $membership === Member::INVITE) {
+				$members[] = (string)$event->stateKey;
 			}
 		}
 		return $members;
+	}
+
+	/**
+	 * Membership events of all members of a room that did not leave
+	 * See: https://spec.matrix.org/v1.17/client-server-api/#get_matrixclientv3roomsroomidmembers
+	 *
+	 * @param ?string $at Sync position the members are returned for, so later changes come with the sync
+	 * @return list<Event>
+	 * @throws MatrixException
+	 */
+	public function getMemberEvents(string $roomId, ?string $at = null): array {
+		$query = ['not_membership' => Member::LEAVE];
+		if ($at !== null) {
+			$query['at'] = $at;
+		}
+		$response = $this->transport->get(self::PREFIX . '/rooms/' . rawurlencode($roomId) . '/members', $query);
+		$events = [];
+		foreach (is_array($response['chunk'] ?? null) ? $response['chunk'] : [] as $event) {
+			if (is_array($event) && ($event['type'] ?? null) === 'm.room.member' && is_string($event['state_key'] ?? null)) {
+				$events[] = Event::fromArray($event);
+			}
+		}
+		return $events;
 	}
 
 	/**

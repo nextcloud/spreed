@@ -243,6 +243,25 @@ class ClientTest extends TestCase {
 		self::assertSame(['events' => [], 'end' => null], $this->client->getMessages('!room:example.org', 't1', 50));
 	}
 
+	public function testGetMemberEvents(): void {
+		$members = json_encode(['chunk' => [
+			['event_id' => '$1', 'type' => 'm.room.member', 'sender' => '@bob:example.org', 'state_key' => '@bob:example.org', 'content' => ['membership' => 'join', 'displayname' => 'Bob']],
+			['event_id' => '$2', 'type' => 'm.room.member', 'sender' => '@bob:example.org', 'state_key' => '@carol:example.org', 'content' => ['membership' => 'invite']],
+			['event_id' => '$3', 'type' => 'm.room.member', 'sender' => '@bob:example.org', 'state_key' => '@dave:example.org', 'content' => ['membership' => 'ban']],
+			['event_id' => '$4', 'type' => 'm.room.message', 'sender' => '@bob:example.org', 'content' => ['body' => 'Not a member']],
+		]]);
+		$this->responses[] = new Response(200, ['Content-Type' => 'application/json'], $members);
+		$this->responses[] = new Response(200, ['Content-Type' => 'application/json'], $members);
+
+		$events = $this->client->getMemberEvents('!room:example.org', 's42');
+		self::assertSame(['@bob:example.org', '@carol:example.org', '@dave:example.org'], array_map(static fn (Event $event): ?string => $event->stateKey, $events));
+		self::assertSame('Bob', $events[0]->content['displayname']);
+		self::assertSame(['@bob:example.org', '@carol:example.org'], $this->client->getRoomMembers('!room:example.org'));
+
+		self::assertSame(['/_matrix/client/v3/rooms/%21room%3Aexample.org/members', '/_matrix/client/v3/rooms/%21room%3Aexample.org/members'], $this->paths);
+		self::assertSame(['not_membership=leave&at=s42', 'not_membership=leave'], $this->queries);
+	}
+
 	public function testDownloadThumbnail(): void {
 		$this->responses[] = new Response(404, ['Content-Type' => 'application/json'], '{"errcode":"M_UNRECOGNIZED","error":"Unrecognized request"}');
 		$this->responses[] = new Response(200, ['Content-Type' => 'image/png'], 'png');
