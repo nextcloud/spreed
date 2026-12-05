@@ -2045,6 +2045,8 @@
     "The login was cancelled" : "Loginforsøget blev annulleret",
     "The homeserver does not offer single sign-on" : "Hjemmeserveren tilbyder ikke single sign-on",
     "No Matrix account is linked" : "Ingen Matrix-konto er forbundet",
+    "_The homeserver received too many login attempts, try again in %n minute_::_The homeserver received too many login attempts, try again in %n minutes_" : ["Hjemmeserveren modtog for mange loginforsøg. Prøv igen om %n minut.","Hjemmeserveren modtog for mange loginforsøg. Prøv igen om %n minutter."],
+    "The homeserver received too many login attempts, try again later" : "Hjemmeserveren modtog for mange loginforsøg. Prøv igen senere.",
     "Linked as {mxid}" : "Forbundet som {mxid}",
     "Device {deviceId}" : "Enhed {deviceId}",
     "Verified" : "Bekræftet",

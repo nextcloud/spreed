@@ -2045,6 +2045,8 @@
     "The login was cancelled" : "Die Anmeldung wurde abgebrochen",
     "The homeserver does not offer single sign-on" : "Der Homeserver bietet kein Single-Sign-On an",
     "No Matrix account is linked" : "Es ist kein Matrix-Konto verknüpft",
+    "_The homeserver received too many login attempts, try again in %n minute_::_The homeserver received too many login attempts, try again in %n minutes_" : ["Der Homeserver hat zu viele Anmeldeversuche erhalten, bitte in %n Minute erneut versuchen","Der Homeserver hat zu viele Anmeldeversuche erhalten, bitte in %n Minuten erneut versuchen"],
+    "The homeserver received too many login attempts, try again later" : "Der Homeserver hat zu viele Anmeldeversuche erhalten, bitte später erneut versuchen",
     "Linked as {mxid}" : "Verknüpft als {mxid}",
     "Device {deviceId}" : "Gerät {deviceId}",
     "Verified" : "Überprüft",
