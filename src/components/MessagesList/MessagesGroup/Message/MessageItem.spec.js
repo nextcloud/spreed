@@ -26,6 +26,7 @@ import FilePreview from './MessagePart/FilePreview.vue'
 import FilePreviewsWrapper from './MessagePart/FilePreviewsWrapper.vue'
 import LocationCard from './MessagePart/LocationCard.vue'
 import MentionChip from './MessagePart/MentionChip.vue'
+import ReactionsWrapper from './MessagePart/ReactionsWrapper.vue'
 import router from '../../../../__mocks__/router.js'
 import * as useIsInCallModule from '../../../../composables/useIsInCall.js'
 import { ATTENDEE, CONVERSATION, MESSAGE, PARTICIPANT } from '../../../../constants.ts'
@@ -574,6 +575,41 @@ describe('MessageItem.vue', () => {
 			await wrapper.find('.message').trigger('mouseleave')
 			await wrapper.findComponent(NcActions).vm.$emit('close')
 
+			expect(wrapper.findComponent(MessageButtonsBar).exists()).toBe(false)
+		})
+
+		test('Buttons bar is rendered while the follow-up emoji picker is open', async () => {
+			messageProps.message.reactions = { '👍': 1 }
+			store.dispatch('processMessage', { token: TOKEN, message: messageProps.message })
+			const wrapper = mountMessage(messageProps)
+			const reactionsWrapper = wrapper.findComponent(ReactionsWrapper)
+
+			await reactionsWrapper.vm.$emit('update:isEmojiPickerOpen', true)
+			expect(wrapper.findComponent(MessageButtonsBar).exists()).toBe(true)
+			expect(reactionsWrapper.props('showControls')).toBe(true)
+			expect(reactionsWrapper.props('isEmojiPickerOpen')).toBe(true)
+			expect(wrapper.findComponent(MessageButtonsBar).props('isEmojiPickerOpen')).toBe(false)
+
+			// Reopened before the closing transition ended
+			await reactionsWrapper.vm.$emit('update:isEmojiPickerOpen', true)
+			expect(wrapper.findComponent(MessageButtonsBar).exists()).toBe(true)
+
+			await reactionsWrapper.vm.$emit('update:isEmojiPickerOpen', false)
+			expect(wrapper.findComponent(MessageButtonsBar).exists()).toBe(false)
+			expect(reactionsWrapper.props('showControls')).toBe(false)
+		})
+
+		test('Buttons bar is hidden when the last reaction is removed while the follow-up emoji picker is open', async () => {
+			messageProps.message.reactions = { '👍': 1 }
+			store.dispatch('processMessage', { token: TOKEN, message: messageProps.message })
+			const wrapper = mountMessage(messageProps)
+
+			await wrapper.findComponent(ReactionsWrapper).vm.$emit('update:isEmojiPickerOpen', true)
+			expect(wrapper.findComponent(MessageButtonsBar).exists()).toBe(true)
+
+			await wrapper.setProps({ message: { ...messageProps.message, reactions: {} } })
+			await flushPromises()
+			expect(wrapper.findComponent(ReactionsWrapper).exists()).toBe(false)
 			expect(wrapper.findComponent(MessageButtonsBar).exists()).toBe(false)
 		})
 	})
