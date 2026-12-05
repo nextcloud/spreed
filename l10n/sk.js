@@ -2047,6 +2047,8 @@ OC.L10N.register(
     "The login was cancelled" : "Prihlásenie bolo zrušené",
     "The homeserver does not offer single sign-on" : "Domovský server neponúka jednotné prihlásenie",
     "No Matrix account is linked" : "Nie je prepojený žiadny účet Matrix",
+    "_The homeserver received too many login attempts, try again in %n minute_::_The homeserver received too many login attempts, try again in %n minutes_" : ["Domovský server prijal príliš veľa pokusov o prihlásenie, skúste to znova o %n minútu","Domovský server prijal príliš veľa pokusov o prihlásenie, skúste to znova o %n minúty","Domovský server prijal príliš veľa pokusov o prihlásenie, skúste to znova o %n minúty","Domovský server prijal príliš veľa pokusov o prihlásenie, skúste to znova o %n minút"],
+    "The homeserver received too many login attempts, try again later" : "Domovský server prijal príliš veľa pokusov o prihlásenie, skúste to znova neskôr",
     "Linked as {mxid}" : "Prepojené ako {mxid}",
     "Device {deviceId}" : "Zariadenie {deviceId}",
     "Verified" : "Overené",
