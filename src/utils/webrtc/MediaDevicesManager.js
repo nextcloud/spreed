@@ -12,7 +12,7 @@ import {
 	populateMediaDevicesPreferences,
 	promoteMediaDevice,
 } from '../../services/mediaDevicePreferences.ts'
-import { isSafari } from '../browserCheck.ts'
+import { isWebKit } from '../browserCheck.ts'
 import EmitterMixin from '../EmitterMixin.js'
 
 /**
@@ -493,8 +493,8 @@ MediaDevicesManager.prototype = {
 				if (this.attributes.audioInputId) {
 					constraints.audio.deviceId = { exact: this.attributes.audioInputId }
 				}
-				if (!isSafari) {
-					// Safari does not support noiseSuppression and autoGainControl constraints
+				if (!isWebKit) {
+					// WebKit does not support noiseSuppression and autoGainControl constraints
 					constraints.audio.noiseSuppression = BrowserStorage.getItem('noiseSuppression') !== 'false'
 					constraints.audio.autoGainControl = BrowserStorage.getItem('autoGainControl') !== 'false'
 
@@ -551,8 +551,8 @@ MediaDevicesManager.prototype = {
 					deviceId: constraints.audio.deviceId.exact || constraints.audio.deviceId.ideal || constraints.audio.deviceId,
 					echoCancellation: constraints.audio.echoCancellation ?? this.attributes.echoCancellation,
 				}
-				if (!isSafari) {
-					// Safari does not support noiseSuppression and autoGainControl constraints
+				if (!isWebKit) {
+					// WebKit does not support noiseSuppression and autoGainControl constraints
 					compatibleConstraints.noiseSuppression = constraints.audio.noiseSuppression ?? this.attributes.noiseSuppression
 					compatibleConstraints.autoGainControl = constraints.audio.autoGainControl ?? this.attributes.autoGainControl
 				}

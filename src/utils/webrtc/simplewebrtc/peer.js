@@ -7,7 +7,7 @@
 import util from 'util'
 import adapter from 'webrtc-adapter'
 import WildEmitter from 'wildemitter'
-import { isSafari } from '../../browserCheck.ts'
+import { isWebKit } from '../../browserCheck.ts'
 
 /**
  * @param {object} stream the stream object.
@@ -858,10 +858,10 @@ Peer.prototype._replaceTrack = async function(newTrack, oldTrack, stream) {
 			return
 		}
 
-		// When replacing with a null track on Safari the reference to the track is
+		// When replacing with a null track on WebKit the reference to the track is
 		// lost (setting trackDisabled is not enough). Therefore we keep the track
 		// intact and don't replace it with a null track.
-		if (sender.track && newTrack && !newTrack.enabled && !isSafari) {
+		if (sender.track && newTrack && !newTrack.enabled && !isWebKit) {
 			// Replace with a null track to stop the sender.
 			newTrack = null
 		}
