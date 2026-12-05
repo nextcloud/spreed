@@ -33,12 +33,10 @@ import {
 	useDocumentFullscreen,
 } from '../../composables/useDocumentFullscreen.ts'
 import { useGetToken } from '../../composables/useGetToken.ts'
-import { ATTENDEE, CONVERSATION } from '../../constants.ts'
 import {
 	getTalkConfig,
 	showTalkFeatureHint,
 } from '../../services/CapabilitiesManager.ts'
-import { useActorStore } from '../../stores/actor.ts'
 import { useCallViewStore } from '../../stores/callView.ts'
 import { useLiveTranscriptionStore } from '../../stores/liveTranscription.ts'
 import { useSettingsStore } from '../../stores/settings.ts'
@@ -51,7 +49,6 @@ const { isSidebar = false } = defineProps<{
 
 const store = useStore()
 const token = useGetToken()
-const actorStore = useActorStore()
 const isFullscreen = !isSidebar && useDocumentFullscreen()
 const callViewStore = useCallViewStore()
 const liveTranscriptionStore = useLiveTranscriptionStore()
@@ -64,8 +61,6 @@ const callButtonWithActions = useTemplateRef('callButtonWithActions')
 const conversation = computed(() => {
 	return store.getters.conversation(token.value) || store.getters.dummyConversation
 })
-const isGuestActor = computed(() => actorStore.actorType === ATTENDEE.ACTOR_TYPE.GUESTS)
-const isVoiceRoom = computed(() => Boolean(conversation.value.attributes & CONVERSATION.ATTRIBUTE.VOICE_ROOM))
 
 // Live transcription and translation are rejected by the backend in classified and Matrix conversations
 const isTranscriptionRejected = computed(() => isClassifiedConversation(conversation.value) || isMatrixConversation(conversation.value))
@@ -689,7 +684,6 @@ function setCallLayout(layout: CallLayout) {
 			</NcActions>
 
 			<CallEndLeaveButton
-				v-show="!(isVoiceRoom && isGuestActor)"
 				class="call-button"
 				shrinkOnMobile
 				:hideText="isSidebar"

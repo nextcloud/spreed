@@ -19,7 +19,7 @@ import IconChevronUp from 'vue-material-design-icons/ChevronUp.vue'
 import IconPhoneHangupOutline from 'vue-material-design-icons/PhoneHangupOutline.vue'
 import IconPhoneOffOutline from 'vue-material-design-icons/PhoneOffOutline.vue'
 import { useGetToken } from '../../composables/useGetToken.ts'
-import { CONVERSATION, PARTICIPANT } from '../../constants.ts'
+import { ATTENDEE, CONVERSATION, PARTICIPANT } from '../../constants.ts'
 import { EventBus } from '../../services/EventBus.ts'
 import { useActorStore } from '../../stores/actor.ts'
 import { useBreakoutRoomsStore } from '../../stores/breakoutRooms.ts'
@@ -78,7 +78,8 @@ async function leaveCall(endMeetingForAll = false) {
 		console.info('Leaving call')
 	}
 
-	if (isVoiceRoom.value) {
+	// Guests have no dashboard to return to, so they leave the call like in any other room
+	if (isVoiceRoom.value && actorStore.actorType !== ATTENDEE.ACTOR_TYPE.GUESTS) {
 		router.push({ name: 'root' })
 		// Call ending is handled in App.vue
 		return
