@@ -13,7 +13,7 @@
 	},
 	"require-dev": {
 		"behat/behat": "^4.1.1@alpha",
-		"guzzlehttp/guzzle": "^8.5.4",
+		"guzzlehttp/guzzle": "^8.6.0",
 		"phpunit/phpunit": "^12.5"
 	}
 }
