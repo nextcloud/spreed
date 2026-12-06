@@ -2047,6 +2047,8 @@ OC.L10N.register(
     "The login was cancelled" : "Вход отменён",
     "The homeserver does not offer single sign-on" : "Домашний сервер не поддерживает единый вход",
     "No Matrix account is linked" : "Учётная запись Matrix не привязана",
+    "_The homeserver received too many login attempts, try again in %n minute_::_The homeserver received too many login attempts, try again in %n minutes_" : ["Домашний сервер получил слишком много попыток входа, повторите попытку через %n минуту","Домашний сервер получил слишком много попыток входа, повторите попытку через %n минуты","Домашний сервер получил слишком много попыток входа, повторите попытку через %n минут","Домашний сервер получил слишком много попыток входа, повторите попытку через %n минуты"],
+    "The homeserver received too many login attempts, try again later" : "Домашний сервер получил слишком много попыток входа, повторите попытку позже",
     "Linked as {mxid}" : "Привязана учётная запись {mxid}",
     "Device {deviceId}" : "Устройство {deviceId}",
     "Verified" : "Подтверждено",
