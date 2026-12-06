@@ -614,13 +614,25 @@ class SendServiceTest extends TestCase {
 	public function testKickRequiresHigherLevel(): void {
 		$this->powerLevels = ['users' => ['@alice:example.org' => 50, '@bob:example.org' => 50]];
 
+		$this->memberMapper->expects(self::never())->method('setMembership');
+
 		$this->expectExceptionObject(new SendException('permission', 403));
+		$this->service->kick($this->room, $this->participant, Attendee::fromRow(['actor_type' => Attendee::ACTOR_MATRIX, 'actor_id' => '@bob:example.org']));
+	}
+
+	public function testKickFailsKeepsMembership(): void {
+		$this->powerLevels = ['users' => ['@alice:example.org' => 100]];
+		$this->responses[] = $this->json(500, ['errcode' => 'M_UNKNOWN', 'error' => 'Oops']);
+		$this->memberMapper->expects(self::never())->method('setMembership');
+
+		$this->expectExceptionObject(new SendException('matrix', 502));
 		$this->service->kick($this->room, $this->participant, Attendee::fromRow(['actor_type' => Attendee::ACTOR_MATRIX, 'actor_id' => '@bob:example.org']));
 	}
 
 	public function testKick(): void {
 		$this->powerLevels = ['users' => ['@alice:example.org' => 100]];
 		$this->responses[] = $this->json(200, []);
+		$this->memberMapper->expects(self::once())->method('setMembership')->with(self::anything(), '@bob:example.org', 'leave');
 
 		$this->service->kick($this->room, $this->participant, Attendee::fromRow(['actor_type' => Attendee::ACTOR_USERS, 'actor_id' => 'bob']));
 

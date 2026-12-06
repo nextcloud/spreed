@@ -294,6 +294,8 @@ class SendService {
 			$client->kick($matrixRoom->getMatrixRoomId(), $targetId);
 			return '';
 		});
+		// Room keys of the next messages must not be shared with the kicked user before the sync brings the leave
+		$this->memberMapper->setMembership((string)$matrixRoom->getId(), $targetId, Member::LEAVE);
 	}
 
 	/**

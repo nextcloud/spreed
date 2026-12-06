@@ -96,12 +96,7 @@ class RoomSyncService {
 			} catch (\Throwable $e) {
 				$stats['failed']++;
 				$this->logger->error('Matrix room ' . $roomId . ' could not be synced for ' . $account->getMxid(), ['exception' => $e]);
-				// Membership changes of the batch are lost, so the members are fetched again
-				$matrixRoom = $this->findMatrixRoom($account, (string)$roomId);
-				if ($matrixRoom !== null && !$matrixRoom->getMembersOutdated()) {
-					$matrixRoom->setMembersOutdated(true);
-					$this->roomMapper->update($matrixRoom);
-				}
+				$this->markMembersOutdated($account, (string)$roomId);
 			}
 		}
 
@@ -745,6 +740,22 @@ class RoomSyncService {
 	protected static function getMemberName(MatrixMember $member): string {
 		$name = trim((string)$member->getDisplayName());
 		return $name !== '' ? $name : $member->getMxid();
+	}
+
+	/**
+	 * Membership changes of a failed batch are lost, so the members are fetched again
+	 */
+	protected function markMembersOutdated(Account $account, string $matrixRoomId): void {
+		try {
+			$matrixRoom = $this->findMatrixRoom($account, $matrixRoomId);
+			if ($matrixRoom !== null && !$matrixRoom->getMembersOutdated()) {
+				$matrixRoom->setMembersOutdated(true);
+				$this->roomMapper->update($matrixRoom);
+			}
+		} catch (\Throwable $e) {
+			// The other rooms of the batch are still synced
+			$this->logger->error('Members of Matrix room ' . $matrixRoomId . ' could not be marked as outdated', ['exception' => $e]);
+		}
 	}
 
 	protected function findMatrixRoom(Account $account, string $matrixRoomId): ?MatrixRoom {
