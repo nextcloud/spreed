@@ -3,7 +3,7 @@
 f38dc60cbedf91bfe46d6d954db28185 appstore-build-publish.yml
 f6872b1c1bc4b11e1c8e3387032e9ea9 block-unconventional-commits.yml
 c5b0452466461ecca25a9c7f00071192 command-openapi.yml
-8793a89e00f8b56749af24bd0cf1e53c dependabot-approve-merge.yml
+9dad14cb3593202357410f219a1e1e1d dependabot-approve-merge.yml
 0ff0efd6f3f30dba409986cfa0855be3 fixup.yml
 82e70109fb7f75f7675daa08d4fcfb6f lint-eslint.yml
 6c63eedb9f4175449690e032773cc308 lint-info-xml.yml
