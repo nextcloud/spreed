@@ -267,11 +267,22 @@ class MessageSyncServiceTest extends TestCase {
 	}
 
 	public function testReplayedMessageIsSkipped(): void {
-		$this->eventMapMapper->method('isMegolmIndexUsed')->with('100', '$replay', 'session', 7)->willReturn(true);
+		$this->eventMapMapper->method('isMegolmIndexUsed')->with('100', '$replay', 'session', 'senderkey', 7)->willReturn(true);
 		$this->chatManager->expects(self::never())->method('sendMessage');
 		$event = self::event('$replay', 'm.room.encrypted', [])->withDecryptedContent('m.room.message', ['msgtype' => 'm.text', 'body' => 'Secret'], 'session', 7, 'senderkey', true);
 
 		self::assertSame(0, $this->apply([$event]));
+	}
+
+	public function testIndexUsedWithTheCopyOfAnotherDeviceIsNoReplay(): void {
+		// Mallory reposted the ciphertext of Bob, decrypted with the copy of the session that her device shared
+		$this->eventMapMapper->method('isMegolmIndexUsed')->willReturnCallback(
+			static fn (string $matrixRoomId, string $eventId, string $megolmSession, string $megolmSenderKey, int $megolmIndex): bool => $megolmSenderKey === 'mallorykey',
+		);
+		$this->chatManager->expects(self::once())->method('sendMessage')->willReturn($this->comment(11));
+		$event = self::event('$original', 'm.room.encrypted', [])->withDecryptedContent('m.room.message', ['msgtype' => 'm.text', 'body' => 'Secret'], 'session', 7, 'bobkey', true);
+
+		self::assertSame(1, $this->apply([$event]));
 	}
 
 	public function testPlaceholderIsReplacedByDecryptedMessage(): void {

@@ -65,15 +65,18 @@ class EventMapMapper extends QBMapper {
 	}
 
 	/**
-	 * Whether another event of the room was encrypted with the same Megolm
-	 * message index, which means it is a replay of that event
+	 * Whether another event of the room was decrypted with the same Megolm
+	 * message index of the same device's session, which means it is a replay of
+	 * that event. Other users may have shared a copy of the session from their
+	 * own devices, their events do not use up the index of the real one.
 	 */
-	public function isMegolmIndexUsed(string $matrixRoomId, string $eventId, string $megolmSession, int $megolmIndex): bool {
+	public function isMegolmIndexUsed(string $matrixRoomId, string $eventId, string $megolmSession, string $megolmSenderKey, int $megolmIndex): bool {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('id')
 			->from($this->getTableName())
 			->where($qb->expr()->eq('matrix_room_id', $qb->createNamedParameter($matrixRoomId)))
 			->andWhere($qb->expr()->eq('megolm_session', $qb->createNamedParameter($megolmSession)))
+			->andWhere($qb->expr()->eq('megolm_sender_key', $qb->createNamedParameter($megolmSenderKey)))
 			->andWhere($qb->expr()->eq('megolm_index', $qb->createNamedParameter($megolmIndex, IQueryBuilder::PARAM_INT)))
 			->andWhere($qb->expr()->neq('event_id', $qb->createNamedParameter($eventId)))
 			->setMaxResults(1);

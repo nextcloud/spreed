@@ -236,8 +236,8 @@ class MessageSyncService {
 	 * Whether another event of the room used the same Megolm message index
 	 */
 	protected function isReplay(MatrixRoom $matrixRoom, Event $event): bool {
-		if ($event->megolmSession === null || $event->megolmIndex === null
-			|| !$this->eventMapMapper->isMegolmIndexUsed((string)$matrixRoom->getId(), $event->eventId, $event->megolmSession, $event->megolmIndex)) {
+		if ($event->megolmSession === null || $event->megolmIndex === null || $event->megolmSenderKey === null
+			|| !$this->eventMapMapper->isMegolmIndexUsed((string)$matrixRoom->getId(), $event->eventId, $event->megolmSession, $event->megolmSenderKey, $event->megolmIndex)) {
 			return false;
 		}
 		$this->logger->warning('Matrix event ' . $event->eventId . ' reuses a Megolm message index and was ignored');
