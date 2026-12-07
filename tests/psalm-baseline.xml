@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<files psalm-version="6.16.1@f1f5de594dc76faf8784e02d3dc4716c91c6f6ac">
+<files psalm-version="7.23.0@c966ac090b283e6650535cb0029ad62ece4535bb">
   <file src="lib/AppInfo/Application.php">
     <UndefinedClass>
       <code><![CDATA[BeforeTemplateRenderedEvent]]></code>
@@ -14,9 +14,6 @@
     </DeprecatedInterface>
   </file>
   <file src="lib/Chat/CommentsManager.php">
-    <MethodSignatureMismatch>
-      <code><![CDATA[$verbs]]></code>
-    </MethodSignatureMismatch>
     <UndefinedMethod>
       <code><![CDATA[getLastKnownComment]]></code>
     </UndefinedMethod>
@@ -81,6 +78,11 @@
       <code><![CDATA[$e]]></code>
       <code><![CDATA[NotSquareException]]></code>
     </UndefinedClass>
+  </file>
+  <file src="lib/Federation/CloudFederationProviderTalk.php">
+    <InvalidArgument>
+      <code><![CDATA[$notification['messageData']]]></code>
+    </InvalidArgument>
   </file>
   <file src="lib/Files/Util.php">
     <InvalidArgument>
