@@ -395,6 +395,38 @@ class MessageSyncServiceTest extends TestCase {
 		$this->apply([self::event('$redaction', 'm.room.redaction', [], '@bob:example.org', '$original')]);
 	}
 
+	public function testRedactionOfEncryptedMessageDropsCiphertext(): void {
+		$this->comment(11);
+		$this->mapped('$secret', 11);
+		$eventMap = $this->eventMaps['$secret'];
+		$eventMap->setCiphertext('{}');
+		$updated = [];
+		$this->eventMapMapper->method('update')->willReturnCallback(static function (EventMap $entity) use (&$updated): EventMap {
+			$updated[] = $entity;
+			return $entity;
+		});
+		$this->chatManager->method('deleteMessage')->willReturn($this->comment(12, ChatManager::VERB_SYSTEM));
+
+		$this->apply([self::event('$redaction', 'm.room.redaction', [], '@bob:example.org', '$secret')]);
+
+		self::assertNull($eventMap->getCiphertext());
+		self::assertContains($eventMap, $updated, 'The cleared ciphertext is stored');
+	}
+
+	public function testDeletedPlaceholderIsNotReplacedByDecryptedMessage(): void {
+		$this->comment(11, ChatManager::VERB_MESSAGE_DELETED);
+		$this->mapped('$secret', 11);
+		$eventMap = $this->eventMaps['$secret'];
+		$eventMap->setCiphertext('{}');
+		$this->chatManager->expects(self::never())->method('editMessage');
+		$this->commentsManager->expects(self::never())->method('save');
+		$event = self::event('$secret', 'm.room.encrypted', [])->withDecryptedContent('m.room.message', ['msgtype' => 'm.text', 'body' => 'Secret'], 'session', 7, 'senderkey', true);
+
+		$this->service->applyDecrypted($this->room, $this->matrixRoom, $eventMap, $event, [], []);
+
+		self::assertNull($eventMap->getCiphertext());
+	}
+
 	public function testRedactionOfReaction(): void {
 		$this->comment(12, ChatManager::VERB_REACTION, Attendee::ACTOR_MATRIX, '@bob:example.org', '👍', 11);
 		$this->mapped('$reaction', 12, '@bob:example.org', 'm.reaction');

@@ -201,7 +201,7 @@ class MessageSyncService {
 		$this->eventMapMapper->update($eventMap);
 
 		$comment = $this->getComment($eventMap);
-		if ($comment === null || !in_array($event->type, ['m.room.message', 'm.sticker'], true)) {
+		if ($comment === null || $comment->getVerb() !== ChatManager::VERB_MESSAGE || !in_array($event->type, ['m.room.message', 'm.sticker'], true)) {
 			return;
 		}
 
@@ -351,6 +351,11 @@ class MessageSyncService {
 		if ($target->getSender() !== $event->sender && !$matrixRoom->getPowerLevelsModel()->canRedact($event->sender)) {
 			// The homeserver also delivers redactions of other users' events that clients must not apply without the redact power level
 			return null;
+		}
+		if ($target->getCiphertext() !== null) {
+			// A key that arrives later must not bring the deleted message back
+			$target->setCiphertext(null);
+			$this->eventMapMapper->update($target);
 		}
 		$comment = $this->getComment($target);
 		if ($comment === null) {
