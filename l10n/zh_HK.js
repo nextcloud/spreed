@@ -2047,6 +2047,8 @@ OC.L10N.register(
     "The login was cancelled" : "登入已取消",
     "The homeserver does not offer single sign-on" : "主伺服器不支援單一登入",
     "No Matrix account is linked" : "尚未連結 Matrix 帳戶",
+    "_The homeserver received too many login attempts, try again in %n minute_::_The homeserver received too many login attempts, try again in %n minutes_" : ["家伺服器收到太多次登入嘗試，請於 %n 分鐘後再試"],
+    "The homeserver received too many login attempts, try again later" : "家伺服器收到太多次登入嘗試，請稍後再試",
     "Linked as {mxid}" : "已連結為 {mxid}",
     "Device {deviceId}" : "裝置 {deviceId}",
     "Verified" : "已驗證",

@@ -2047,6 +2047,8 @@ OC.L10N.register(
     "The login was cancelled" : "The login was cancelled",
     "The homeserver does not offer single sign-on" : "The homeserver does not offer single sign-on",
     "No Matrix account is linked" : "No Matrix account is linked",
+    "_The homeserver received too many login attempts, try again in %n minute_::_The homeserver received too many login attempts, try again in %n minutes_" : ["The homeserver received too many login attempts, try again in %n minute","The homeserver received too many login attempts, try again in %n minutes"],
+    "The homeserver received too many login attempts, try again later" : "The homeserver received too many login attempts, try again later",
     "Linked as {mxid}" : "Linked as {mxid}",
     "Device {deviceId}" : "Device {deviceId}",
     "Verified" : "Verified",
