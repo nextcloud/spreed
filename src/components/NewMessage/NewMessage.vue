@@ -408,8 +408,8 @@ import { mediaDevicesManager } from '../../utils/webrtc/index.js'
 
 const supportScheduleMessages = hasTalkFeature('local', 'scheduled-messages')
 
-// Participant count above which mentioning `@all` shows a warning
-const mentionAllWarningThreshold = 20
+// Participant count from which mentioning `@all` shows a warning
+const MENTION_ALL_WARNING_THRESHOLD = 20
 
 export default {
 	name: 'NewMessage',
@@ -816,17 +816,13 @@ export default {
 
 		canMentionAll() {
 			return this.conversation.mentionPermissions !== CONVERSATION.MENTION_PERMISSIONS.MODERATORS
-				|| [
-					PARTICIPANT.TYPE.OWNER,
-					PARTICIPANT.TYPE.MODERATOR,
-					PARTICIPANT.TYPE.GUEST_MODERATOR,
-				].includes(this.conversation.participantType)
+				|| this.$store.getters.isModerator
 		},
 
 		showMentionAllWarning() {
 			return !this.silentChat
 				&& this.canMentionAll
-				&& this.participantCount >= mentionAllWarningThreshold
+				&& this.participantCount >= MENTION_ALL_WARNING_THRESHOLD
 				&& hasAtAllMention(this.text)
 		},
 
