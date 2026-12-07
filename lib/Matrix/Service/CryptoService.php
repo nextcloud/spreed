@@ -320,38 +320,67 @@ class CryptoService {
 	}
 
 	/**
-	 * Checks only that the device's keys carry a valid signature of the user's
-	 * self-signing key; the self-signing key itself is trusted as published, its
-	 * own signature by the master key is not verified
+	 * Whether the device is cross-signed by the user. The chain starts at the
+	 * master key that another device of the user verified with SAS, the
+	 * homeserver could publish its own cross-signing keys otherwise.
 	 */
 	protected function checkVerified(Account $account, Client $client): bool {
+		$pinned = $account->getMasterKey();
+		if ($pinned === null) {
+			return false;
+		}
 		try {
 			$keys = $client->getVerificationKeys($account->getMxid(), $account->getDeviceId());
 		} catch (MatrixException $e) {
 			$this->logger->info('Verification status of ' . $account->getMxid() . ' could not be checked', ['exception' => $e]);
 			return false;
 		}
-		$device = $keys['device'];
-		$selfSigningKey = $keys['selfSigningKey'];
-		if ($device === null || $selfSigningKey === null
-			|| ($selfSigningKey['user_id'] ?? null) !== $account->getMxid()
-			|| !in_array('self_signing', is_array($selfSigningKey['usage'] ?? null) ? $selfSigningKey['usage'] : [], true)) {
+		$mxid = $account->getMxid();
+		$masterKey = self::crossSigningKey($keys['masterKey'], $mxid, 'master');
+		$selfSigningKey = self::crossSigningKey($keys['selfSigningKey'], $mxid, 'self_signing');
+		if ($keys['device'] === null || $keys['selfSigningKey'] === null || $masterKey === null || $selfSigningKey === null || !hash_equals($pinned, $masterKey)) {
 			return false;
 		}
-
-		foreach (is_array($selfSigningKey['keys'] ?? null) ? $selfSigningKey['keys'] : [] as $keyId => $publicKey) {
-			if (!str_starts_with((string)$keyId, 'ed25519:') || !is_string($publicKey)) {
-				continue;
-			}
-			try {
-				if (Keys::verifyJson($device, $account->getMxid(), (string)$keyId, Base64::decode($publicKey))) {
-					return true;
-				}
-			} catch (CryptoException) {
-				// Malformed key, keep looking at the others
-			}
+		try {
+			return Keys::verifyJson($keys['selfSigningKey'], $mxid, 'ed25519:' . $masterKey, Base64::decode($masterKey))
+				&& Keys::verifyJson($keys['device'], $mxid, 'ed25519:' . $selfSigningKey, Base64::decode($selfSigningKey));
+		} catch (CryptoException) {
+			return false;
 		}
-		return false;
+	}
+
+	/**
+	 * Public key of a cross-signing key of the user, which has exactly one
+	 * ed25519 key whose id is the public key
+	 *
+	 * @param ?array<string, mixed> $key
+	 */
+	protected static function crossSigningKey(?array $key, string $mxid, string $usage): ?string {
+		$publicKeys = is_array($key['keys'] ?? null) ? $key['keys'] : [];
+		if (($key['user_id'] ?? null) !== $mxid
+			|| !in_array($usage, is_array($key['usage'] ?? null) ? $key['usage'] : [], true)
+			|| count($publicKeys) !== 1) {
+			return null;
+		}
+		$publicKey = reset($publicKeys);
+		return is_string($publicKey) && array_key_first($publicKeys) === 'ed25519:' . $publicKey ? $publicKey : null;
+	}
+
+	/**
+	 * Pin the master key of the user when the device verified with SAS
+	 * included it in its MAC
+	 */
+	protected function pinMasterKey(Account $account, Client $client, SasVerification $verification): void {
+		$verifiedKeys = $verification->getVerifiedKeys();
+		if ($verifiedKeys === []) {
+			return;
+		}
+		$keys = $client->getVerificationKeys($account->getMxid(), $account->getDeviceId());
+		$masterKey = self::crossSigningKey($keys['masterKey'], $account->getMxid(), 'master');
+		if ($masterKey !== null && in_array($masterKey, $verifiedKeys, true) && $masterKey !== $account->getMasterKey()) {
+			$account->setMasterKey($masterKey);
+			$this->accountMapper->update($account);
+		}
 	}
 
 	/**
@@ -366,6 +395,7 @@ class CryptoService {
 		$this->verifiedCache->remove((string)$account->getId());
 		$account->setOlmAccount(null);
 		$account->setBackupKey(null);
+		$account->setMasterKey(null);
 	}
 
 	/**
@@ -676,15 +706,16 @@ class CryptoService {
 			if ($verification?->state !== SasVerification::STATE_DONE) {
 				return;
 			}
-			// The other device just cross-signed us, the cached verified status is stale
-			$this->forgetVerified($account);
-
 			// The other device proved it has the key, so the room keys it forwards are trusted
 			$device = $verification->theirDeviceId !== null ? $findDevice($verification->theirDeviceId) : null;
 			if ($device !== null && !$device->getVerified() && hash_equals($device->getEd25519(), (string)$verification->getTheirEd25519())) {
 				$device->setVerified(true);
 				$this->deviceMapper->update($device);
 			}
+
+			$this->pinMasterKey($account, $client, $verification);
+			// The other device just cross-signed us, the cached verified status is stale
+			$this->forgetVerified($account);
 		} catch (\Throwable $e) {
 			$this->logger->warning('Matrix verification event ' . $type . ' was ignored for ' . $account->getMxid(), ['exception' => $e]);
 		}

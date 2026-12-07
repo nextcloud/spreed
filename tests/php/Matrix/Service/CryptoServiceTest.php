@@ -79,6 +79,8 @@ class CryptoServiceTest extends TestCase {
 	/** @var array<string, array<string, mixed>> Account data of the user indexed by type */
 	private array $accountData = [];
 	private string $backupPublicKey = self::BACKUP_PUBLIC_KEY;
+	/** @var array{device: ?array<string, mixed>, masterKey: ?array<string, mixed>, selfSigningKey: ?array<string, mixed>} Cross-signing keys the homeserver publishes */
+	private array $verificationKeys = ['device' => null, 'masterKey' => null, 'selfSigningKey' => null];
 	/** @var array<string, array<string, array<string, mixed>>> Sessions of the key backup indexed by room and session */
 	private array $backupSessions = [];
 	private CryptoService $service;
@@ -107,6 +109,7 @@ class CryptoServiceTest extends TestCase {
 			}
 			return isset($this->backupSessions[$roomId][$sessionId]) ? [$roomId => [$sessionId => $this->backupSessions[$roomId][$sessionId]]] : throw new MatrixException('Not found', 404, 'M_NOT_FOUND');
 		});
+		$this->client->method('getVerificationKeys')->willReturnCallback(fn (): array => $this->verificationKeys);
 		$this->client->method('queryKeys')->willReturnCallback(fn (array $userIds): array => array_intersect_key($this->published, array_flip($userIds)));
 
 		$this->deviceMapper = $this->createMock(MatrixDeviceMapper::class);
@@ -586,9 +589,81 @@ class CryptoServiceTest extends TestCase {
 	/**
 	 * A verification with the device that finished
 	 */
-	private static function finishedVerification(string $theirDeviceId, string $theirEd25519): SasVerification {
+	/**
+	 * @param list<string> $verifiedKeys Keys besides the device key whose MAC matched
+	 */
+	private static function finishedVerification(string $theirDeviceId, string $theirEd25519, array $verifiedKeys = []): SasVerification {
 		$pickle = json_decode(SasVerification::request('txn', '@alice:hs', 'ALICE', 'key', 1000)->pickle(), true);
-		return SasVerification::unpickle(json_encode(['state' => SasVerification::STATE_DONE, 'their' => $theirDeviceId, 'theirEd' => $theirEd25519] + $pickle));
+		return SasVerification::unpickle(json_encode(['state' => SasVerification::STATE_DONE, 'their' => $theirDeviceId, 'theirEd' => $theirEd25519, 'verifiedKeys' => $verifiedKeys] + $pickle));
+	}
+
+	/**
+	 * Cross-signing keys of the user that sign our device, as the homeserver publishes them
+	 *
+	 * @param array<string, mixed> $deviceKeys
+	 * @return string The public master key
+	 */
+	private function crossSign(array $deviceKeys, bool $selfSigningKeySignedByMaster = true): string {
+		$master = Keys::ed25519KeyPair();
+		$selfSigning = Keys::ed25519KeyPair();
+		$masterPublic = Base64::encode($master['public']);
+		$selfSigningPublic = Base64::encode($selfSigning['public']);
+		$selfSigningKey = ['user_id' => '@alice:hs', 'usage' => ['self_signing'], 'keys' => ['ed25519:' . $selfSigningPublic => $selfSigningPublic]];
+		$signer = $selfSigningKeySignedByMaster ? $master['secret'] : Keys::ed25519KeyPair()['secret'];
+		$this->verificationKeys = [
+			'device' => Keys::signJson($deviceKeys, '@alice:hs', 'ed25519:' . $selfSigningPublic, $selfSigning['secret']),
+			'masterKey' => ['user_id' => '@alice:hs', 'usage' => ['master'], 'keys' => ['ed25519:' . $masterPublic => $masterPublic]],
+			'selfSigningKey' => Keys::signJson($selfSigningKey, '@alice:hs', 'ed25519:' . $masterPublic, $signer),
+		];
+		return $masterPublic;
+	}
+
+	public function testCrossSignedDeviceIsVerifiedWithPinnedMasterKey(): void {
+		$this->bootstrap();
+		$masterKey = $this->crossSign($this->uploads[0][0]);
+		self::assertFalse($this->service->isVerified($this->account, $this->client, true), 'The homeserver could have published the master key');
+
+		$this->account->setMasterKey($masterKey);
+		self::assertTrue($this->service->isVerified($this->account, $this->client, true));
+	}
+
+	public function testOtherMasterKeyIsNotTrusted(): void {
+		$this->bootstrap();
+		$this->crossSign($this->uploads[0][0]);
+		$this->account->setMasterKey(Base64::encode(Keys::ed25519KeyPair()['public']));
+
+		self::assertFalse($this->service->isVerified($this->account, $this->client, true));
+	}
+
+	public function testSelfSigningKeyNotSignedByMasterKeyIsNotTrusted(): void {
+		$this->bootstrap();
+		$this->account->setMasterKey($this->crossSign($this->uploads[0][0], false));
+
+		self::assertFalse($this->service->isVerified($this->account, $this->client, true));
+	}
+
+	public function testVerificationPinsTheMasterKey(): void {
+		$this->bootstrap();
+		$phone = $this->device('@alice:hs', 'PHONE');
+		$masterKey = $this->crossSign($this->uploads[0][0]);
+		$this->verificationService->method('handle')->willReturn(self::finishedVerification('PHONE', $phone->getSigningKeyBase64(), [$masterKey]));
+
+		$this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [['type' => 'm.key.verification.mac', 'sender' => '@alice:hs', 'content' => []]]]]));
+
+		self::assertSame($masterKey, $this->account->getMasterKey());
+		self::assertTrue($this->service->isVerified($this->account, $this->client));
+	}
+
+	public function testMasterKeyNotVerifiedByTheOtherDeviceIsNotPinned(): void {
+		$this->bootstrap();
+		$phone = $this->device('@alice:hs', 'PHONE');
+		$this->crossSign($this->uploads[0][0]);
+		$this->verificationService->method('handle')->willReturn(self::finishedVerification('PHONE', $phone->getSigningKeyBase64(), [Base64::encode(Keys::ed25519KeyPair()['public'])]));
+
+		$this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [['type' => 'm.key.verification.mac', 'sender' => '@alice:hs', 'content' => []]]]]));
+
+		self::assertNull($this->account->getMasterKey());
+		self::assertTrue($this->devices['@alice:hs/PHONE']->getVerified(), 'The device itself was verified');
 	}
 
 	public function testVerifiedDeviceIsMarked(): void {
