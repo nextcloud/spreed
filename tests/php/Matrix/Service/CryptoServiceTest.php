@@ -138,14 +138,14 @@ class CryptoServiceTest extends TestCase {
 		});
 
 		$groupSessionMapper = $this->createMock(InboundGroupSessionMapper::class);
-		$groupSessionMapper->method('find')->willReturnCallback(fn (string $accountId, string $roomId, string $senderKey, string $sessionId): ?InboundGroupSession => $this->groupSessions[$roomId . '/' . $senderKey . '/' . $sessionId] ?? null);
+		$groupSessionMapper->method('find')->willReturnCallback(fn (string $accountId, string $roomId, string $senderKey, string $sessionId, string $claimedEd25519): ?InboundGroupSession => $this->groupSessions[$roomId . '/' . $senderKey . '/' . $sessionId . '/' . $claimedEd25519] ?? null);
 		$groupSessionMapper->method('findBySessionId')->willReturnCallback(function (string $accountId, string $roomId, string $sessionId): array {
 			$sessions = array_values(array_filter($this->groupSessions, static fn (InboundGroupSession $session): bool => $session->getRoomId() === $roomId && $session->getSessionId() === $sessionId));
 			usort($sessions, static fn (InboundGroupSession $a, InboundGroupSession $b): int => $b->getAuthenticated() <=> $a->getAuthenticated());
 			return $sessions;
 		});
 		$groupSessionMapper->method('insert')->willReturnCallback(function (InboundGroupSession $session): InboundGroupSession {
-			$this->groupSessions[$session->getRoomId() . '/' . $session->getSenderKey() . '/' . $session->getSessionId()] = $session;
+			$this->groupSessions[$session->getRoomId() . '/' . $session->getSenderKey() . '/' . $session->getSessionId() . '/' . $session->getClaimedEd25519()] = $session;
 			return $session;
 		});
 
@@ -856,6 +856,51 @@ class CryptoServiceTest extends TestCase {
 
 		self::assertNull($this->service->decryptRoomEvent($this->account, $this->client, '!room:hs', self::roomEvent($bob, $outbound, '@bob:hs', 'Hello')));
 		self::assertSame('', $this->groupSession($outbound->getId())->getSender());
+	}
+
+	public function testCopyBoundToAnotherUserDoesNotHideTheRealOne(): void {
+		$ourDevice = $this->bootstrap();
+		$this->setUpSecretStorage();
+		$bob = $this->device('@bob:hs', 'BOB');
+		$phone = $this->device('@alice:hs', 'PHONE');
+		// Mallory publishes the identity key of Bob with her own signing key and plants a copy claiming it
+		$mallory = OlmAccount::create();
+		$this->published['@mallory:hs']['MALLORY'] = $mallory->signJson([
+			'user_id' => '@mallory:hs',
+			'device_id' => 'MALLORY',
+			'algorithms' => ['m.olm.v1.curve25519-aes-sha2', 'm.megolm.v1.aes-sha2'],
+			'keys' => [
+				'curve25519:MALLORY' => $bob->getIdentityKeyBase64(),
+				'ed25519:MALLORY' => $mallory->getSigningKeyBase64(),
+			],
+		], '@mallory:hs', 'MALLORY');
+		$outbound = OutboundSession::create(0);
+		$sessionKey = InboundSession::fromSessionKey($outbound->sessionKey())->export();
+		$this->backUpClaiming($bob->getIdentityKeyBase64(), $mallory->getSigningKeyBase64(), $outbound);
+		$this->service->restoreBackup($this->account, $this->client, self::RECOVERY_KEY);
+		self::assertSame('Reposted', $this->service->decryptRoomEvent($this->account, $this->client, '!room:hs', self::roomEvent($bob, $outbound, '@mallory:hs', 'Reposted'))?->getBody());
+
+		$event = self::roomEvent($bob, $outbound, '@bob:hs', 'Hello');
+		self::assertNull($this->service->decryptRoomEvent($this->account, $this->client, '!room:hs', $event));
+		$this->service->requestRoomKeys($this->account, $this->client, '!room:hs', [$event]);
+		self::assertCount(1, $this->toDevice, 'The copy of Mallory does not count for Bob');
+		self::assertSame('m.room_key_request', $this->toDevice[0][0]);
+
+		// The phone of the user answers with the copy that claims the signing key of Bob
+		$this->verificationService->method('handle')->willReturn(self::finishedVerification('PHONE', $phone->getSigningKeyBase64()));
+		$this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [['type' => 'm.key.verification.mac', 'sender' => '@alice:hs', 'content' => []]]]]));
+		$this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [self::toDeviceEvent($phone, '@alice:hs', 'PHONE', $ourDevice, 'm.forwarded_room_key', [
+			'algorithm' => MegolmEnvelope::ALGORITHM,
+			'room_id' => '!room:hs',
+			'sender_key' => $bob->getIdentityKeyBase64(),
+			'sender_claimed_ed25519_key' => $bob->getSigningKeyBase64(),
+			'session_id' => $outbound->getId(),
+			'session_key' => $sessionKey,
+			'forwarding_curve25519_key_chain' => [],
+		])]]]));
+
+		self::assertCount(2, $this->groupSessions, 'The copies claiming different signing keys are kept apart');
+		self::assertSame('Hello', $this->service->decryptRoomEvent($this->account, $this->client, '!room:hs', $event)?->getBody());
 	}
 
 	public function testUndecryptableEventDoesNotBindBackedUpRoomKey(): void {
