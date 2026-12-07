@@ -16,6 +16,7 @@ use OCA\Talk\Matrix\Client\Crypto\CryptoException;
 use OCA\Talk\Matrix\Client\Crypto\DeviceKeys;
 use OCA\Talk\Matrix\Client\Crypto\Keys;
 use OCA\Talk\Matrix\Client\Crypto\Megolm\InboundSession;
+use OCA\Talk\Matrix\Client\Crypto\Megolm\MegolmMessage;
 use OCA\Talk\Matrix\Client\Crypto\Megolm\OutboundSession;
 use OCA\Talk\Matrix\Client\Crypto\MegolmEnvelope;
 use OCA\Talk\Matrix\Client\Crypto\Olm\Account as OlmAccount;
@@ -474,7 +475,7 @@ class CryptoService {
 			$sessionId = $event->content['session_id'] ?? null;
 			$senderKey = $event->content['sender_key'] ?? null;
 			if (!is_string($sessionId) || isset($requested[$sessionId]) || count($requested) >= self::KEY_REQUESTS
-				|| $this->hasSession($account, $roomId, $sessionId, $event->sender, is_string($senderKey) ? $senderKey : null)) {
+				|| $this->hasSession($account, $roomId, $sessionId, $event->sender, is_string($senderKey) ? $senderKey : null, self::messageIndex($event->content['ciphertext'] ?? null))) {
 				continue;
 			}
 			$requested[$sessionId] = true;
@@ -503,17 +504,37 @@ class CryptoService {
 	/**
 	 * Whether the session is known, from the device of the sender key when the event names one,
 	 * otherwise from a device of the sender or not bound to a user yet
+	 *
+	 * @param ?int $index Message index of the event, a session that starts after it does not count
 	 */
-	protected function hasSession(Account $account, string $roomId, string $sessionId, string $sender, ?string $senderKey): bool {
-		if ($senderKey !== null) {
-			return $this->inboundGroupSessionMapper->find((string)$account->getId(), $roomId, $senderKey, $sessionId) !== null;
-		}
-		foreach ($this->inboundGroupSessionMapper->findBySessionId((string)$account->getId(), $roomId, $sessionId) as $stored) {
-			if ($stored->getSender() === '' || $stored->getSender() === $sender) {
+	protected function hasSession(Account $account, string $roomId, string $sessionId, string $sender, ?string $senderKey, ?int $index): bool {
+		$sessions = $senderKey !== null
+			? array_filter([$this->inboundGroupSessionMapper->find((string)$account->getId(), $roomId, $senderKey, $sessionId)])
+			: array_filter(
+				$this->inboundGroupSessionMapper->findBySessionId((string)$account->getId(), $roomId, $sessionId),
+				static fn (InboundGroupSession $stored): bool => $stored->getSender() === '' || $stored->getSender() === $sender,
+			);
+		foreach ($sessions as $stored) {
+			// The other devices and the key backup may have an earlier state of the session
+			if ($index === null || $stored->getFirstKnownIndex() <= $index) {
 				return true;
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Message index of a Megolm message, it is readable without the room key but not verified
+	 */
+	protected static function messageIndex(mixed $ciphertext): ?int {
+		if (!is_string($ciphertext)) {
+			return null;
+		}
+		try {
+			return MegolmMessage::decode(Base64::decode($ciphertext))['index'];
+		} catch (\Throwable) {
+			return null;
+		}
 	}
 
 	/**

@@ -835,6 +835,23 @@ class CryptoServiceTest extends TestCase {
 		self::assertArrayNotHasKey('sender_key', $this->toDevice[0][1]['@alice:hs']['*']['body']);
 	}
 
+	public function testRoomKeyStartingAfterTheMessageIsRequestedAgain(): void {
+		$ourDevice = $this->bootstrap();
+		$bob = $this->device('@bob:hs', 'BOB');
+		$outbound = OutboundSession::create(0);
+		$early = self::roomEvent($bob, $outbound, '@bob:hs', 'Before the device was added');
+		// Bob shares the session from the next message on
+		$this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [self::roomKeyEvent($bob, '@bob:hs', 'BOB', $ourDevice, $outbound)]]]));
+		$late = self::roomEvent($bob, $outbound, '@bob:hs', 'After the device was added');
+
+		$this->service->requestRoomKeys($this->account, $this->client, '!room:hs', [$late]);
+		self::assertCount(0, $this->toDevice, 'The session decrypts the message');
+
+		$this->service->requestRoomKeys($this->account, $this->client, '!room:hs', [$early]);
+		self::assertCount(1, $this->toDevice, 'An earlier state of the session is requested');
+		self::assertSame($outbound->getId(), $this->toDevice[0][1]['@alice:hs']['*']['body']['session_id']);
+	}
+
 	public function testRoomKeyOfAnotherDeviceDoesNotHideTheRealOne(): void {
 		$ourDevice = $this->bootstrap();
 		$bob = $this->device('@bob:hs', 'BOB');
