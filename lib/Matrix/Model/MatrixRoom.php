@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\Talk\Matrix\Model;
 
+use OCA\Talk\Matrix\Client\Crypto\MegolmEnvelope;
 use OCA\Talk\Matrix\Client\Model\PowerLevels;
 use OCP\AppFramework\Db\SnowflakeAwareEntity;
 use OCP\DB\Types;
@@ -36,6 +37,8 @@ use OCP\DB\Types;
  * @method ?string getCreators()
  * @method void setEncrypted(bool $encrypted)
  * @method bool getEncrypted()
+ * @method void setEncryptionAlgorithm(?string $encryptionAlgorithm)
+ * @method ?string getEncryptionAlgorithm()
  * @method void setRotationPeriodMs(?int $rotationPeriodMs)
  * @method ?int getRotationPeriodMs()
  * @method void setRotationPeriodMsgs(?int $rotationPeriodMsgs)
@@ -63,6 +66,8 @@ class MatrixRoom extends SnowflakeAwareEntity {
 	/** JSON list of the creators with the creator level, since room version 12 */
 	protected ?string $creators = null;
 	protected bool $encrypted = false;
+	/** Algorithm of m.room.encryption, the room stays encrypted when it is unknown */
+	protected ?string $encryptionAlgorithm = null;
 	/** Room key rotation of m.room.encryption, null for the default */
 	protected ?int $rotationPeriodMs = null;
 	protected ?int $rotationPeriodMsgs = null;
@@ -85,6 +90,7 @@ class MatrixRoom extends SnowflakeAwareEntity {
 		$this->addType('creator', Types::STRING);
 		$this->addType('creators', Types::STRING);
 		$this->addType('encrypted', Types::BOOLEAN);
+		$this->addType('encryptionAlgorithm', Types::STRING);
 		$this->addType('rotationPeriodMs', Types::BIGINT);
 		$this->addType('rotationPeriodMsgs', Types::BIGINT);
 		$this->addType('powerLevels', Types::STRING);
@@ -107,5 +113,12 @@ class MatrixRoom extends SnowflakeAwareEntity {
 
 	public function getPowerLevelsModel(): PowerLevels {
 		return new PowerLevels($this->getPowerLevelsArray(), (string)$this->creator, $this->getCreatorsArray());
+	}
+
+	/**
+	 * Whether events can be sent, encrypted rooms need an algorithm that Talk supports
+	 */
+	public function canSend(): bool {
+		return !$this->encrypted || $this->encryptionAlgorithm === MegolmEnvelope::ALGORITHM;
 	}
 }
