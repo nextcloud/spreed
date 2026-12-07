@@ -380,7 +380,7 @@ class CryptoService {
 		}
 
 		try {
-			$plaintext = $this->decryptOlm($account, $olm, $senderKey, $ciphertext['type'], $ciphertext['body']);
+			$plaintext = $this->decryptOlm($account, $olm, $event->sender, $senderKey, $ciphertext['type'], $ciphertext['body']);
 		} catch (CryptoException $e) {
 			$this->unwedge($account, $client, $olm, $event->sender, $senderKey);
 			throw $e;
@@ -677,8 +677,8 @@ class CryptoService {
 	/**
 	 * @throws CryptoException
 	 */
-	protected function decryptOlm(Account $account, OlmAccount $olm, string $senderKey, int $type, string $body): string {
-		foreach ($this->olmSessionMapper->findForDevice((string)$account->getId(), $senderKey) as $stored) {
+	protected function decryptOlm(Account $account, OlmAccount $olm, string $mxid, string $senderKey, int $type, string $body): string {
+		foreach ($this->olmSessionMapper->findForDevice((string)$account->getId(), $mxid, $senderKey) as $stored) {
 			$session = Session::unpickle($this->crypto->decrypt($stored->getPickle()));
 			if ($type === Message::TYPE_PREKEY && !$session->matchesPreKeyMessage(Base64::decode($body))) {
 				continue;
@@ -703,6 +703,7 @@ class CryptoService {
 		['session' => $session, 'plaintext' => $plaintext] = Session::fromPreKeyMessage($olm, $body, Base64::decode($senderKey));
 		$stored = new OlmSession();
 		$stored->setAccountId((string)$account->getId());
+		$stored->setMxid($mxid);
 		$stored->setSenderKey($senderKey);
 		$stored->setSessionId($session->getId());
 		$stored->setPickle($this->crypto->encrypt($session->pickle()));
@@ -818,7 +819,7 @@ class CryptoService {
 	protected function shareRoomKey(Account $account, Client $client, OlmAccount $olm, string $roomId, OutboundSession $session, array $devices): array {
 		$sessions = $withoutSession = [];
 		foreach ($devices as $key => $device) {
-			$stored = $this->olmSessionMapper->findForDevice((string)$account->getId(), $device->getCurve25519())[0] ?? null;
+			$stored = $this->olmSessionMapper->findForDevice((string)$account->getId(), $device->getMxid(), $device->getCurve25519())[0] ?? null;
 			if ($stored === null) {
 				$withoutSession[$key] = $device;
 			} else {
@@ -857,6 +858,7 @@ class CryptoService {
 			$olmSession = Session::createOutbound($olm, Base64::decode($device->getCurve25519()), Base64::decode($oneTimeKey));
 			$stored = new OlmSession();
 			$stored->setAccountId((string)$account->getId());
+			$stored->setMxid($device->getMxid());
 			$stored->setSenderKey($device->getCurve25519());
 			$stored->setSessionId($olmSession->getId());
 			$stored->setPickle($this->crypto->encrypt($olmSession->pickle()));
@@ -895,7 +897,8 @@ class CryptoService {
 	 * once per UNWEDGE_INTERVAL
 	 */
 	protected function unwedge(Account $account, Client $client, OlmAccount $olm, string $mxid, string $senderKey): void {
-		$cacheKey = $account->getId() . '/' . $senderKey;
+		// Another user may publish the identity key too, a new session for their device must not delay the real one
+		$cacheKey = $account->getId() . '/' . $mxid . '/' . $senderKey;
 		if ($this->unwedgeCache->get($cacheKey) !== null) {
 			return;
 		}

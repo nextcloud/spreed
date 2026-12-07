@@ -22,11 +22,12 @@ class OlmSessionMapper extends QBMapper {
 	/**
 	 * @return list<OlmSession> most recently used first
 	 */
-	public function findForDevice(string $accountId, string $senderKey): array {
+	public function findForDevice(string $accountId, string $mxid, string $senderKey): array {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')
 			->from($this->getTableName())
 			->where($qb->expr()->eq('account_id', $qb->createNamedParameter($accountId)))
+			->andWhere($qb->expr()->eq('mxid', $qb->createNamedParameter($mxid)))
 			->andWhere($qb->expr()->eq('sender_key', $qb->createNamedParameter($senderKey)))
 			->orderBy('last_used', 'DESC');
 		return $this->findEntities($qb);

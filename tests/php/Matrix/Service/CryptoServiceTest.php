@@ -20,6 +20,7 @@ use OCA\Talk\Matrix\Client\Crypto\Megolm\InboundSession;
 use OCA\Talk\Matrix\Client\Crypto\Megolm\OutboundSession;
 use OCA\Talk\Matrix\Client\Crypto\MegolmEnvelope;
 use OCA\Talk\Matrix\Client\Crypto\Olm\Account as OlmAccount;
+use OCA\Talk\Matrix\Client\Crypto\Olm\Message;
 use OCA\Talk\Matrix\Client\Crypto\Olm\Session;
 use OCA\Talk\Matrix\Client\Crypto\OlmEnvelope;
 use OCA\Talk\Matrix\Client\Crypto\Verification\SasVerification;
@@ -129,7 +130,7 @@ class CryptoServiceTest extends TestCase {
 		});
 
 		$olmSessionMapper = $this->createMock(OlmSessionMapper::class);
-		$olmSessionMapper->method('findForDevice')->willReturnCallback(fn (string $accountId, string $senderKey): array => array_values(array_filter($this->olmSessions, static fn (OlmSession $session): bool => $session->getSenderKey() === $senderKey)));
+		$olmSessionMapper->method('findForDevice')->willReturnCallback(fn (string $accountId, string $mxid, string $senderKey): array => array_values(array_filter($this->olmSessions, static fn (OlmSession $session): bool => $session->getMxid() === $mxid && $session->getSenderKey() === $senderKey)));
 		$olmSessionMapper->method('insert')->willReturnCallback(function (OlmSession $session): OlmSession {
 			$this->olmSessions[] = $session;
 			return $session;
@@ -411,6 +412,40 @@ class CryptoServiceTest extends TestCase {
 
 		$this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [$event]]]));
 		self::assertCount(1, $this->toDevice, 'A new session is started at most once per interval');
+	}
+
+	public function testSessionWithTheIdentityKeyOfAnotherUserIsNotUsedForThem(): void {
+		[$ourKeys] = $this->bootstrap();
+		$bob = $this->deviceWithOneTimeKey('@bob:hs', 'BOB');
+		// Mallory publishes the identity key of Bob with her own signing key and one-time key
+		$mallory = OlmAccount::create();
+		$this->published['@mallory:hs']['MALLORY'] = $mallory->signJson([
+			'user_id' => '@mallory:hs',
+			'device_id' => 'MALLORY',
+			'algorithms' => ['m.olm.v1.curve25519-aes-sha2', 'm.megolm.v1.aes-sha2'],
+			'keys' => [
+				'curve25519:MALLORY' => $bob->getIdentityKeyBase64(),
+				'ed25519:MALLORY' => $mallory->getSigningKeyBase64(),
+			],
+		], '@mallory:hs', 'MALLORY');
+		$mallory->generateOneTimeKeys(1);
+		$this->oneTimeKeys['@mallory:hs']['MALLORY'] = $mallory->keysForUpload('@mallory:hs', 'MALLORY')['one_time_keys'];
+
+		// A message that cannot be decrypted starts a session with the device of Mallory, which Bob cannot read
+		$this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [[
+			'type' => 'm.room.encrypted',
+			'sender' => '@mallory:hs',
+			'content' => [
+				'algorithm' => OlmEnvelope::ALGORITHM,
+				'sender_key' => $bob->getIdentityKeyBase64(),
+				'ciphertext' => [$ourKeys->curve25519 => ['type' => Message::TYPE_NORMAL, 'body' => 'AAAA']],
+			],
+		]]]]));
+		self::assertCount(1, $this->toDevice);
+		self::assertArrayHasKey('@mallory:hs', $this->toDevice[0][1]);
+
+		$encrypted = $this->service->encryptRoomEvent($this->account, $this->client, '!room:hs', ['@alice:hs', '@bob:hs'], 'm.room.message', ['body' => 'Hello']);
+		self::assertSame('Hello', MegolmEnvelope::decrypt($this->receivedRoomKey($bob, '@bob:hs', 'BOB'), $encrypted, '!room:hs')['content']['body'], 'Bob gets the room key with his own session');
 	}
 
 	public function testEncryptRoomEvent(): void {

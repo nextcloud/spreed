@@ -16,6 +16,8 @@ use OCP\DB\Types;
  *
  * @method void setAccountId(string $accountId)
  * @method string getAccountId()
+ * @method void setMxid(string $mxid)
+ * @method string getMxid()
  * @method void setSenderKey(string $senderKey)
  * @method string getSenderKey()
  * @method void setSessionId(string $sessionId)
@@ -27,6 +29,8 @@ use OCP\DB\Types;
  */
 class OlmSession extends SnowflakeAwareEntity {
 	protected string $accountId = '';
+	/** User of the other device, the identity key alone does not tell, other users may publish it too */
+	protected string $mxid = '';
 	/** Unpadded base64 identity key of the other device */
 	protected string $senderKey = '';
 	protected string $sessionId = '';
@@ -36,6 +40,7 @@ class OlmSession extends SnowflakeAwareEntity {
 
 	public function __construct() {
 		$this->addType('accountId', Types::STRING);
+		$this->addType('mxid', Types::STRING);
 		$this->addType('senderKey', Types::STRING);
 		$this->addType('sessionId', Types::STRING);
 		$this->addType('pickle', Types::TEXT);
