@@ -16,7 +16,7 @@ import store from './store/index.js'
 import { useIntegrationsStore } from './stores/integrations.js'
 import pinia from './stores/pinia.ts'
 import { useTokenStore } from './stores/token.ts'
-import { isSafari } from './utils/browserCheck.ts'
+import { isWebKit } from './utils/browserCheck.ts'
 
 import '@nextcloud/dialogs/style.css'
 
@@ -112,9 +112,9 @@ function cleanOutdatedBrowserStorageKeys() {
 		}
 	})
 
-	if (isSafari) {
-		BrowserStorage.removeItem('noiseSuppression') // Not supported by Safari browsers
-		BrowserStorage.removeItem('autoGainControl') // Not supported by Safari browsers
+	if (isWebKit) {
+		BrowserStorage.removeItem('noiseSuppression') // Not supported by WebKit browsers
+		BrowserStorage.removeItem('autoGainControl') // Not supported by WebKit browsers
 	}
 }
 
