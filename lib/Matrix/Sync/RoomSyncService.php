@@ -287,6 +287,12 @@ class RoomSyncService {
 		if ($matrixRoom === null || $room === null) {
 			return;
 		}
+		foreach (array_keys($sessions) as $sessionId) {
+			// The device that created the session may have sent it after messages were decrypted with a copy
+			foreach ($this->cryptoService->getAuthenticatedSenderKeys($account, $matrixRoomId, (string)$sessionId) as $senderKey) {
+				$this->eventMapMapper->markAuthenticated((string)$matrixRoom->getId(), (string)$sessionId, $senderKey);
+			}
+		}
 		$eventMaps = array_filter(
 			$this->eventMapMapper->findWaitingForKey((string)$matrixRoom->getId()),
 			static fn (EventMap $eventMap): bool => isset($sessions[(string)$eventMap->getMegolmSession()]),

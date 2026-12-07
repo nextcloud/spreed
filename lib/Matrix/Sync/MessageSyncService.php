@@ -94,6 +94,8 @@ class MessageSyncService {
 			} else {
 				$eventMap->setMegolmSession($event->megolmSession);
 				$eventMap->setMegolmIndex($event->megolmIndex);
+				$eventMap->setMegolmSenderKey($event->megolmSenderKey);
+				$eventMap->setAuthenticated($event->authenticated);
 			}
 			if (!$this->eventMapMapper->insertIfNew($eventMap)) {
 				continue;
@@ -193,6 +195,8 @@ class MessageSyncService {
 		}
 		$eventMap->setEventType($event->type);
 		$eventMap->setMegolmIndex($event->megolmIndex);
+		$eventMap->setMegolmSenderKey($event->megolmSenderKey);
+		$eventMap->setAuthenticated($event->authenticated);
 		$eventMap->setCiphertext(null);
 		$this->eventMapMapper->update($eventMap);
 
