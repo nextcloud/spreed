@@ -64,6 +64,8 @@ class CryptoService {
 	public const KEY_REQUESTS = 10;
 	/** Seconds before a new Olm session is started again with a device whose messages can not be decrypted */
 	public const UNWEDGE_INTERVAL = 3600;
+	/** Seconds a one-time key of a rejected message is kept for the next message of the device */
+	public const ONE_TIME_KEY_HOLD = 3600;
 
 	private ICache $verifiedCache;
 	private ICache $unwedgeCache;
@@ -138,6 +140,7 @@ class CryptoService {
 				$roomKeys[] = $roomKey;
 			}
 		}
+		$olm->removeHeldOneTimeKeys($this->timeFactory->getTime() - self::ONE_TIME_KEY_HOLD);
 		// Used one-time keys are saved before anything else can fail
 		$this->saveOlmAccount($account, $olm);
 
@@ -385,7 +388,14 @@ class CryptoService {
 			$this->unwedge($account, $client, $olm, $event->sender, $senderKey);
 			throw $e;
 		}
-		$payload = OlmEnvelope::validatePayload($plaintext, $event->sender, $olm, $account->getMxid());
+		try {
+			$payload = OlmEnvelope::validatePayload($plaintext, $event->sender, $olm, $account->getMxid());
+		} catch (CryptoException $e) {
+			if ($oneTimeKeyId !== null) {
+				$olm->holdOneTimeKey($oneTimeKeyId, $this->timeFactory->getTime());
+			}
+			throw $e;
+		}
 		if ($newSession !== null) {
 			// Only stored for the user once the message is known to come from them, until then the one-time key
 			// stays for the next message of the device, which starts the same session as long as it got no reply

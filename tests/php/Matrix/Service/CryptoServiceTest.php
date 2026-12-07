@@ -65,6 +65,7 @@ class CryptoServiceTest extends TestCase {
 	private array $devices = [];
 	/** @var list<OlmSession> */
 	private array $olmSessions = [];
+	private int $now = 0;
 	/** @var array<string, InboundGroupSession> */
 	private array $groupSessions = [];
 	/** @var array<string, OutboundGroupSession> */
@@ -172,6 +173,8 @@ class CryptoServiceTest extends TestCase {
 		$cacheFactory = $this->createMock(ICacheFactory::class);
 		$cacheFactory->method('createDistributed')->willReturn(new ArrayCache(''));
 
+		$timeFactory = $this->createMock(ITimeFactory::class);
+		$timeFactory->method('getTime')->willReturnCallback(fn (): int => $this->now);
 		$this->service = new CryptoService(
 			$this->createMock(AccountMapper::class),
 			$this->deviceMapper,
@@ -182,7 +185,7 @@ class CryptoServiceTest extends TestCase {
 			new ExclusiveLock($this->createMock(ILockingProvider::class)),
 			$secureRandom,
 			$crypto,
-			$this->createMock(ITimeFactory::class),
+			$timeFactory,
 			$this->createMock(LoggerInterface::class),
 			$cacheFactory,
 		);
@@ -326,6 +329,21 @@ class CryptoServiceTest extends TestCase {
 		self::assertCount(1, $this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [$event]]])));
 		self::assertCount(1, $this->olmSessions);
 		self::assertSame('@bob:hs', $this->olmSessions[0]->getMxid());
+	}
+
+	public function testOneTimeKeyOfRelabelledMessageIsRemovedLater(): void {
+		$ourDevice = $this->bootstrap();
+		$bob = $this->device('@bob:hs', 'BOB');
+		$event = self::roomKeyEvent($bob, '@bob:hs', 'BOB', $ourDevice, OutboundSession::create(0));
+		$event['sender'] = '@mallory:hs';
+		$this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [$event]]]));
+
+		$this->now += CryptoService::ONE_TIME_KEY_HOLD + 1;
+		$this->service->processSync($this->account, $this->client, self::batch());
+
+		$event['sender'] = '@bob:hs';
+		self::assertSame([], $this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [$event]]])));
+		self::assertSame([], $this->olmSessions, 'The one-time key is gone');
 	}
 
 	public function testChangedDeviceKeysAreNotTrusted(): void {
