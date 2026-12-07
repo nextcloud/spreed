@@ -61,6 +61,8 @@ class CryptoServiceTest extends TestCase {
 	private array $published = [];
 	/** @var list<array{0: array, 1: array, 2: array}> */
 	private array $uploads = [];
+	/** Whether the next upload reaches the server but fails for the client */
+	private bool $failUpload = false;
 	/** @var array<string, MatrixDevice> */
 	private array $devices = [];
 	/** @var list<OlmSession> */
@@ -91,6 +93,10 @@ class CryptoServiceTest extends TestCase {
 		$this->client = $this->createMock(Client::class);
 		$this->client->method('uploadKeys')->willReturnCallback(function (array $deviceKeys, array $oneTimeKeys, array $fallbackKeys): array {
 			$this->uploads[] = [$deviceKeys, $oneTimeKeys, $fallbackKeys];
+			if ($this->failUpload) {
+				$this->failUpload = false;
+				throw new MatrixException('Timeout', 0);
+			}
 			return [];
 		});
 		$this->client->method('getAccountData')->willReturnCallback(fn (string $userId, string $type): array => $this->accountData[$type] ?? throw new MatrixException('Not found', 404, 'M_NOT_FOUND'));
@@ -279,6 +285,22 @@ class CryptoServiceTest extends TestCase {
 		[, $oneTimeKeys, $fallbackKeys] = $this->uploads[1];
 		self::assertCount(CryptoService::ONE_TIME_KEYS - 10, $oneTimeKeys);
 		self::assertCount(1, $fallbackKeys);
+	}
+
+	public function testKeysOfFailedUploadAreUploadedAgain(): void {
+		$this->bootstrap();
+		$this->failUpload = true;
+		$batch = self::batch(['device_one_time_keys_count' => ['signed_curve25519' => 10], 'device_unused_fallback_key_types' => []]);
+
+		try {
+			$this->service->processSync($this->account, $this->client, $batch);
+			self::fail('The upload failed');
+		} catch (MatrixException) {
+		}
+		$this->service->processSync($this->account, $this->client, $batch);
+
+		self::assertCount(3, $this->uploads);
+		self::assertSame(array_slice($this->uploads[1], 1), array_slice($this->uploads[2], 1), 'The same keys with the same ids');
 	}
 
 	public function testRoomKeyDecryptsMessagesOfTheSender(): void {

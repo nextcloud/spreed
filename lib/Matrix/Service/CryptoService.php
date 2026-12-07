@@ -1023,10 +1023,11 @@ class CryptoService {
 	protected function publishKeys(Account $account, Client $client, OlmAccount $olm, SyncBatch $batch, bool $isNew): void {
 		$needsOneTimeKeys = $isNew || ($batch->oneTimeKeyCount !== null && $batch->oneTimeKeyCount < self::ONE_TIME_KEYS / 2);
 		$needsFallbackKey = $isNew || ($batch->unusedFallbackKeyTypes !== null && !in_array('signed_curve25519', $batch->unusedFallbackKeyTypes, true));
-		if ($needsOneTimeKeys) {
+		// Keys of a failed upload are uploaded again instead of new ones, the server may have stored them already
+		if ($needsOneTimeKeys && $olm->getUnpublishedOneTimeKeys() === []) {
 			$olm->generateOneTimeKeys(self::ONE_TIME_KEYS - ($batch->oneTimeKeyCount ?? 0));
 		}
-		if ($needsFallbackKey) {
+		if ($needsFallbackKey && $olm->getUnpublishedFallbackKey() === null) {
 			$olm->generateFallbackKey();
 		}
 
@@ -1034,6 +1035,8 @@ class CryptoService {
 		if ($keys['one_time_keys'] === [] && $keys['fallback_keys'] === []) {
 			return;
 		}
+		// Saved before the upload, otherwise the next attempt generates other keys with the same ids, which the server rejects
+		$this->saveOlmAccount($account, $olm);
 		$client->uploadKeys($olm->deviceKeys($account->getMxid(), $account->getDeviceId()), $keys['one_time_keys'], $keys['fallback_keys']);
 		$olm->markKeysAsPublished();
 	}
