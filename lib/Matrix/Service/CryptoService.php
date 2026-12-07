@@ -785,10 +785,6 @@ class CryptoService {
 			if ($device !== null && ($device->getCurve25519() !== $keys->curve25519 || $device->getEd25519() !== $keys->ed25519)) {
 				// Devices never change their keys, so the new keys are not trusted
 				$this->logger->warning('Device ' . $deviceId . ' of ' . $mxid . ' was published with different keys');
-			} elseif ($device === null && array_filter($this->deviceMapper->findByCurve25519((string)$account->getId(), $keys->curve25519), static fn (MatrixDevice $other): bool => $other->getMxid() !== $mxid) !== []) {
-				// The identity key decides whose device sent a room key, so it may not belong to two users
-				$this->logger->warning('Device ' . $deviceId . ' of ' . $mxid . ' was ignored, its identity key is used by a device of another user');
-				continue;
 			} elseif ($device === null) {
 				$device = new MatrixDevice();
 				$device->setAccountId((string)$account->getId());

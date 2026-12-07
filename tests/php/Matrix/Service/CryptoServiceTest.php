@@ -116,7 +116,6 @@ class CryptoServiceTest extends TestCase {
 			return $device;
 		});
 		$this->deviceMapper->method('update')->willReturnArgument(0);
-		$this->deviceMapper->method('findByCurve25519')->willReturnCallback(fn (string $accountId, string $curve25519): array => array_values(array_filter($this->devices, static fn (MatrixDevice $device): bool => $device->getCurve25519() === $curve25519)));
 		$this->deviceMapper->method('delete')->willReturnCallback(function (MatrixDevice $device): MatrixDevice {
 			unset($this->devices[$device->getMxid() . '/' . $device->getDeviceId()]);
 			return $device;
@@ -906,10 +905,9 @@ class CryptoServiceTest extends TestCase {
 		self::assertTrue($decrypted->authenticated);
 	}
 
-	public function testDeviceWithTheIdentityKeyOfAnotherUserIsIgnored(): void {
-		$this->bootstrap();
+	public function testDeviceWithTheIdentityKeyOfAnotherUserDoesNotBlockTheRealOne(): void {
+		$ourDevice = $this->bootstrap();
 		$bob = $this->device('@bob:hs', 'BOB');
-		$this->devices['@bob:hs/BOB'] = $this->getDevicesOfBob()['BOB'];
 		$mallory = OlmAccount::create();
 		$this->published['@mallory:hs']['MALLORY'] = $mallory->signJson([
 			'user_id' => '@mallory:hs',
@@ -921,8 +919,16 @@ class CryptoServiceTest extends TestCase {
 			],
 		], '@mallory:hs', 'MALLORY');
 
+		// The device of Mallory is known before the one of Bob
 		$this->service->encryptRoomEvent($this->account, $this->client, '!room:hs', ['@mallory:hs'], 'm.room.message', ['msgtype' => 'm.text', 'body' => 'Hello']);
+		self::assertArrayHasKey('@mallory:hs/MALLORY', $this->devices);
 
-		self::assertArrayNotHasKey('@mallory:hs/MALLORY', $this->devices);
+		$outbound = OutboundSession::create(0);
+		$this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [self::roomKeyEvent($bob, '@bob:hs', 'BOB', $ourDevice, $outbound)]]]));
+
+		$decrypted = $this->service->decryptRoomEvent($this->account, $this->client, '!room:hs', self::roomEvent($bob, $outbound, '@bob:hs', 'Hello'));
+		self::assertSame('Hello', $decrypted?->getBody());
+		self::assertTrue($decrypted->authenticated);
+		self::assertNull($this->service->decryptRoomEvent($this->account, $this->client, '!room:hs', self::roomEvent($bob, $outbound, '@mallory:hs', 'Reposted by Mallory')), 'The device of Mallory cannot claim the session');
 	}
 }
