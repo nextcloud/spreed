@@ -29,11 +29,13 @@
 			<!-- eslint-disable-next-line vue/no-v-html -->
 			<p class="settings-hint" v-html="customBinaryText" />
 
-			<p v-if="errorText" class="settings-hint">
-				{{ errorText }}
-			</p>
+			<NcNoteCard
+				v-if="errorText"
+				type="warning"
+				:text="errorText" />
 
 			<NcButton
+				v-if="!errorText || error === 'binary'"
 				:disabled="isInstalling"
 				@click="enableMatterbridgeApp">
 				<template v-if="isInstalling" #icon>
@@ -52,6 +54,7 @@ import { t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
+import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import {
 	enableMatterbridgeApp,
 	getMatterbridgeVersion,
@@ -65,6 +68,7 @@ export default {
 		NcButton,
 		NcCheckboxRadioSwitch,
 		NcLoadingIcon,
+		NcNoteCard,
 	},
 
 	data() {
@@ -95,7 +99,9 @@ export default {
 		},
 
 		errorText() {
-			if (this.error === 'binary_permissions') {
+			if (this.error === 'proc_open') {
+				return t('spreed', 'Matterbridge requires the PHP function "proc_open", which is disabled on this server. Enable "proc_open" in the PHP configuration, or ask your hosting provider to enable it.')
+			} else if (this.error === 'binary_permissions') {
 				return t('spreed', 'Matterbridge binary has incorrect permissions. Please make sure the Matterbridge binary file is owned by the correct user and can be executed. It can be found in "/…/nextcloud/apps/talk_matterbridge/bin/".')
 			} else if (this.error === 'binary') {
 				return t('spreed', 'Matterbridge binary was not found or couldn\'t be executed.')
