@@ -820,6 +820,21 @@ class CryptoServiceTest extends TestCase {
 		self::assertSame('bobkey', $this->toDevice[0][1]['@alice:hs']['*']['body']['sender_key']);
 	}
 
+	public function testRoomKeyOfAnotherUserIsRequestedAgainWithoutSenderKey(): void {
+		$ourDevice = $this->bootstrap();
+		$mallory = $this->device('@mallory:hs', 'MALLORY');
+		$outbound = OutboundSession::create(0);
+		$this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [self::roomKeyEvent($mallory, '@mallory:hs', 'MALLORY', $ourDevice, $outbound)]]]));
+
+		$this->service->requestRoomKeys($this->account, $this->client, '!room:hs', [
+			new Event('$1', 'm.room.encrypted', '@mallory:hs', ['session_id' => $outbound->getId()]),
+			new Event('$2', 'm.room.encrypted', '@bob:hs', ['session_id' => $outbound->getId()]),
+		]);
+
+		self::assertCount(1, $this->toDevice, 'Only the copy of Mallory is known, it does not count for Bob');
+		self::assertArrayNotHasKey('sender_key', $this->toDevice[0][1]['@alice:hs']['*']['body']);
+	}
+
 	public function testRoomKeyOfAnotherDeviceDoesNotHideTheRealOne(): void {
 		$ourDevice = $this->bootstrap();
 		$bob = $this->device('@bob:hs', 'BOB');

@@ -474,7 +474,7 @@ class CryptoService {
 			$sessionId = $event->content['session_id'] ?? null;
 			$senderKey = $event->content['sender_key'] ?? null;
 			if (!is_string($sessionId) || isset($requested[$sessionId]) || count($requested) >= self::KEY_REQUESTS
-				|| $this->hasSession($account, $roomId, $sessionId, is_string($senderKey) ? $senderKey : null)) {
+				|| $this->hasSession($account, $roomId, $sessionId, $event->sender, is_string($senderKey) ? $senderKey : null)) {
 				continue;
 			}
 			$requested[$sessionId] = true;
@@ -501,13 +501,19 @@ class CryptoService {
 	}
 
 	/**
-	 * Whether the session is known, from the device of the sender key when the event names one
+	 * Whether the session is known, from the device of the sender key when the event names one,
+	 * otherwise from a device of the sender or not bound to a user yet
 	 */
-	protected function hasSession(Account $account, string $roomId, string $sessionId, ?string $senderKey): bool {
+	protected function hasSession(Account $account, string $roomId, string $sessionId, string $sender, ?string $senderKey): bool {
 		if ($senderKey !== null) {
 			return $this->inboundGroupSessionMapper->find((string)$account->getId(), $roomId, $senderKey, $sessionId) !== null;
 		}
-		return $this->inboundGroupSessionMapper->findBySessionId((string)$account->getId(), $roomId, $sessionId) !== [];
+		foreach ($this->inboundGroupSessionMapper->findBySessionId((string)$account->getId(), $roomId, $sessionId) as $stored) {
+			if ($stored->getSender() === '' || $stored->getSender() === $sender) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
