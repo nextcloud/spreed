@@ -341,6 +341,12 @@ class CryptoService {
 		if ($keys['device'] === null || $keys['selfSigningKey'] === null || $masterKey === null || $selfSigningKey === null || !hash_equals($pinned, $masterKey)) {
 			return false;
 		}
+		// Only the key the device signs with now, an earlier cross-signed key of the same device id does not count
+		$ownKey = $this->getSigningKey($account);
+		$deviceKey = $keys['device']['keys']['ed25519:' . $account->getDeviceId()] ?? null;
+		if ($ownKey === null || !is_string($deviceKey) || !hash_equals($ownKey, $deviceKey)) {
+			return false;
+		}
 		try {
 			return Keys::verifyJson($keys['selfSigningKey'], $mxid, 'ed25519:' . $masterKey, Base64::decode($masterKey))
 				&& Keys::verifyJson($keys['device'], $mxid, 'ed25519:' . $selfSigningKey, Base64::decode($selfSigningKey));

@@ -642,6 +642,16 @@ class CryptoServiceTest extends TestCase {
 		self::assertFalse($this->service->isVerified($this->account, $this->client, true));
 	}
 
+	public function testCrossSignedEarlierKeyOfTheDeviceIsNotTrusted(): void {
+		$this->bootstrap();
+		$deviceKeys = $this->uploads[0][0];
+		$earlierKey = Base64::encode(Keys::ed25519KeyPair()['public']);
+		$deviceKeys['keys']['ed25519:' . $this->account->getDeviceId()] = $earlierKey;
+		$this->account->setMasterKey($this->crossSign($deviceKeys));
+
+		self::assertFalse($this->service->isVerified($this->account, $this->client, true));
+	}
+
 	public function testVerificationPinsTheMasterKey(): void {
 		$this->bootstrap();
 		$phone = $this->device('@alice:hs', 'PHONE');
