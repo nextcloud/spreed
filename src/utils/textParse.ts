@@ -11,6 +11,11 @@ import { MENTION } from '../constants.ts'
 import { sanitizeFileName } from './fileUpload.ts'
 import { getFileKeys } from './message.ts'
 
+// Mirrors the code stripping in \OC\Comments\Comment::getMentions(); `$(?![\s\S])` simulates \z
+const MARKDOWN_CODE_REGEX = /^```.*?(^```|$(?![\s\S]))|^~~~.*?(^~~~|$(?![\s\S]))|`[^`\n]*`/gms
+// Mirrors the mention ids matched by \OC\Comments\Comment::getMentions()
+const AT_ALL_MENTION_REGEX = /(^|[\s@.'-])@(?:"all"|all(?![\w@.'-]))/
+
 /**
  * Parse message text to return proper formatting for mentions
  *
@@ -83,7 +88,17 @@ function parseSpecialSymbols(text: string): string {
 		.replace(/\r\n|\n|\r/gm, '\n') // remove line breaks
 }
 
+/**
+ * Whether the text contains an `@all` mention outside of markdown code
+ *
+ * @param text The string to check
+ */
+function hasAtAllMention(text: string): boolean {
+	return AT_ALL_MENTION_REGEX.test(text.replace(MARKDOWN_CODE_REGEX, ''))
+}
+
 export {
+	hasAtAllMention,
 	parseMentions,
 	parseSpecialSymbols,
 	parseToSimpleMessage,
