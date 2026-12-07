@@ -133,9 +133,7 @@ final class Session {
 		$ciphertext = Kdf::aesCbcEncrypt($aesKey, $iv, $plaintext);
 		$body = Message::encodeBody($chain['key']['public'], $chain['index'], $ciphertext);
 		$message = $body . substr(Kdf::hmac($macKey, $body), 0, Message::MAC_LENGTH);
-		$chain['chainKey'] = Kdf::hmac($chain['chainKey'], "\x02");
-		$chain['index']++;
-		$this->senderChain = $chain;
+		$this->senderChain = ['key' => $chain['key'], 'chainKey' => Kdf::hmac($chain['chainKey'], "\x02"), 'index' => $chain['index'] + 1];
 
 		if ($this->pendingOneTimeKey !== null) {
 			return ['type' => Message::TYPE_PREKEY, 'body' => Base64::encode(Message::encodePreKey($this->pendingOneTimeKey, (string)$this->pendingBaseKey, (string)$this->pendingIdentityKey, $message))];
