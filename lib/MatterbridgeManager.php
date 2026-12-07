@@ -907,12 +907,25 @@ class MatterbridgeManager {
 	}
 
 	/**
+	 * Check if PHP process functions are available
+	 *
+	 * @return bool true if proc_open is available
+	 */
+	public function isProcOpenAvailable(): bool {
+		return function_exists('proc_open');
+	}
+
+	/**
 	 * Launch a command, wait until it ends and return outputs and return code
 	 *
 	 * @param string $cmd command string
 	 * @return ?array outputs and return code, null if process launch failed
 	 */
 	private function runCommand(string $cmd): ?array {
+		if (!$this->isProcOpenAvailable()) {
+			return null;
+		}
+
 		$descriptorspec = [fopen('php://stdin', 'r'), ['pipe', 'w'], ['pipe', 'w']];
 		$process = proc_open($cmd, $descriptorspec, $pipes);
 		if ($process) {
