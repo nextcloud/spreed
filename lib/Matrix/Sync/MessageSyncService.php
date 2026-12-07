@@ -23,6 +23,7 @@ use OCA\Talk\Matrix\Model\MatrixMember;
 use OCA\Talk\Matrix\Model\MatrixRoom;
 use OCA\Talk\Matrix\Service\MediaService;
 use OCA\Talk\Model\Attendee;
+use OCA\Talk\Model\Message;
 use OCA\Talk\Model\Thread;
 use OCA\Talk\Participant;
 use OCA\Talk\Room;
@@ -220,6 +221,10 @@ class MessageSyncService {
 			return;
 		}
 
+		if (isset(($comment->getMetaData() ?? [])[Message::METADATA_LAST_EDITED_TIME])) {
+			// An edit was decrypted first and already replaced the placeholder with newer text
+			return;
+		}
 		$message = mb_substr($this->convertMessage($event, $members, $accounts), 0, ChatManager::MAX_CHAT_LENGTH);
 		if (trim($message) === '') {
 			return;

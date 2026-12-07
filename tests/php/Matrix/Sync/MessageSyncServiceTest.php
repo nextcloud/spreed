@@ -20,6 +20,7 @@ use OCA\Talk\Matrix\Model\MatrixRoom;
 use OCA\Talk\Matrix\Service\MediaService;
 use OCA\Talk\Matrix\Sync\MessageSyncService;
 use OCA\Talk\Model\Attendee;
+use OCA\Talk\Model\Message;
 use OCA\Talk\Participant;
 use OCA\Talk\Room;
 use OCA\Talk\Service\AttachmentService;
@@ -389,6 +390,21 @@ class MessageSyncServiceTest extends TestCase {
 		self::assertSame(7, $eventMap->getMegolmIndex());
 		self::assertSame('senderkey', $eventMap->getMegolmSenderKey());
 		self::assertFalse($eventMap->getAuthenticated(), 'Decrypted with a forwarded or backed up key');
+	}
+
+	public function testEditedPlaceholderIsNotReplacedByDecryptedOriginal(): void {
+		$placeholder = $this->comment(11);
+		$placeholder->method('getMetaData')->willReturn([Message::METADATA_LAST_EDITED_TIME => 1791460800]);
+		$this->mapped('$secret', 11);
+		$eventMap = $this->eventMaps['$secret'];
+		$eventMap->setCiphertext('{}');
+		$this->chatManager->expects(self::never())->method('editMessage');
+		$this->commentsManager->expects(self::never())->method('save');
+		$event = self::event('$secret', 'm.room.encrypted', [])->withDecryptedContent('m.room.message', ['msgtype' => 'm.text', 'body' => 'Typo'], 'session', 7, 'senderkey', true);
+
+		$this->service->applyDecrypted($this->room, $this->matrixRoom, $eventMap, $event, [], []);
+
+		self::assertNull($eventMap->getCiphertext());
 	}
 
 	public function testPlaceholderIsReplacedByDecryptedAttachment(): void {
