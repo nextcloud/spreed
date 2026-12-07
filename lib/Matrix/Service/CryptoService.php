@@ -380,15 +380,19 @@ class CryptoService {
 		}
 
 		try {
-			['plaintext' => $plaintext, 'newSession' => $newSession] = $this->decryptOlm($account, $olm, $event->sender, $senderKey, $ciphertext['type'], $ciphertext['body']);
+			['plaintext' => $plaintext, 'newSession' => $newSession, 'oneTimeKeyId' => $oneTimeKeyId] = $this->decryptOlm($account, $olm, $event->sender, $senderKey, $ciphertext['type'], $ciphertext['body']);
 		} catch (CryptoException $e) {
 			$this->unwedge($account, $client, $olm, $event->sender, $senderKey);
 			throw $e;
 		}
 		$payload = OlmEnvelope::validatePayload($plaintext, $event->sender, $olm, $account->getMxid());
 		if ($newSession !== null) {
-			// Only stored for the user once the message is known to come from them
+			// Only stored for the user once the message is known to come from them, until then the one-time key
+			// stays for the next message of the device, which starts the same session as long as it got no reply
 			$this->olmSessionMapper->insert($newSession);
+			if ($oneTimeKeyId !== null) {
+				$olm->removeOneTimeKey($oneTimeKeyId);
+			}
 		}
 		if (self::isVerification($payload['type'])) {
 			$this->handleVerification($account, $client, $event->sender, $payload['type'], $payload['content']);
@@ -679,7 +683,7 @@ class CryptoService {
 	}
 
 	/**
-	 * @return array{plaintext: string, newSession: ?OlmSession} A session started by the message is not stored yet
+	 * @return array{plaintext: string, newSession: ?OlmSession, oneTimeKeyId: ?string} A session started by the message is not stored yet and its one-time key not removed
 	 * @throws CryptoException
 	 */
 	protected function decryptOlm(Account $account, OlmAccount $olm, string $mxid, string $senderKey, int $type, string $body): array {
@@ -699,13 +703,13 @@ class CryptoService {
 			$stored->setPickle($this->crypto->encrypt($session->pickle()));
 			$stored->setLastUsed($this->timeFactory->getTime());
 			$this->olmSessionMapper->update($stored);
-			return ['plaintext' => $plaintext, 'newSession' => null];
+			return ['plaintext' => $plaintext, 'newSession' => null, 'oneTimeKeyId' => null];
 		}
 
 		if ($type !== Message::TYPE_PREKEY) {
 			throw new CryptoException('No Olm session for the message');
 		}
-		['session' => $session, 'plaintext' => $plaintext] = Session::fromPreKeyMessage($olm, $body, Base64::decode($senderKey));
+		['session' => $session, 'plaintext' => $plaintext, 'oneTimeKeyId' => $oneTimeKeyId] = Session::fromPreKeyMessage($olm, $body, Base64::decode($senderKey), false);
 		$stored = new OlmSession();
 		$stored->setAccountId((string)$account->getId());
 		$stored->setMxid($mxid);
@@ -713,7 +717,7 @@ class CryptoService {
 		$stored->setSessionId($session->getId());
 		$stored->setPickle($this->crypto->encrypt($session->pickle()));
 		$stored->setLastUsed($this->timeFactory->getTime());
-		return ['plaintext' => $plaintext, 'newSession' => $stored];
+		return ['plaintext' => $plaintext, 'newSession' => $stored, 'oneTimeKeyId' => $oneTimeKeyId];
 	}
 
 	/**

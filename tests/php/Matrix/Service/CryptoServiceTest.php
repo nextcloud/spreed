@@ -320,6 +320,12 @@ class CryptoServiceTest extends TestCase {
 		self::assertSame([], $this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [$event]]])));
 		self::assertSame([], $this->olmSessions, 'The session is not stored for Mallory');
 		self::assertSame([], $this->groupSessions);
+
+		// The one-time key is kept, so the message still starts the session when it comes from Bob
+		$event['sender'] = '@bob:hs';
+		self::assertCount(1, $this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [$event]]])));
+		self::assertCount(1, $this->olmSessions);
+		self::assertSame('@bob:hs', $this->olmSessions[0]->getMxid());
 	}
 
 	public function testChangedDeviceKeysAreNotTrusted(): void {
