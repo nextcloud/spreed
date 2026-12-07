@@ -977,7 +977,6 @@ export default {
 	},
 
 	methods: {
-		n,
 		t,
 
 		getCustomDateOptions,

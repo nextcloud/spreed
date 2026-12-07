@@ -8,7 +8,7 @@ import type { Participant } from '../types/index.ts'
 import { ATTENDEE } from '../constants.ts'
 
 /**
- * Whether a participant is included in the participant count shown in the sidebar.
+ * Whether a participant is counted as an individual (not a group, team, bot or bridge)
  *
  * @param participant participant to check
  */

@@ -11,11 +11,10 @@ import { MENTION } from '../constants.ts'
 import { sanitizeFileName } from './fileUpload.ts'
 import { getFileKeys } from './message.ts'
 
-// Mirrors \OCA\Talk\Chat\ChatManager::MARKDOWN_CODE_REGEX_NO_MODIFIERS
-// (`$(?![\s\S])` simulates \z, the absolute end of the string)
+// Mirrors the code stripping in \OC\Comments\Comment::getMentions(); `$(?![\s\S])` simulates \z
 const MARKDOWN_CODE_REGEX = /^```.*?(^```|$(?![\s\S]))|^~~~.*?(^~~~|$(?![\s\S]))|`[^`\n]*`/gms
-// Mirrors the mention ids matched by \OCP\Comments\Comment::getMentions()
-const AT_ALL_MENTION_REGEX = /(^|[\s@.'-])@(?:"all"|all(?![\w@.'-]))/i
+// Mirrors the mention ids matched by \OC\Comments\Comment::getMentions()
+const AT_ALL_MENTION_REGEX = /(^|[\s@.'-])@(?:"all"|all(?![\w@.'-]))/
 
 /**
  * Parse message text to return proper formatting for mentions
@@ -90,10 +89,7 @@ function parseSpecialSymbols(text: string): string {
 }
 
 /**
- * Check whether the message text contains an `@all` mention that notifies all
- * participants, either picked from the mention list (`@"all"`) or typed
- * manually (`@all`). Mentions inside markdown code are ignored, mirroring
- * the server-side parsing.
+ * Whether the text contains an `@all` mention outside of markdown code
  *
  * @param text The string to check
  */

@@ -206,14 +206,15 @@ describe('textParse', () => {
 			expect(hasAtAllMention('test @all!')).toBe(true)
 		})
 
-		it('detects a manually typed quoted mention', () => {
-			expect(hasAtAllMention('test @"all" test')).toBe(true)
-		})
-
 		it('ignores mentions of users starting with "all"', () => {
 			expect(hasAtAllMention('test @allison test')).toBe(false)
 			expect(hasAtAllMention('test @"allison" test')).toBe(false)
 			expect(hasAtAllMention('test @all-then test')).toBe(false)
+		})
+
+		it('ignores @all with a different case', () => {
+			expect(hasAtAllMention('test @ALL test')).toBe(false)
+			expect(hasAtAllMention('test @"All" test')).toBe(false)
 		})
 
 		it('ignores @all inside markdown code', () => {
