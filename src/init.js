@@ -10,7 +10,7 @@ import BrowserStorage from './services/BrowserStorage.js'
 import { setTalkSessionUniqueTabIdHeader } from './services/talkSessionUniqueTabId.ts'
 import { useIntegrationsStore } from './stores/integrations.js'
 import pinia from './stores/pinia.ts'
-import { isSafari } from './utils/browserCheck.ts'
+import { isWebKit } from './utils/browserCheck.ts'
 
 let appInitialized = false
 let storageMigrated = false
@@ -102,9 +102,9 @@ function cleanOutdatedBrowserStorageKeys() {
 		}
 	})
 
-	if (isSafari) {
-		BrowserStorage.removeItem('noiseSuppression') // Not supported by Safari browsers
-		BrowserStorage.removeItem('autoGainControl') // Not supported by Safari browsers
+	if (isWebKit) {
+		BrowserStorage.removeItem('noiseSuppression') // Not supported by WebKit browsers
+		BrowserStorage.removeItem('autoGainControl') // Not supported by WebKit browsers
 	}
 }
 
