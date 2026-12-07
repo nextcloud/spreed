@@ -73,10 +73,6 @@ class MessageSyncService {
 			}
 
 			$isEncrypted = $event->type === 'm.room.encrypted';
-			if ($isEncrypted && in_array($event->getRelationType(), ['m.annotation', 'm.replace'], true)) {
-				// ponytail: reactions and edits are skipped until their key is there, they are not applied later
-				continue;
-			}
 			if ($this->isReplay($matrixRoom, $event)) {
 				continue;
 			}
@@ -98,6 +94,10 @@ class MessageSyncService {
 				$eventMap->setAuthenticated($event->authenticated);
 			}
 			if (!$this->eventMapMapper->insertIfNew($eventMap)) {
+				continue;
+			}
+			if ($isEncrypted && in_array($event->getRelationType(), ['m.annotation', 'm.replace'], true)) {
+				// Reactions and edits get no placeholder, they are applied once the key arrives
 				continue;
 			}
 
@@ -200,6 +200,11 @@ class MessageSyncService {
 		$eventMap->setCiphertext(null);
 		$this->eventMapMapper->update($eventMap);
 
+		if ($eventMap->getCommentId() === null) {
+			$this->applyDecryptedRelation($room, $matrixRoom, $eventMap, $event, $accounts);
+			return;
+		}
+
 		$comment = $this->getComment($eventMap);
 		if ($comment === null || $comment->getVerb() !== ChatManager::VERB_MESSAGE || !in_array($event->type, ['m.room.message', 'm.sticker'], true)) {
 			return;
@@ -230,6 +235,32 @@ class MessageSyncService {
 		}
 		// An edit, so open chats update the message and mentions notify
 		$this->chatManager->editMessage($room, $comment, $participant, $this->timeFactory->getDateTime(), $message);
+	}
+
+	/**
+	 * Apply a reaction or edit that had no placeholder while it waited for its key
+	 *
+	 * @param array<string, Account> $accounts
+	 */
+	protected function applyDecryptedRelation(Room $room, MatrixRoom $matrixRoom, EventMap $eventMap, Event $event, array $accounts): void {
+		[$actorType, $actorId] = isset($accounts[$event->sender])
+			? [Attendee::ACTOR_USERS, $accounts[$event->sender]->getUserId()]
+			: [Attendee::ACTOR_MATRIX, $event->sender];
+		try {
+			$comment = match (true) {
+				$event->type === 'm.reaction' => $this->applyReaction($room, $matrixRoom, $event, $actorType, $actorId),
+				$event->type === 'm.room.message' && $event->getRelationType() === 'm.replace' => $this->applyEdit($room, $matrixRoom, $event, $actorType, $actorId),
+				default => null,
+			};
+		} catch (\Throwable $e) {
+			$this->logger->warning('Matrix event ' . $event->eventId . ' could not be mirrored', ['exception' => $e]);
+			return;
+		}
+		if ($comment !== null) {
+			// Kept so a later redaction can remove the reaction
+			$eventMap->setCommentId((int)$comment->getId());
+			$this->eventMapMapper->update($eventMap);
+		}
 	}
 
 	/**
