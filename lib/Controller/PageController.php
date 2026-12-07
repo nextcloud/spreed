@@ -293,7 +293,7 @@ class PageController extends Controller {
 		if ($throttle) {
 			// Logged-in user tried to access a chat they can not access
 			$this->logger->debug('User "' . ($this->userId ?? 'ANONYMOUS') . '" throttled for accessing "' . $bruteForceToken . '"', ['app' => 'spreed-bfp']);
-			$response->throttle(['token' => $bruteForceToken, 'action' => 'talkRoomToken']);
+			$response->throttle(['token' => $bruteForceToken, 'action' => 'talkRoomToken', IThrottler::UNIQUE_ATTEMPT_IDENTIFIER => $bruteForceToken]);
 		}
 		return $response;
 	}
@@ -405,7 +405,7 @@ class PageController extends Controller {
 			$response = new RedirectResponse($this->url->linkToRoute('core.login.showLoginForm', [
 				'redirect_url' => $redirectUrl,
 			]));
-			$response->throttle(['token' => $token, 'action' => 'talkRoomToken']);
+			$response->throttle(['token' => $token, 'action' => 'talkRoomToken', IThrottler::UNIQUE_ATTEMPT_IDENTIFIER => $token]);
 			return $response;
 		}
 
@@ -503,7 +503,7 @@ class PageController extends Controller {
 			$response = new RedirectResponse($this->url->linkToRoute('core.login.showLoginForm', [
 				'redirect_url' => $redirectUrl,
 			]));
-			$response->throttle(['token' => $token, 'action' => 'talkRoomToken']);
+			$response->throttle(['token' => $token, 'action' => 'talkRoomToken', IThrottler::UNIQUE_ATTEMPT_IDENTIFIER => $token]);
 			return $response;
 		}
 

@@ -67,19 +67,40 @@ Feature: conversation-5/bruteforce-protection
   Scenario: User gets blocked after some attempts
     Given enable brute force protection
     Then the following brute force attempts are registered
-    When user "participant2" views call-URL of room "invalid" with 200
-    When user "participant2" views call-URL of room "invalid" with 200
-    When user "participant2" views call-URL of room "invalid" with 200
-    When user "participant2" views call-URL of room "invalid" with 200
-    When user "participant2" views call-URL of room "invalid" with 200
-    When user "participant2" views call-URL of room "invalid" with 200
-    When user "participant2" views call-URL of room "invalid" with 200
-    When user "participant2" views call-URL of room "invalid" with 200
-    When user "participant2" views call-URL of room "invalid" with 200
-    When user "participant2" views call-URL of room "invalid" with 200
-    When user "participant2" views call-URL of room "invalid" with 429
+    When user "participant2" views call-URL of room "invalid1" with 200
+    When user "participant2" views call-URL of room "invalid2" with 200
+    When user "participant2" views call-URL of room "invalid3" with 200
+    When user "participant2" views call-URL of room "invalid4" with 200
+    When user "participant2" views call-URL of room "invalid5" with 200
+    When user "participant2" views call-URL of room "invalid6" with 200
+    When user "participant2" views call-URL of room "invalid7" with 200
+    When user "participant2" views call-URL of room "invalid8" with 200
+    When user "participant2" views call-URL of room "invalid9" with 200
+    When user "participant2" views call-URL of room "invalid10" with 200
+    When user "participant2" views call-URL of room "invalid11" with 429
     Then the following brute force attempts are registered
       | talkRoomToken | 11 |
+    And disable brute force protection
+
+  Scenario: User does not get blocked after reloading the same link over and over again
+    Given enable brute force protection
+    Then the following brute force attempts are registered
+    When user "participant2" views call-URL of room "invalid" with 200
+    When user "participant2" views call-URL of room "invalid" with 200
+    When user "participant2" views call-URL of room "invalid" with 200
+    When user "participant2" views call-URL of room "invalid" with 200
+    When user "participant2" views call-URL of room "invalid" with 200
+    When user "participant2" views call-URL of room "invalid" with 200
+    When user "participant2" views call-URL of room "invalid" with 200
+    When user "participant2" views call-URL of room "invalid" with 200
+    When user "participant2" views call-URL of room "invalid" with 200
+    When user "participant2" views call-URL of room "invalid" with 200
+    # Number 11 usually would result in 429
+    When user "participant2" views call-URL of room "invalid" with 200
+    When user "participant2" views call-URL of room "invalid" with 200
+    When user "participant2" views call-URL of room "invalid" with 200
+    Then the following brute force attempts are registered
+      | talkRoomToken | 1 |
     And disable brute force protection
 
   Scenario: Prevent brute forcing on an endpoint that is not meant to handle the password
