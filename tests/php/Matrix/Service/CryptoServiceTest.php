@@ -797,7 +797,7 @@ class CryptoServiceTest extends TestCase {
 		$decrypted = $this->service->decryptRoomEvent($this->account, $this->client, '!room:hs', self::roomEvent($bob, $outbound, '@bob:hs', 'Hello'));
 		self::assertTrue($decrypted?->authenticated);
 		self::assertSame($bob->getIdentityKeyBase64(), $decrypted->megolmSenderKey);
-		self::assertSame([$bob->getIdentityKeyBase64()], $this->service->getAuthenticatedSenderKeys($this->account, '!room:hs', $outbound->getId()));
+		self::assertSame([$bob->getIdentityKeyBase64() => '@bob:hs'], $this->service->getAuthenticatedSenders($this->account, '!room:hs', $outbound->getId()));
 	}
 
 	public function testBackedUpRoomKeyIsNotAuthenticated(): void {
@@ -813,7 +813,7 @@ class CryptoServiceTest extends TestCase {
 
 		self::assertSame('Not really from Bob', $decrypted?->getBody());
 		self::assertFalse($decrypted->authenticated);
-		self::assertSame([], $this->service->getAuthenticatedSenderKeys($this->account, '!room:hs', $forged->getId()));
+		self::assertSame([], $this->service->getAuthenticatedSenders($this->account, '!room:hs', $forged->getId()));
 	}
 
 	public function testForwardedRoomKeyIsNotAuthenticated(): void {
@@ -939,7 +939,7 @@ class CryptoServiceTest extends TestCase {
 		self::assertTrue($stored->getAuthenticated());
 		self::assertSame('@bob:hs', $stored->getSender());
 		self::assertSame(0, $stored->getFirstKnownIndex(), 'The earlier state of the copy is kept');
-		self::assertSame([$bob->getIdentityKeyBase64()], $this->service->getAuthenticatedSenderKeys($this->account, '!room:hs', $outbound->getId()));
+		self::assertSame([$bob->getIdentityKeyBase64() => '@bob:hs'], $this->service->getAuthenticatedSenders($this->account, '!room:hs', $outbound->getId()));
 	}
 
 	public function testRoomKeyOfTheDeviceReplacesAForgedCopy(): void {

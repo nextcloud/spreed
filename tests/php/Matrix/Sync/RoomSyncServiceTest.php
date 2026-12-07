@@ -841,4 +841,14 @@ class RoomSyncServiceTest extends TestCase {
 
 		self::assertSame(0, $stats['failed']);
 	}
+
+	public function testOnlyEventsOfTheSenderAreAuthenticated(): void {
+		$this->existingRoom(null, ['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
+		$this->roomKeys = [['!room:example.org', 'session']];
+		$this->eventMapMapper->method('findWaitingForKey')->willReturn([]);
+		$this->cryptoService->method('getAuthenticatedSenders')->with(self::anything(), '!room:example.org', 'session')->willReturn(['bobkey' => '@bob:example.org']);
+		$this->eventMapMapper->expects(self::once())->method('markAuthenticated')->with('100', 'session', 'bobkey', '@bob:example.org');
+
+		$this->service->process($this->account(), $this->client, self::batch([]), false);
+	}
 }

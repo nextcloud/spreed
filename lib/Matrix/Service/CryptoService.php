@@ -205,18 +205,18 @@ class CryptoService {
 	}
 
 	/**
-	 * Identity keys of the devices that sent the session themselves
+	 * Identity keys of the devices that sent the session themselves, with the user of the device
 	 *
-	 * @return list<string>
+	 * @return array<string, string> Matrix user ids indexed by identity key
 	 */
-	public function getAuthenticatedSenderKeys(Account $account, string $roomId, string $sessionId): array {
-		$senderKeys = [];
+	public function getAuthenticatedSenders(Account $account, string $roomId, string $sessionId): array {
+		$senders = [];
 		foreach ($this->inboundGroupSessionMapper->findBySessionId((string)$account->getId(), $roomId, $sessionId) as $stored) {
 			if ($stored->getAuthenticated()) {
-				$senderKeys[] = $stored->getSenderKey();
+				$senders[$stored->getSenderKey()] = $stored->getSender();
 			}
 		}
-		return $senderKeys;
+		return $senders;
 	}
 
 	/**
