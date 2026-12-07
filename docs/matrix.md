@@ -64,4 +64,4 @@ The Matrix user is the one the homeserver logged in. It has to belong to the hom
 
 ## End-to-end encryption
 
-The server is the end of the end-to-end encryption: it decrypts the messages of encrypted rooms and stores them unencrypted in the database, like all other chat messages. Keys and sessions are stored encrypted with the instance secret. Users should only verify the server when they trust it with their messages.
+The server is the end of the end-to-end encryption: it decrypts the messages of encrypted rooms and stores them unencrypted in the database, like all other chat messages. Keys and sessions are stored encrypted with the instance secret. Users should only verify the server when they trust it with their messages. Room keys from the key backup or forwarded by other devices of the user do not prove which device created them, anyone who can write to the key backup can add keys. Messages decrypted with them are stored as not authenticated until the device that created the key sends it itself.

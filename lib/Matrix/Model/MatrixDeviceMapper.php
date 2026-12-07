@@ -36,6 +36,20 @@ class MatrixDeviceMapper extends QBMapper {
 		return $devices;
 	}
 
+	/**
+	 * Devices of all users with the identity key
+	 *
+	 * @return list<MatrixDevice>
+	 */
+	public function findByCurve25519(string $accountId, string $curve25519): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('account_id', $qb->createNamedParameter($accountId)))
+			->andWhere($qb->expr()->eq('curve25519', $qb->createNamedParameter($curve25519)));
+		return $this->findEntities($qb);
+	}
+
 	public function markOutdated(string $accountId, string $mxid): void {
 		$qb = $this->db->getQueryBuilder();
 		$qb->update($this->getTableName())
