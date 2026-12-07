@@ -94,4 +94,12 @@ describe('NewMessage.vue', () => {
 		expect(wrapper.vm.showMentionAllWarning).toBe(true)
 		expect(wrapper.vm.mentionAllWarningText).toBe('This will notify 20 participants.')
 	})
+
+	test('shows the mention-all warning when the participant count is unknown', async () => {
+		const wrapper = mountNewMessage()
+		await wrapper.setData({ text: '@all hello' })
+
+		expect(wrapper.vm.showMentionAllWarning).toBe(true)
+		expect(wrapper.vm.mentionAllWarningText).toBe('This will notify all participants.')
+	})
 })

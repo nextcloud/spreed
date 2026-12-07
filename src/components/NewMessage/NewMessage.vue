@@ -815,6 +815,9 @@ export default {
 		},
 
 		canMentionAll() {
+			if (this.isOneToOne || this.conversation.type === CONVERSATION.TYPE.NOTE_TO_SELF) {
+				return false
+			}
 			return this.conversation.mentionPermissions !== CONVERSATION.MENTION_PERMISSIONS.MODERATORS
 				|| this.$store.getters.isModerator
 		},
@@ -822,11 +825,15 @@ export default {
 		showMentionAllWarning() {
 			return !this.silentChat
 				&& this.canMentionAll
-				&& this.participantCount >= MENTION_ALL_WARNING_THRESHOLD
+				&& (this.participantCount <= 1 // list not available, or not loaded (only self)
+					|| this.participantCount >= MENTION_ALL_WARNING_THRESHOLD)
 				&& hasAtAllMention(this.text)
 		},
 
 		mentionAllWarningText() {
+			if (this.participantCount <= 1) {
+				return t('spreed', 'This will notify all participants.')
+			}
 			return n('spreed', 'This will notify %n participant.', 'This will notify %n participants.', this.participantCount)
 		},
 	},
