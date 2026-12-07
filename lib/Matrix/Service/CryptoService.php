@@ -380,12 +380,16 @@ class CryptoService {
 		}
 
 		try {
-			$plaintext = $this->decryptOlm($account, $olm, $event->sender, $senderKey, $ciphertext['type'], $ciphertext['body']);
+			['plaintext' => $plaintext, 'newSession' => $newSession] = $this->decryptOlm($account, $olm, $event->sender, $senderKey, $ciphertext['type'], $ciphertext['body']);
 		} catch (CryptoException $e) {
 			$this->unwedge($account, $client, $olm, $event->sender, $senderKey);
 			throw $e;
 		}
 		$payload = OlmEnvelope::validatePayload($plaintext, $event->sender, $olm, $account->getMxid());
+		if ($newSession !== null) {
+			// Only stored for the user once the message is known to come from them
+			$this->olmSessionMapper->insert($newSession);
+		}
 		if (self::isVerification($payload['type'])) {
 			$this->handleVerification($account, $client, $event->sender, $payload['type'], $payload['content']);
 			return null;
@@ -675,9 +679,10 @@ class CryptoService {
 	}
 
 	/**
+	 * @return array{plaintext: string, newSession: ?OlmSession} A session started by the message is not stored yet
 	 * @throws CryptoException
 	 */
-	protected function decryptOlm(Account $account, OlmAccount $olm, string $mxid, string $senderKey, int $type, string $body): string {
+	protected function decryptOlm(Account $account, OlmAccount $olm, string $mxid, string $senderKey, int $type, string $body): array {
 		foreach ($this->olmSessionMapper->findForDevice((string)$account->getId(), $mxid, $senderKey) as $stored) {
 			$session = Session::unpickle($this->crypto->decrypt($stored->getPickle()));
 			if ($type === Message::TYPE_PREKEY && !$session->matchesPreKeyMessage(Base64::decode($body))) {
@@ -694,7 +699,7 @@ class CryptoService {
 			$stored->setPickle($this->crypto->encrypt($session->pickle()));
 			$stored->setLastUsed($this->timeFactory->getTime());
 			$this->olmSessionMapper->update($stored);
-			return $plaintext;
+			return ['plaintext' => $plaintext, 'newSession' => null];
 		}
 
 		if ($type !== Message::TYPE_PREKEY) {
@@ -708,8 +713,7 @@ class CryptoService {
 		$stored->setSessionId($session->getId());
 		$stored->setPickle($this->crypto->encrypt($session->pickle()));
 		$stored->setLastUsed($this->timeFactory->getTime());
-		$this->olmSessionMapper->insert($stored);
-		return $plaintext;
+		return ['plaintext' => $plaintext, 'newSession' => $stored];
 	}
 
 	/**

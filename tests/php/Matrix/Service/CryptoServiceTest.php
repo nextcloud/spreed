@@ -310,6 +310,18 @@ class CryptoServiceTest extends TestCase {
 		self::assertSame([], $this->groupSessions);
 	}
 
+	public function testRelabelledMessageStartsNoSession(): void {
+		$ourDevice = $this->bootstrap();
+		$bob = $this->device('@bob:hs', 'BOB');
+		$event = self::roomKeyEvent($bob, '@bob:hs', 'BOB', $ourDevice, OutboundSession::create(0));
+		// The homeserver claims the message of Bob comes from Mallory
+		$event['sender'] = '@mallory:hs';
+
+		self::assertSame([], $this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [$event]]])));
+		self::assertSame([], $this->olmSessions, 'The session is not stored for Mallory');
+		self::assertSame([], $this->groupSessions);
+	}
+
 	public function testChangedDeviceKeysAreNotTrusted(): void {
 		$ourDevice = $this->bootstrap();
 		$this->device('@bob:hs', 'BOB');
