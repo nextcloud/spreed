@@ -633,7 +633,8 @@ export const useUploadStore = defineStore('upload', () => {
 	 * For Draft-folder uploads the backend handles rename-on-conflict when
 	 * {@link postAttachment} moves the file out of Draft, so we skip the
 	 * PROPFIND round-trip and assign a guaranteed-unique temp name
-	 * (`uploadId-index-originalName`) inside the Draft folder instead.  The
+	 * (random UUID plus the original extension, so the server detects the
+	 * correct mimetype) inside the Draft folder instead.  The
 	 * original file name is passed separately to `postAttachment` so the
 	 * backend can name the final file correctly (with ` (1)` / ` (2)`
 	 * suffixes if needed).
@@ -651,9 +652,9 @@ export const useUploadStore = defineStore('upload', () => {
 			// Upload to a random temp name inside the Draft folder; the backend
 			// resolves the final name (and any conflicts) when postAttachment
 			// moves the file out of Draft.
-			for (const [index] of getInitialisedUploads(uploadId)) {
+			for (const [index, uploadedFile] of getInitialisedUploads(uploadId)) {
 				// crypto.randomUUID() is not available in insecure context
-				const tempName = crypto.randomUUID ? crypto.randomUUID() : uuidv4()
+				const tempName = (crypto.randomUUID ? crypto.randomUUID() : uuidv4()) + getFileExtension(uploadedFile.file.name)
 				markFileAsPendingUpload({ uploadId, index, sharePath: '/' + draftFolderPath + '/' + tempName })
 			}
 			return
