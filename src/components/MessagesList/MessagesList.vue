@@ -692,6 +692,10 @@ export default {
 		},
 
 		onScroll(event) {
+			if (!this.$refs.scroller) {
+				return
+			}
+
 			// handle scrolling status
 			if (this.isScrolling) {
 				clearTimeout(this.endScrollTimeout)

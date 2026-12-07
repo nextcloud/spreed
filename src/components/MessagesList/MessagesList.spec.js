@@ -697,4 +697,14 @@ describe('MessagesList.vue', () => {
 			})
 		})
 	})
+
+	describe('scrolling', () => {
+		test('ignores a scroll event fired while the list is being torn down', () => {
+			const wrapper = mountMessagesList()
+			const { vm } = wrapper
+			wrapper.unmount()
+
+			expect(() => vm.onScroll({ target: { scrollTop: 0 } })).not.toThrow()
+		})
+	})
 })
