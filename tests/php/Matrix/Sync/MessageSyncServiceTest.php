@@ -450,6 +450,45 @@ class MessageSyncServiceTest extends TestCase {
 		])]));
 	}
 
+	public function testCaptionEditOfAttachment(): void {
+		$original = $this->comment(11, ChatManager::VERB_OBJECT_SHARED, message: json_encode(['message' => 'file_shared', 'parameters' => ['fileId' => '42']]));
+		$this->mapped('$original', 11);
+		$this->chatManager->expects(self::once())
+			->method('editMessage')
+			->with($this->room, $original, self::anything(), self::anything(), 'A cat')
+			->willReturn($this->comment(12, ChatManager::VERB_SYSTEM));
+
+		$this->apply([self::event('$edit', 'm.room.message', [
+			'msgtype' => 'm.text',
+			'body' => '* A cat',
+			'm.new_content' => ['msgtype' => 'm.image', 'body' => 'A cat', 'filename' => 'cat.jpg', 'url' => 'mxc://example.org/abc'],
+			'm.relates_to' => ['rel_type' => 'm.replace', 'event_id' => '$original'],
+		])]);
+	}
+
+	public function testRemovedCaptionAndEditOfLocationAreIgnored(): void {
+		$this->comment(11, ChatManager::VERB_OBJECT_SHARED, message: json_encode(['message' => 'file_shared', 'parameters' => ['fileId' => '42']]));
+		$this->mapped('$file', 11);
+		$this->comment(12, ChatManager::VERB_OBJECT_SHARED, message: json_encode(['message' => 'object_shared', 'parameters' => ['objectType' => 'geo-location']]));
+		$this->mapped('$location', 12);
+		$this->chatManager->expects(self::never())->method('editMessage');
+
+		$this->apply([
+			self::event('$edit1', 'm.room.message', [
+				'msgtype' => 'm.text',
+				'body' => '* cat.jpg',
+				'm.new_content' => ['msgtype' => 'm.image', 'body' => 'cat.jpg', 'filename' => 'cat.jpg', 'url' => 'mxc://example.org/abc'],
+				'm.relates_to' => ['rel_type' => 'm.replace', 'event_id' => '$file'],
+			]),
+			self::event('$edit2', 'm.room.message', [
+				'msgtype' => 'm.text',
+				'body' => '* Home',
+				'm.new_content' => ['msgtype' => 'm.location', 'body' => 'Home', 'geo_uri' => 'geo:1,2'],
+				'm.relates_to' => ['rel_type' => 'm.replace', 'event_id' => '$location'],
+			]),
+		]);
+	}
+
 	public function testEditOfOtherSenderIsIgnored(): void {
 		$this->comment(11);
 		$this->mapped('$original', 11, '@alice:example.org');

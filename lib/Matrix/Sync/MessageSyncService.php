@@ -323,9 +323,8 @@ class MessageSyncService {
 			}
 		}
 
-		// With a file name the body is the caption
 		$fileName = is_string($event->content['filename'] ?? null) ? mb_trim($event->content['filename']) : '';
-		$caption = $fileName !== '' && $fileName !== $body ? $body : '';
+		$caption = $this->getCaption($event);
 		$name = $fileName !== '' ? $fileName : $body;
 		$name = $name !== '' ? mb_substr($name, 0, 127) : $this->l->t('Attachment');
 
@@ -342,6 +341,15 @@ class MessageSyncService {
 		return json_encode(['message' => 'file_shared', 'parameters' => ['fileId' => (string)$node->getId(), 'metaData' => $metaData]], JSON_THROW_ON_ERROR);
 	}
 
+	/**
+	 * With a file name the body of an attachment is the caption
+	 */
+	protected function getCaption(Event $event): string {
+		$body = mb_trim($event->getBody());
+		$fileName = is_string($event->content['filename'] ?? null) ? mb_trim($event->content['filename']) : '';
+		return $fileName !== '' && $fileName !== $body ? $body : '';
+	}
+
 	protected function applyEdit(Room $room, MatrixRoom $matrixRoom, Event $event, string $actorType, string $actorId): ?IComment {
 		$target = $this->getEventMap($matrixRoom, $event->getRelatedEventId());
 		$newContent = is_array($event->content['m.new_content'] ?? null) ? $event->content['m.new_content'] : null;
@@ -352,11 +360,20 @@ class MessageSyncService {
 
 		$comment = $this->getComment($target);
 		$participant = $this->getParticipant($room, $actorType, $actorId);
-		if ($comment === null || $participant === null || $comment->getVerb() !== ChatManager::VERB_MESSAGE) {
+		if ($comment === null || $participant === null || !in_array($comment->getVerb(), [ChatManager::VERB_MESSAGE, ChatManager::VERB_OBJECT_SHARED], true)) {
 			return null;
 		}
 
 		$replacement = new Event($event->eventId, 'm.room.message', $event->sender, $newContent);
+		if ($comment->getVerb() === ChatManager::VERB_OBJECT_SHARED) {
+			// Only the caption of a shared file can be edited, removing it is not supported in Talk
+			$caption = $this->getCaption($replacement);
+			$shared = json_decode($comment->getMessage(), true);
+			if ($caption === '' || !is_array($shared) || ($shared['message'] ?? null) !== 'file_shared') {
+				return null;
+			}
+			return $this->chatManager->editMessage($room, $comment, $participant, $this->getDateTime($event), mb_substr($caption, 0, ChatManager::MAX_CHAT_LENGTH));
+		}
 		$message = $this->convertMessage($replacement, [], []);
 		if (trim($message) === '') {
 			return null;
