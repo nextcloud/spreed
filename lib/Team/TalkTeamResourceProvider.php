@@ -107,6 +107,7 @@ class TalkTeamResourceProvider implements ITeamOwnedResourceProvider {
 		return [];
 	}
 
+	#[\Override]
 	public function getOwnedByTeam(string $teamId, string $userId, bool $isAdmin, ?TeamFolder $folder): array {
 		$rooms = $this->manager->getMultipleRoomsByObject(
 			Room::OBJECT_TYPE_TEAM,
@@ -122,7 +123,7 @@ class TalkTeamResourceProvider implements ITeamOwnedResourceProvider {
 
 			$resources[] = new TeamResource(
 				$this,
-				(string)$room->getId(),
+				$room->getToken(),
 				$room->getDisplayName($userId),
 				$url,
 				iconURL: $this->urlGenerator->linkToRouteAbsolute(
@@ -136,15 +137,17 @@ class TalkTeamResourceProvider implements ITeamOwnedResourceProvider {
 		return $resources;
 	}
 
+	#[\Override]
 	public function canCreateResource(string $teamId, string $userId, bool $isAdmin, ?TeamFolder $folder): bool {
 		if (!$isAdmin) {
 			return false;
 		}
 
 		$user = $this->userManager->get($userId);
-		return $this->config->isNotAllowedToCreateConversations($user);
+		return !$this->config->isNotAllowedToCreateConversations($user);
 	}
 
+	#[\Override]
 	public function createResource(string $teamId, string $teamName, string $userId, bool $isAdmin, ?TeamFolder $folder): string {
 		$participants = ['teams' => [$teamId]];
 		$user = $this->userManager->get($userId);
