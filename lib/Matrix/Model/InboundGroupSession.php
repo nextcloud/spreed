@@ -28,6 +28,10 @@ use OCP\DB\Types;
  * @method int getFirstKnownIndex()
  * @method void setPickle(string $pickle)
  * @method string getPickle()
+ * @method void setClaimedEd25519(?string $claimedEd25519)
+ * @method ?string getClaimedEd25519()
+ * @method void setAuthenticated(bool $authenticated)
+ * @method bool getAuthenticated()
  */
 class InboundGroupSession extends SnowflakeAwareEntity {
 	protected string $accountId = '';
@@ -41,6 +45,10 @@ class InboundGroupSession extends SnowflakeAwareEntity {
 	protected int $firstKnownIndex = 0;
 	/** Encrypted session state */
 	protected string $pickle = '';
+	/** Signing key of the device, as claimed by a forwarded or backed up session */
+	protected ?string $claimedEd25519 = null;
+	/** Whether the device sent the session itself over Olm, keys of the key backup or forwarded by other devices are not proven to come from it */
+	protected bool $authenticated = false;
 
 	public function __construct() {
 		$this->addType('accountId', Types::STRING);
@@ -50,5 +58,7 @@ class InboundGroupSession extends SnowflakeAwareEntity {
 		$this->addType('senderKey', Types::STRING);
 		$this->addType('firstKnownIndex', Types::BIGINT);
 		$this->addType('pickle', Types::TEXT);
+		$this->addType('claimedEd25519', Types::STRING);
+		$this->addType('authenticated', Types::BOOLEAN);
 	}
 }

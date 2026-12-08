@@ -27,6 +27,10 @@ final class Event {
 		/** Megolm session and message index of a decrypted event */
 		public readonly ?string $megolmSession = null,
 		public readonly ?int $megolmIndex = null,
+		/** Identity key of the device of the Megolm session */
+		public readonly ?string $megolmSenderKey = null,
+		/** Whether the Megolm session was sent by that device itself */
+		public readonly bool $authenticated = false,
 	) {
 	}
 
@@ -35,8 +39,8 @@ final class Event {
 	 *
 	 * @param array<string, mixed> $content
 	 */
-	public function withDecryptedContent(string $type, array $content, string $megolmSession, int $megolmIndex): self {
-		return new self($this->eventId, $type, $this->sender, $content, $this->stateKey, $this->originServerTs, $this->redacts, $megolmSession, $megolmIndex);
+	public function withDecryptedContent(string $type, array $content, string $megolmSession, int $megolmIndex, string $megolmSenderKey, bool $authenticated): self {
+		return new self($this->eventId, $type, $this->sender, $content, $this->stateKey, $this->originServerTs, $this->redacts, $megolmSession, $megolmIndex, $megolmSenderKey, $authenticated);
 	}
 
 	/** @param array<string, mixed> $raw */

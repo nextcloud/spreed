@@ -255,19 +255,21 @@ class MessageSyncServiceTest extends TestCase {
 
 	public function testDecryptedMessage(): void {
 		$this->chatManager->expects(self::once())->method('sendMessage')->willReturn($this->comment(11));
-		$event = self::event('$secret', 'm.room.encrypted', [])->withDecryptedContent('m.room.message', ['msgtype' => 'm.text', 'body' => 'Secret'], 'session', 7);
+		$event = self::event('$secret', 'm.room.encrypted', [])->withDecryptedContent('m.room.message', ['msgtype' => 'm.text', 'body' => 'Secret'], 'session', 7, 'senderkey', true);
 
 		self::assertSame(1, $this->apply([$event]));
 		self::assertSame('m.room.message', $this->eventMaps['$secret']->getEventType());
 		self::assertSame('session', $this->eventMaps['$secret']->getMegolmSession());
 		self::assertSame(7, $this->eventMaps['$secret']->getMegolmIndex());
+		self::assertSame('senderkey', $this->eventMaps['$secret']->getMegolmSenderKey());
+		self::assertTrue($this->eventMaps['$secret']->getAuthenticated());
 		self::assertNull($this->eventMaps['$secret']->getCiphertext());
 	}
 
 	public function testReplayedMessageIsSkipped(): void {
 		$this->eventMapMapper->method('isMegolmIndexUsed')->with('100', '$replay', 'session', 7)->willReturn(true);
 		$this->chatManager->expects(self::never())->method('sendMessage');
-		$event = self::event('$replay', 'm.room.encrypted', [])->withDecryptedContent('m.room.message', ['msgtype' => 'm.text', 'body' => 'Secret'], 'session', 7);
+		$event = self::event('$replay', 'm.room.encrypted', [])->withDecryptedContent('m.room.message', ['msgtype' => 'm.text', 'body' => 'Secret'], 'session', 7, 'senderkey', true);
 
 		self::assertSame(0, $this->apply([$event]));
 	}
@@ -281,12 +283,14 @@ class MessageSyncServiceTest extends TestCase {
 		$this->chatManager->expects(self::once())
 			->method('editMessage')
 			->with($this->room, $placeholder, self::isInstanceOf(Participant::class), self::anything(), 'Secret');
-		$event = self::event('$secret', 'm.room.encrypted', [])->withDecryptedContent('m.room.message', ['msgtype' => 'm.text', 'body' => 'Secret'], 'session', 7);
+		$event = self::event('$secret', 'm.room.encrypted', [])->withDecryptedContent('m.room.message', ['msgtype' => 'm.text', 'body' => 'Secret'], 'session', 7, 'senderkey', false);
 
 		$this->service->applyDecrypted($this->room, $this->matrixRoom, $eventMap, $event, [], []);
 
 		self::assertNull($eventMap->getCiphertext());
 		self::assertSame(7, $eventMap->getMegolmIndex());
+		self::assertSame('senderkey', $eventMap->getMegolmSenderKey());
+		self::assertFalse($eventMap->getAuthenticated(), 'Decrypted with a forwarded or backed up key');
 	}
 
 	public function testPlaceholderIsReplacedByDecryptedAttachment(): void {
@@ -299,7 +303,7 @@ class MessageSyncServiceTest extends TestCase {
 		$this->mediaService->method('store')->willReturn($this->storedFile(42, 'image/jpeg'));
 		$this->attachmentService->expects(self::once())->method('createAttachmentEntry')->with($this->room, $placeholder, 'file_shared', $message['parameters']);
 		$this->chatManager->expects(self::never())->method('editMessage');
-		$event = self::event('$secret', 'm.room.encrypted', [])->withDecryptedContent('m.room.message', ['msgtype' => 'm.image', 'body' => 'cat.jpg', 'url' => 'mxc://example.org/abc'], 'session', 7);
+		$event = self::event('$secret', 'm.room.encrypted', [])->withDecryptedContent('m.room.message', ['msgtype' => 'm.image', 'body' => 'cat.jpg', 'url' => 'mxc://example.org/abc'], 'session', 7, 'senderkey', true);
 
 		$this->service->applyDecrypted($this->room, $this->matrixRoom, $this->eventMaps['$secret'], $event, [], []);
 	}

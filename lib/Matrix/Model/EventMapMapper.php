@@ -115,6 +115,20 @@ class EventMapMapper extends QBMapper {
 		}
 	}
 
+	/**
+	 * Mark the events decrypted with the session as authenticated, once the
+	 * device that created the session sent it itself
+	 */
+	public function markAuthenticated(string $matrixRoomId, string $megolmSession, string $megolmSenderKey): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('authenticated', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL))
+			->where($qb->expr()->eq('matrix_room_id', $qb->createNamedParameter($matrixRoomId)))
+			->andWhere($qb->expr()->eq('megolm_session', $qb->createNamedParameter($megolmSession)))
+			->andWhere($qb->expr()->eq('megolm_sender_key', $qb->createNamedParameter($megolmSenderKey)));
+		$qb->executeStatement();
+	}
+
 	public function deleteForRoom(string $matrixRoomId): void {
 		$qb = $this->db->getQueryBuilder();
 		$qb->delete($this->getTableName())

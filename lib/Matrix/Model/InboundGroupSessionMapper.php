@@ -20,18 +20,36 @@ class InboundGroupSessionMapper extends QBMapper {
 		parent::__construct($db, 'talk_matrix_megolm_in', InboundGroupSession::class);
 	}
 
-	public function find(string $accountId, string $roomId, string $sessionId): ?InboundGroupSession {
+	public function find(string $accountId, string $roomId, string $senderKey, string $sessionId): ?InboundGroupSession {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')
 			->from($this->getTableName())
 			->where($qb->expr()->eq('account_id', $qb->createNamedParameter($accountId)))
 			->andWhere($qb->expr()->eq('room_id', $qb->createNamedParameter($roomId)))
+			->andWhere($qb->expr()->eq('sender_key', $qb->createNamedParameter($senderKey)))
 			->andWhere($qb->expr()->eq('session_id', $qb->createNamedParameter($sessionId)));
 		try {
 			return $this->findEntity($qb);
 		} catch (DoesNotExistException) {
 			return null;
 		}
+	}
+
+	/**
+	 * Sessions with the id from all devices that claim it, authenticated ones first
+	 *
+	 * @return list<InboundGroupSession>
+	 */
+	public function findBySessionId(string $accountId, string $roomId, string $sessionId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('account_id', $qb->createNamedParameter($accountId)))
+			->andWhere($qb->expr()->eq('room_id', $qb->createNamedParameter($roomId)))
+			->andWhere($qb->expr()->eq('session_id', $qb->createNamedParameter($sessionId)))
+			->orderBy('authenticated', 'DESC')
+			->addOrderBy('id', 'ASC');
+		return $this->findEntities($qb);
 	}
 
 	public function deleteForAccount(string $accountId): void {

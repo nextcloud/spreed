@@ -153,16 +153,29 @@ class CryptoService {
 			return null;
 		}
 		$sessionId = $event->content['session_id'] ?? null;
-		$stored = is_string($sessionId) ? $this->inboundGroupSessionMapper->find((string)$account->getId(), $roomId, $sessionId) : null;
-		if ($stored === null) {
+		if (!is_string($sessionId)) {
 			return null;
 		}
-		if ($stored->getSender() === '' && $this->findDevice($account, $client, $event->sender, $stored->getSenderKey()) !== null) {
-			// A forwarded room key belongs to the user that owns the device it was created on
-			$stored->setSender($event->sender);
-			$this->inboundGroupSessionMapper->update($stored);
+		// The sender key of the event is deprecated and may be missing, then every device that claims the session is tried
+		$senderKey = $event->content['sender_key'] ?? null;
+		$candidates = array_filter(
+			$this->inboundGroupSessionMapper->findBySessionId((string)$account->getId(), $roomId, $sessionId),
+			static fn (InboundGroupSession $stored): bool => !is_string($senderKey) || $stored->getSenderKey() === $senderKey,
+		);
+		foreach ($candidates as $stored) {
+			$decrypted = $this->decryptWithSession($account, $client, $roomId, $event, $stored);
+			if ($decrypted !== null) {
+				return $event->withDecryptedContent($decrypted['type'], $decrypted['content'], $sessionId, $decrypted['index'], $stored->getSenderKey(), $stored->getAuthenticated());
+			}
 		}
-		if ($stored->getSender() !== $event->sender) {
+		return null;
+	}
+
+	/**
+	 * @return ?array{type: string, content: array<string, mixed>, index: int}
+	 */
+	protected function decryptWithSession(Account $account, Client $client, string $roomId, Event $event, InboundGroupSession $stored): ?array {
+		if ($stored->getSender() !== '' && $stored->getSender() !== $event->sender) {
 			// The room key was shared by a device of another user
 			$this->logger->warning('Matrix event ' . $event->eventId . ' of ' . $event->sender . ' uses a room key of ' . $stored->getSender());
 			return null;
@@ -175,7 +188,34 @@ class CryptoService {
 			$this->logger->info('Matrix event ' . $event->eventId . ' could not be decrypted: ' . $e->getMessage());
 			return null;
 		}
-		return $event->withDecryptedContent($decrypted['type'], $decrypted['content'], (string)$sessionId, $decrypted['index']);
+
+		if ($stored->getSender() === '') {
+			// A forwarded or backed up room key belongs to the user whose device has both keys the session claims,
+			// it is only bound once a message was decrypted, so garbage events do not bind it to their sender
+			$device = $this->findDevice($account, $client, $event->sender, $stored->getSenderKey());
+			if ($device === null || $stored->getClaimedEd25519() === null || !hash_equals($device->getEd25519(), $stored->getClaimedEd25519())) {
+				$this->logger->warning('Matrix event ' . $event->eventId . ' of ' . $event->sender . ' uses a room key of another device');
+				return null;
+			}
+			$stored->setSender($event->sender);
+			$this->inboundGroupSessionMapper->update($stored);
+		}
+		return $decrypted;
+	}
+
+	/**
+	 * Identity keys of the devices that sent the session themselves
+	 *
+	 * @return list<string>
+	 */
+	public function getAuthenticatedSenderKeys(Account $account, string $roomId, string $sessionId): array {
+		$senderKeys = [];
+		foreach ($this->inboundGroupSessionMapper->findBySessionId((string)$account->getId(), $roomId, $sessionId) as $stored) {
+			if ($stored->getAuthenticated()) {
+				$senderKeys[] = $stored->getSenderKey();
+			}
+		}
+		return $senderKeys;
 	}
 
 	/**
@@ -219,7 +259,7 @@ class CryptoService {
 				$session = OutboundSession::create($this->timeFactory->getTime());
 				$sharedWith = [];
 				// Our own messages can be decrypted when they come back with the sync
-				$this->storeRoomKey($account, $account->getMxid(), $olm->getIdentityKeyBase64(), MegolmEnvelope::roomKeyContent($session, $roomId));
+				$this->storeRoomKey($account, $account->getMxid(), $olm->getIdentityKeyBase64(), $olm->getSigningKeyBase64(), MegolmEnvelope::roomKeyContent($session, $roomId));
 			}
 
 			$missing = array_diff_key($recipients, array_flip($sharedWith));
@@ -359,7 +399,7 @@ class CryptoService {
 			throw new CryptoException('Room key from an unknown device');
 		}
 		if ($payload['type'] === 'm.room_key') {
-			return $this->storeRoomKey($account, $event->sender, $senderKey, $payload['content']);
+			return $this->storeRoomKey($account, $event->sender, $senderKey, $device->getEd25519(), $payload['content']);
 		}
 		// Other devices of the user answer key requests, the device has to be verified with emoji
 		if ($event->sender !== $account->getMxid() || !$device->getVerified()) {
@@ -370,7 +410,9 @@ class CryptoService {
 
 	/**
 	 * A room key that another device of the user or the key backup had, the
-	 * user that shared it originally is only known by the identity key of their device
+	 * user that shared it originally is only known by the keys of their device
+	 * that the key claims. Anyone who can write to the key backup can claim any
+	 * keys, so the session is not authenticated.
 	 *
 	 * @param array<string, mixed> $content m.forwarded_room_key content
 	 * @return ?array{0: string, 1: string} Matrix room id and session id when the key is new or goes back further
@@ -381,7 +423,9 @@ class CryptoService {
 		$sessionId = $content['session_id'] ?? null;
 		$sessionKey = $content['session_key'] ?? null;
 		$senderKey = $content['sender_key'] ?? null;
-		if (($content['algorithm'] ?? null) !== MegolmEnvelope::ALGORITHM || !is_string($roomId) || !is_string($sessionId) || !is_string($sessionKey) || !is_string($senderKey)) {
+		// m.forwarded_room_key names it sender_claimed_ed25519_key, the key backup sender_claimed_keys
+		$claimedEd25519 = $content['sender_claimed_ed25519_key'] ?? (is_array($content['sender_claimed_keys'] ?? null) ? ($content['sender_claimed_keys']['ed25519'] ?? null) : null);
+		if (($content['algorithm'] ?? null) !== MegolmEnvelope::ALGORITHM || !is_string($roomId) || !is_string($sessionId) || !is_string($sessionKey) || !is_string($senderKey) || !is_string($claimedEd25519)) {
 			return null;
 		}
 		$session = InboundSession::fromExportedKey($sessionKey);
@@ -389,9 +433,10 @@ class CryptoService {
 			throw new CryptoException('Forwarded room key does not match the session id');
 		}
 
-		$stored = $this->inboundGroupSessionMapper->find((string)$account->getId(), $roomId, $sessionId);
+		$stored = $this->inboundGroupSessionMapper->find((string)$account->getId(), $roomId, $senderKey, $sessionId);
 		if ($stored !== null) {
-			if ($stored->getSenderKey() !== $senderKey || !$this->isEarlierState($stored, $session)) {
+			// Only an earlier state of the same session is taken, the sender and whether it is authenticated stay
+			if (!$this->isEarlierState($stored, $session)) {
 				return null;
 			}
 		} else {
@@ -399,9 +444,11 @@ class CryptoService {
 			$stored->setAccountId((string)$account->getId());
 			$stored->setRoomId($roomId);
 			$stored->setSessionId($sessionId);
-			// Set when the first message is decrypted, see decryptRoomEvent()
+			// Set when the first message is decrypted, see decryptWithSession()
 			$stored->setSender('');
 			$stored->setSenderKey($senderKey);
+			$stored->setClaimedEd25519($claimedEd25519);
+			$stored->setAuthenticated(false);
 		}
 		$stored->setFirstKnownIndex($session->getFirstKnownIndex());
 		$stored->setPickle($this->crypto->encrypt($session->pickle()));
@@ -427,7 +474,7 @@ class CryptoService {
 			$sessionId = $event->content['session_id'] ?? null;
 			$senderKey = $event->content['sender_key'] ?? null;
 			if (!is_string($sessionId) || isset($requested[$sessionId]) || count($requested) >= self::KEY_REQUESTS
-				|| $this->inboundGroupSessionMapper->find((string)$account->getId(), $roomId, $sessionId) !== null) {
+				|| $this->hasSession($account, $roomId, $sessionId, is_string($senderKey) ? $senderKey : null)) {
 				continue;
 			}
 			$requested[$sessionId] = true;
@@ -451,6 +498,16 @@ class CryptoService {
 			]]], $requestId);
 		}
 		return $roomKeys;
+	}
+
+	/**
+	 * Whether the session is known, from the device of the sender key when the event names one
+	 */
+	protected function hasSession(Account $account, string $roomId, string $sessionId, ?string $senderKey): bool {
+		if ($senderKey !== null) {
+			return $this->inboundGroupSessionMapper->find((string)$account->getId(), $roomId, $senderKey, $sessionId) !== null;
+		}
+		return $this->inboundGroupSessionMapper->findBySessionId((string)$account->getId(), $roomId, $sessionId) !== [];
 	}
 
 	/**
@@ -701,6 +758,10 @@ class CryptoService {
 			if ($device !== null && ($device->getCurve25519() !== $keys->curve25519 || $device->getEd25519() !== $keys->ed25519)) {
 				// Devices never change their keys, so the new keys are not trusted
 				$this->logger->warning('Device ' . $deviceId . ' of ' . $mxid . ' was published with different keys');
+			} elseif ($device === null && array_filter($this->deviceMapper->findByCurve25519((string)$account->getId(), $keys->curve25519), static fn (MatrixDevice $other): bool => $other->getMxid() !== $mxid) !== []) {
+				// The identity key decides whose device sent a room key, so it may not belong to two users
+				$this->logger->warning('Device ' . $deviceId . ' of ' . $mxid . ' was ignored, its identity key is used by a device of another user');
+				continue;
 			} elseif ($device === null) {
 				$device = new MatrixDevice();
 				$device->setAccountId((string)$account->getId());
@@ -844,11 +905,16 @@ class CryptoService {
 	}
 
 	/**
+	 * A room key the device that created it sent over Olm, so the session is
+	 * authenticated. It replaces a forwarded or backed up copy of the session,
+	 * keeping the earlier state when both are the same session.
+	 *
+	 * @param string $ed25519 Signing key of the device
 	 * @param array<string, mixed> $content m.room_key content
-	 * @return ?array{0: string, 1: string} Matrix room id and session id when the key is new
+	 * @return ?array{0: string, 1: string} Matrix room id and session id when the key is new, goes back further or authenticates a copy
 	 * @throws CryptoException
 	 */
-	protected function storeRoomKey(Account $account, string $sender, string $senderKey, array $content): ?array {
+	protected function storeRoomKey(Account $account, string $sender, string $senderKey, string $ed25519, array $content): ?array {
 		$roomId = $content['room_id'] ?? null;
 		$sessionId = $content['session_id'] ?? null;
 		$sessionKey = $content['session_key'] ?? null;
@@ -860,20 +926,29 @@ class CryptoService {
 			throw new CryptoException('Room key does not match the session id');
 		}
 
-		$stored = $this->inboundGroupSessionMapper->find((string)$account->getId(), $roomId, $sessionId);
-		if ($stored !== null) {
+		$stored = $this->inboundGroupSessionMapper->find((string)$account->getId(), $roomId, $senderKey, $sessionId);
+		if ($stored !== null && $stored->getAuthenticated()) {
 			// Only the same device can share an earlier state of the session
-			if ($stored->getSender() !== $sender || $stored->getSenderKey() !== $senderKey || !$this->isEarlierState($stored, $session)) {
+			if ($stored->getSender() !== $sender || !$this->isEarlierState($stored, $session)) {
 				return null;
+			}
+		} elseif ($stored !== null) {
+			// A forwarded or backed up copy, which may also have been made up by whoever can write to the key backup
+			$copy = InboundSession::unpickle($this->crypto->decrypt($stored->getPickle()));
+			if ($copy->isEarlierStateOf($session)) {
+				// The copy goes back further and is proven to be the same session
+				$session = $copy;
 			}
 		} else {
 			$stored = new InboundGroupSession();
 			$stored->setAccountId((string)$account->getId());
 			$stored->setRoomId($roomId);
 			$stored->setSessionId($sessionId);
-			$stored->setSender($sender);
 			$stored->setSenderKey($senderKey);
 		}
+		$stored->setSender($sender);
+		$stored->setClaimedEd25519($ed25519);
+		$stored->setAuthenticated(true);
 		$stored->setFirstKnownIndex($session->getFirstKnownIndex());
 		$stored->setPickle($this->crypto->encrypt($session->pickle()));
 		$stored->getId() === null ? $this->inboundGroupSessionMapper->insert($stored) : $this->inboundGroupSessionMapper->update($stored);
