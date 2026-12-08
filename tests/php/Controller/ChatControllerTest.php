@@ -49,6 +49,10 @@ use OCP\Collaboration\AutoComplete\IManager;
 use OCP\Collaboration\Collaborators\ISearchResult;
 use OCP\Comments\IComment;
 use OCP\EventDispatcher\IEventDispatcher;
+use OCP\Files\File;
+use OCP\Files\FileInfo;
+use OCP\Files\Folder;
+use OCP\Files\NotFoundException;
 use OCP\IL10N;
 use OCP\IRequest;
 use OCP\IUser;
@@ -1411,5 +1415,59 @@ class ChatControllerTest extends TestCase {
 		$expected = new DataResponse($expected, Http::STATUS_OK);
 
 		$this->assertEquals($expected, $response);
+	}
+
+	public static function dataPostAttachmentWithoutStorageWhenCleanupFails(): array {
+		return [
+			'cleaned up by a parallel upload' => [new NotFoundException(), false],
+			'unexpected error' => [new \RuntimeException(), true],
+		];
+	}
+
+	#[DataProvider('dataPostAttachmentWithoutStorageWhenCleanupFails')]
+	public function testPostAttachmentWithoutStorageWhenCleanupFails(\Exception $exception, bool $logged): void {
+		$this->userId = null;
+		$this->recreateChatController();
+
+		$participant = $this->createMock(Participant::class);
+		$participant->method('getAttendee')->willReturn(Attendee::fromRow([
+			'actor_type' => Attendee::ACTOR_GUESTS,
+			'actor_id' => 'guest',
+			'participant_type' => Participant::GUEST,
+		]));
+
+		$guestsFolder = $this->createMock(Folder::class);
+		$uploadFolder = $this->createMock(Folder::class);
+		$uploadFolder->method('getId')->willReturn(23);
+		$file = $this->createMock(File::class);
+		$file->method('getType')->willReturn(FileInfo::TYPE_FILE);
+		$file->method('getParent')->willReturn($uploadFolder);
+		$file->method('getId')->willReturn(42);
+		$file->method('getMimeType')->willReturn('image/jpeg');
+		$uploadFolder->method('get')->with('a.jpg')->willReturn($file);
+
+		$this->talkConfig->method('isConversationSubfoldersEnabled')->willReturn(true);
+		$this->uploadsWithoutStorageService->method('hasOwnStorage')->willReturn(false);
+		$this->uploadsWithoutStorageService->method('getUploadFolders')
+			->willReturn(['guestsFolder' => $guestsFolder, 'draftFolder' => $this->createMock(Folder::class)]);
+		$this->uploadsWithoutStorageService->method('getUploadFolder')->willReturn($uploadFolder);
+		$this->conversationFolderService->method('finalizeUploadedFile')
+			->with($guestsFolder, $file, 'a.jpg')
+			->willReturn(['from' => 'a.jpg', 'to' => 'a.jpg', 'node' => $file]);
+
+		$this->chatManager->expects($this->once())
+			->method('addSystemMessage')
+			->willReturn($this->createMock(IComment::class));
+		$this->uploadsWithoutStorageService->expects($this->once())
+			->method('finishUpload')
+			->with($this->room, $uploadFolder)
+			->willThrowException($exception);
+		$this->logger->expects($logged ? $this->once() : $this->never())->method('warning');
+
+		$this->controller->setRoom($this->room);
+		$this->controller->setParticipant($participant);
+		$response = $this->controller->postAttachmentToRoom('a.jpg', 'ref', '', 'a.jpg', false, 'linktoken');
+
+		$this->assertEquals(new DataResponse(['renames' => [['a.jpg' => 'a.jpg']]], Http::STATUS_OK), $response);
 	}
 }

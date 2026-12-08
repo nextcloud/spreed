@@ -2709,10 +2709,6 @@ class ChatController extends AEnvironmentAwareOCSController {
 		$renameTo = $result['to'];
 		$node = $result['node'];
 
-		if (!$hasOwnStorage) {
-			$this->uploadsWithoutStorageService->finishUpload($this->room, $draftFolder);
-		}
-
 		// Parse talkMetaData for caption, messageType, silent, replyTo, threadId.
 		$metaData = json_decode($talkMetaData, true);
 		$metaData = is_array($metaData) ? $metaData : [];
@@ -2779,6 +2775,16 @@ class ChatController extends AEnvironmentAwareOCSController {
 			$silent,
 			$threadId,
 		);
+
+		if (!$hasOwnStorage) {
+			try {
+				$this->uploadsWithoutStorageService->finishUpload($this->room, $draftFolder);
+			} catch (FileNotFoundException) {
+				// A parallel upload through the same link already cleaned up
+			} catch (\Exception $e) {
+				$this->logger->warning('Could not clean up the upload link of conversation ' . $this->room->getToken(), ['exception' => $e]);
+			}
+		}
 
 		if ($this->room->getObjectType() === Room::OBJECT_TYPE_MATRIX && $node instanceof File) {
 			try {
