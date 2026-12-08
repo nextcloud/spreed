@@ -7,6 +7,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { cloneDeep } from 'es-toolkit'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, test, vi } from 'vitest'
+import { reactive, ref } from 'vue'
 import { createStore } from 'vuex'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
@@ -18,12 +19,14 @@ import IconVideoOutline from 'vue-material-design-icons/VideoOutline.vue'
 import AvatarWrapper from '../../AvatarWrapper/AvatarWrapper.vue'
 import ParticipantItem from './ParticipantItem.vue'
 import router from '../../../__mocks__/router.js'
+import * as useIsInCallModule from '../../../composables/useIsInCall.js'
 import { ATTENDEE, CONVERSATION, PARTICIPANT, WEBINAR } from '../../../constants.ts'
 import storeConfig from '../../../store/storeConfig.js'
 import { useActorStore } from '../../../stores/actor.ts'
 import { useParticipantActivityStore } from '../../../stores/participantActivity.ts'
 import { useTokenStore } from '../../../stores/token.ts'
 import { findNcActionButton, findNcActionText, findNcButton } from '../../../test-helpers.js'
+import { callParticipantCollection } from '../../../utils/webrtc/index.js'
 
 describe('ParticipantItem.vue', () => {
 	const TOKEN = 'XXTOKENXX'
@@ -907,6 +910,77 @@ describe('ParticipantItem.vue', () => {
 				participant.participantType = PARTICIPANT.TYPE.USER
 				await testCannotBan()
 				expect(findNcActionButton(mountParticipant(participant), 'Edit permissions').exists()).toBeFalsy()
+			})
+		})
+		describe('force muting', () => {
+			let model
+
+			beforeEach(() => {
+				model = {
+					attributes: reactive({ nextcloudSessionId: 'session-id-alice' }),
+					forceMute: vi.fn(),
+				}
+				callParticipantCollection.callParticipantModels.push(model)
+				vi.spyOn(useIsInCallModule, 'useIsInCall').mockReturnValue(ref(true))
+				participant.inCall = PARTICIPANT.CALL_FLAG.IN_CALL | PARTICIPANT.CALL_FLAG.WITH_AUDIO
+			})
+
+			afterEach(() => {
+				callParticipantCollection.callParticipantModels.splice(0)
+				vi.mocked(useIsInCallModule.useIsInCall).mockRestore()
+			})
+
+			test('allows moderators to mute participants in the call', async () => {
+				conversation.participantType = PARTICIPANT.TYPE.MODERATOR
+				const wrapper = mountParticipant(participant)
+				const actionButton = findNcActionButton(wrapper, 'Mute')
+				expect(actionButton.exists()).toBeTruthy()
+
+				await actionButton.find('button').trigger('click')
+
+				expect(model.forceMute).toHaveBeenCalled()
+			})
+
+			test('allows moderators to mute owners', () => {
+				conversation.participantType = PARTICIPANT.TYPE.MODERATOR
+				participant.participantType = PARTICIPANT.TYPE.OWNER
+				expect(findNcActionButton(mountParticipant(participant), 'Mute').exists()).toBeTruthy()
+			})
+
+			test('does not allow non-moderators to mute participants', () => {
+				expect(findNcActionButton(mountParticipant(participant), 'Mute').exists()).toBeFalsy()
+			})
+
+			test('does not show mute action when moderator is not in the call', () => {
+				conversation.participantType = PARTICIPANT.TYPE.MODERATOR
+				vi.mocked(useIsInCallModule.useIsInCall).mockReturnValue(ref(false))
+				expect(findNcActionButton(mountParticipant(participant), 'Mute').exists()).toBeFalsy()
+			})
+
+			test('does not show mute action when participant is not in the call', () => {
+				conversation.participantType = PARTICIPANT.TYPE.MODERATOR
+				participant.inCall = PARTICIPANT.CALL_FLAG.DISCONNECTED
+				expect(findNcActionButton(mountParticipant(participant), 'Mute').exists()).toBeFalsy()
+			})
+
+			test('does not show mute action for phone participants', () => {
+				conversation.participantType = PARTICIPANT.TYPE.MODERATOR
+				participant.actorType = ATTENDEE.ACTOR_TYPE.PHONES
+				expect(findNcActionButton(mountParticipant(participant), 'Mute').exists()).toBeFalsy()
+			})
+
+			test('only mutes call participants of the selected participant', async () => {
+				conversation.participantType = PARTICIPANT.TYPE.MODERATOR
+				const otherModel = {
+					attributes: reactive({ nextcloudSessionId: 'session-id-other' }),
+					forceMute: vi.fn(),
+				}
+				callParticipantCollection.callParticipantModels.push(otherModel)
+
+				await findNcActionButton(mountParticipant(participant), 'Mute').find('button').trigger('click')
+
+				expect(model.forceMute).toHaveBeenCalled()
+				expect(otherModel.forceMute).not.toHaveBeenCalled()
 			})
 		})
 		describe('dial-in PIN', () => {

@@ -131,6 +131,17 @@
 			<component :is="actionIcon" :size="20" />
 		</template>
 		<template v-if="showParticipantActions" #actions>
+			<NcActionButton
+				v-if="canForceMute"
+				key="force-mute"
+				closeAfterClick
+				@click="forceMute">
+				<template #icon>
+					<NcIconSvgWrapper :svg="IconMicrophoneOffOutline" :size="20" />
+				</template>
+				{{ t('spreed', 'Mute') }}
+			</NcActionButton>
+			<NcActionSeparator v-if="canForceMute && (attendeePin || canBeModerated || canSendCallNotification || canBePromotedToOwner || canBeDemotedFromOwner)" />
 			<!-- Information and rights -->
 			<NcActionText v-if="attendeePin" :name="t('spreed', 'Dial-in PIN')">
 				<template #icon>
@@ -436,6 +447,7 @@ import { formattedTime } from '../../../utils/formattedTime.ts'
 import { getDisplayNameWithFallback } from '../../../utils/getDisplayName.ts'
 import { readableNumber } from '../../../utils/readableNumber.ts'
 import { getPreloadedUserStatus, getStatusMessage } from '../../../utils/userStatus.ts'
+import { callParticipantCollection } from '../../../utils/webrtc/index.js'
 
 export default {
 	name: 'ParticipantItem',
@@ -917,8 +929,16 @@ export default {
 			return this.canBeModerated && !this.isModerator && this.isLobbyEnabled
 		},
 
+		canForceMute() {
+			return !this.isSelf
+				&& this.isInCall
+				&& !this.isPhoneActor
+				&& this.participant.inCall !== PARTICIPANT.CALL_FLAG.DISCONNECTED
+				&& [PARTICIPANT.TYPE.OWNER, PARTICIPANT.TYPE.MODERATOR].includes(this.currentParticipant.participantType)
+		},
+
 		showParticipantActions() {
-			return this.canBeModerated || this.canSendCallNotification || this.canBePromotedToOwner || this.canBeDemotedFromOwner
+			return this.canForceMute || this.canBeModerated || this.canSendCallNotification || this.canBePromotedToOwner || this.canBeDemotedFromOwner
 		},
 
 		preloadedUserStatus() {
@@ -979,6 +999,14 @@ export default {
 		t,
 
 		formattedTime,
+
+		forceMute() {
+			callParticipantCollection.callParticipantModels
+				.filter((model) => {
+					return this.sessionIds.includes(model.attributes.nextcloudSessionId)
+				})
+				.forEach((model) => model.forceMute())
+		},
 
 		participantTypeIsModerator(participantType) {
 			return [PARTICIPANT.TYPE.OWNER, PARTICIPANT.TYPE.MODERATOR, PARTICIPANT.TYPE.GUEST_MODERATOR].includes(participantType)
