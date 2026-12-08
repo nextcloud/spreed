@@ -47,8 +47,9 @@ class VerificationService {
 	public function start(Account $account, Client $client, string $ourEd25519): SasVerification {
 		return $this->change($account, function () use ($account, $client, $ourEd25519): SasVerification {
 			$current = $this->load($account);
-			if ($current !== null && !$current->isFinished()) {
+			if ($current !== null) {
 				$current->cancel('m.user', 'Replaced by a new verification');
+				// Also sends the cancellation of a verification that timed out
 				$this->send($account, $client, $current);
 			}
 			$transactionId = $this->secureRandom->generate(32, ISecureRandom::CHAR_ALPHANUMERIC);
@@ -160,10 +161,28 @@ class VerificationService {
 		}
 		$verification = SasVerification::unpickle($this->crypto->decrypt($stored));
 		if (!$verification->isFinished() && $verification->startedAt + self::TIMEOUT < $this->timeFactory->getTime()) {
-			$verification->state = SasVerification::STATE_CANCELLED;
-			$verification->cancelReason = 'Timed out';
+			$verification->cancel('m.timeout', 'Timed out');
 		}
 		return $verification;
+	}
+
+	/**
+	 * Tell the other device when the verification timed out, it is called with
+	 * every sync and only writes when there is something to send
+	 *
+	 * @throws MatrixException
+	 */
+	public function sendTimeout(Account $account, Client $client): void {
+		if ($this->load($account)?->hasOutgoing() !== true) {
+			return;
+		}
+		$this->change($account, function () use ($account, $client): ?SasVerification {
+			$verification = $this->load($account);
+			if ($verification !== null) {
+				$this->send($account, $client, $verification);
+			}
+			return $verification;
+		});
 	}
 
 	/**

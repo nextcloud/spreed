@@ -247,6 +247,11 @@ final class SasVerification {
 		$this->outgoing[] = ['type' => 'm.key.verification.cancel', 'content' => ['transaction_id' => $this->transactionId, 'code' => $code, 'reason' => $reason]];
 	}
 
+	/** Whether events are waiting to be sent */
+	public function hasOutgoing(): bool {
+		return $this->outgoing !== [];
+	}
+
 	public function isFinished(): bool {
 		return $this->state === self::STATE_DONE || $this->state === self::STATE_CANCELLED;
 	}

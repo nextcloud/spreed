@@ -158,6 +158,27 @@ class VerificationServiceTest extends TestCase {
 		self::assertSame('Timed out', $verification->cancelReason);
 	}
 
+	public function testTimeoutIsSentOnce(): void {
+		$now = 1000;
+		$this->timeFactory->method('getTime')->willReturnCallback(static function () use (&$now): int {
+			return $now;
+		});
+		$this->service->start($this->account, $this->client, $this->ourKey);
+		$this->handle('m.key.verification.ready', ['from_device' => 'PHONE', 'methods' => ['m.sas.v1'], 'transaction_id' => 'txn']);
+
+		$this->service->sendTimeout($this->account, $this->client);
+		self::assertSame('m.key.verification.start', end($this->sent)['type'], 'Nothing is sent before the timeout');
+
+		$now += VerificationService::TIMEOUT + 1;
+		$this->service->sendTimeout($this->account, $this->client);
+		self::assertSame(['transaction_id' => 'txn', 'code' => 'm.timeout', 'reason' => 'Timed out'], $this->lastSentTo('PHONE', 'm.key.verification.cancel'));
+
+		$count = count($this->sent);
+		$this->service->sendTimeout($this->account, $this->client);
+		self::assertCount($count, $this->sent, 'The timeout is sent once');
+		self::assertSame('Timed out', $this->service->get($this->account)?->cancelReason);
+	}
+
 	public function testCancel(): void {
 		$this->timeFactory->method('getTime')->willReturn(1000);
 		$this->service->start($this->account, $this->client, $this->ourKey);

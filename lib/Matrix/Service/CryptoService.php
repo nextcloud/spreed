@@ -131,6 +131,12 @@ class CryptoService {
 			$this->deviceMapper->markOutdated((string)$account->getId(), $mxid);
 		}
 
+		try {
+			$this->verificationService->sendTimeout($account, $client);
+		} catch (MatrixException $e) {
+			$this->logger->info('The timeout of the verification could not be sent for ' . $account->getMxid(), ['exception' => $e]);
+		}
+
 		$roomKeys = [];
 		foreach ($batch->toDevice as $event) {
 			if (self::isVerification($event->type)) {
