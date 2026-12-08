@@ -295,12 +295,9 @@ class CryptoServiceTest extends TestCase {
 		$this->failUpload = true;
 		$batch = self::batch(['device_one_time_keys_count' => ['signed_curve25519' => 10], 'device_unused_fallback_key_types' => []]);
 
-		try {
-			$this->service->processSync($this->account, $this->client, $batch);
-			self::fail('The upload failed');
-		} catch (MatrixException) {
-		}
+		// The failed upload does not fail the batch, the keys are uploaded with the next one
 		$this->service->processSync($this->account, $this->client, $batch);
+		$this->service->processSync($this->account, $this->client, self::batch());
 
 		self::assertCount(3, $this->uploads);
 		self::assertSame(array_slice($this->uploads[1], 1), array_slice($this->uploads[2], 1), 'The same keys with the same ids');
@@ -336,6 +333,19 @@ class CryptoServiceTest extends TestCase {
 
 		self::assertSame([], $roomKeys);
 		self::assertSame([], $this->groupSessions);
+	}
+
+	public function testReplayedRoomKeyStartsNoNewSession(): void {
+		$ourDevice = $this->bootstrap();
+		$bob = $this->device('@bob:hs', 'BOB');
+		$event = self::roomKeyEvent($bob, '@bob:hs', 'BOB', $ourDevice, OutboundSession::create(0));
+		self::assertCount(1, $this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [$event]]])));
+
+		// The batch is delivered again
+		self::assertSame([], $this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [$event]]])));
+
+		self::assertSame([], $this->toDevice, 'No new Olm session is started with the device');
+		self::assertCount(1, $this->olmSessions);
 	}
 
 	public function testRelabelledMessageStartsNoSession(): void {

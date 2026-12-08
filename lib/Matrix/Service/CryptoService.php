@@ -23,8 +23,10 @@ use OCA\Talk\Matrix\Client\Crypto\Olm\Account as OlmAccount;
 use OCA\Talk\Matrix\Client\Crypto\Olm\Message;
 use OCA\Talk\Matrix\Client\Crypto\Olm\Session;
 use OCA\Talk\Matrix\Client\Crypto\OlmEnvelope;
+use OCA\Talk\Matrix\Client\Crypto\ReplayedMessageException;
 use OCA\Talk\Matrix\Client\Crypto\Verification\SasVerification;
 use OCA\Talk\Matrix\Client\Exception\MatrixException;
+use OCA\Talk\Matrix\Client\Exception\UnknownTokenException;
 use OCA\Talk\Matrix\Client\Model\Event;
 use OCA\Talk\Matrix\Client\Model\SyncBatch;
 use OCA\Talk\Matrix\Model\Account;
@@ -100,7 +102,7 @@ class CryptoService {
 	 * applied: changed devices, room keys and the keys of the device
 	 *
 	 * @return list<array{0: string, 1: string}> Matrix room id and session id of new room keys
-	 * @throws MatrixException when the keys could not be published, so the batch is synced again
+	 * @throws UnknownTokenException
 	 */
 	public function processSync(Account $account, Client $client, SyncBatch $batch): array {
 		if (!$this->isAvailable()) {
@@ -111,7 +113,7 @@ class CryptoService {
 
 	/**
 	 * @return list<array{0: string, 1: string}>
-	 * @throws MatrixException
+	 * @throws UnknownTokenException
 	 */
 	protected function processSyncLocked(Account $account, Client $client, SyncBatch $batch): array {
 		$isNew = $account->getOlmAccount() === null;
@@ -144,7 +146,14 @@ class CryptoService {
 		// Used one-time keys are saved before anything else can fail
 		$this->saveOlmAccount($account, $olm);
 
-		$this->publishKeys($account, $client, $olm, $batch, $isNew);
+		try {
+			$this->publishKeys($account, $client, $olm, $batch, $isNew);
+		} catch (UnknownTokenException $e) {
+			throw $e;
+		} catch (MatrixException $e) {
+			// The keys stay unpublished and are uploaded with the next batch, the room keys of this one are kept
+			$this->logger->warning('Keys of the device could not be published for ' . $account->getMxid(), ['exception' => $e]);
+		}
 		$this->saveOlmAccount($account, $olm);
 		return $roomKeys;
 	}
@@ -428,6 +437,9 @@ class CryptoService {
 
 		try {
 			['plaintext' => $plaintext, 'newSession' => $newSession, 'oneTimeKeyId' => $oneTimeKeyId] = $this->decryptOlm($account, $olm, $event->sender, $senderKey, $ciphertext['type'], $ciphertext['body']);
+		} catch (ReplayedMessageException $e) {
+			// The session works, the batch was only delivered again
+			throw $e;
 		} catch (CryptoException $e) {
 			$this->unwedge($account, $client, $olm, $event->sender, $senderKey);
 			throw $e;
