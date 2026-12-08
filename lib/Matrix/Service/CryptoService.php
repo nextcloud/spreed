@@ -68,9 +68,12 @@ class CryptoService {
 	public const UNWEDGE_INTERVAL = 3600;
 	/** Seconds a one-time key of a rejected message is kept for the next message of the device */
 	public const ONE_TIME_KEY_HOLD = 3600;
+	/** Seconds a room key request is pending, no other request is sent for the session meanwhile */
+	public const KEY_REQUEST_TTL = 24 * 3600;
 
 	private ICache $verifiedCache;
 	private ICache $unwedgeCache;
+	private ICache $keyRequestCache;
 
 	public function __construct(
 		private readonly AccountMapper $accountMapper,
@@ -88,6 +91,7 @@ class CryptoService {
 	) {
 		$this->verifiedCache = $cacheFactory->createDistributed(CachePrefix::MATRIX_VERIFIED);
 		$this->unwedgeCache = $cacheFactory->createDistributed(CachePrefix::MATRIX_UNWEDGE);
+		$this->keyRequestCache = $cacheFactory->createDistributed(CachePrefix::MATRIX_KEY_REQUEST);
 	}
 
 	/**
@@ -142,6 +146,7 @@ class CryptoService {
 				$roomKeys[] = $roomKey;
 			}
 		}
+		$this->cancelKeyRequests($account, $client, $roomKeys);
 		$olm->removeHeldOneTimeKeys($this->timeFactory->getTime() - self::ONE_TIME_KEY_HOLD);
 		// Used one-time keys are saved before anything else can fail
 		$this->saveOlmAccount($account, $olm);
@@ -561,6 +566,11 @@ class CryptoService {
 					continue;
 				}
 			}
+			$cacheKey = self::keyRequestCacheKey($account, $roomId, $sessionId);
+			if ($this->keyRequestCache->get($cacheKey) !== null) {
+				// Asked already, the other devices answer when they get the key
+				continue;
+			}
 			$requestId = $this->secureRandom->generate(24, ISecureRandom::CHAR_ALPHANUMERIC);
 			$body = ['algorithm' => MegolmEnvelope::ALGORITHM, 'room_id' => $roomId, 'session_id' => $sessionId];
 			if (is_string($senderKey)) {
@@ -572,8 +582,49 @@ class CryptoService {
 				'request_id' => $requestId,
 				'requesting_device_id' => $account->getDeviceId(),
 			]]], $requestId);
+			$this->keyRequestCache->set($cacheKey, json_encode([
+				'id' => $requestId,
+				'sender' => $event->sender,
+				'senderKey' => is_string($senderKey) ? $senderKey : null,
+				'index' => self::messageIndex($event->content['ciphertext'] ?? null),
+			], JSON_THROW_ON_ERROR), self::KEY_REQUEST_TTL);
 		}
+		$this->cancelKeyRequests($account, $client, $roomKeys);
 		return $roomKeys;
+	}
+
+	/**
+	 * Tell the other devices of the user that the room keys arrived, so they
+	 * do not answer the requests for them anymore. A later state of the
+	 * session or a copy of another device does not answer the request.
+	 *
+	 * @param list<array{0: string, 1: string}> $roomKeys Matrix room id and session id of new room keys
+	 */
+	protected function cancelKeyRequests(Account $account, Client $client, array $roomKeys): void {
+		foreach ($roomKeys as [$roomId, $sessionId]) {
+			$cacheKey = self::keyRequestCacheKey($account, $roomId, $sessionId);
+			$cached = $this->keyRequestCache->get($cacheKey);
+			$request = is_string($cached) ? json_decode($cached, true) : null;
+			if (!is_array($request) || !is_string($request['id'] ?? null)
+				|| !$this->hasSession($account, $roomId, $sessionId, (string)$request['sender'], $request['senderKey'] ?? null, $request['index'] ?? null)) {
+				continue;
+			}
+			$requestId = $request['id'];
+			try {
+				$client->sendToDevice('m.room_key_request', [$account->getMxid() => ['*' => [
+					'action' => 'request_cancellation',
+					'request_id' => $requestId,
+					'requesting_device_id' => $account->getDeviceId(),
+				]]], $this->secureRandom->generate(24, ISecureRandom::CHAR_ALPHANUMERIC));
+				$this->keyRequestCache->remove($cacheKey);
+			} catch (MatrixException $e) {
+				$this->logger->info('Room key request ' . $requestId . ' could not be cancelled', ['exception' => $e]);
+			}
+		}
+	}
+
+	protected static function keyRequestCacheKey(Account $account, string $roomId, string $sessionId): string {
+		return $account->getId() . '/' . hash('sha256', $roomId . '/' . $sessionId);
 	}
 
 	/**
@@ -663,7 +714,7 @@ class CryptoService {
 		$this->accountMapper->update($account);
 
 		$sessions = $client->getRoomKeys($version['version']);
-		return $this->lock->run('crypto/' . $account->getId(), function () use ($account, $backupKey, $sessions): array {
+		return $this->lock->run('crypto/' . $account->getId(), function () use ($account, $client, $backupKey, $sessions): array {
 			$roomKeys = [];
 			foreach ($sessions as $roomId => $roomSessions) {
 				foreach ($roomSessions as $sessionId => $data) {
@@ -673,6 +724,7 @@ class CryptoService {
 					}
 				}
 			}
+			$this->cancelKeyRequests($account, $client, $roomKeys);
 			return $roomKeys;
 		});
 	}

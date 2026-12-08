@@ -838,6 +838,63 @@ class CryptoServiceTest extends TestCase {
 		], $messages['@alice:hs']['*']);
 	}
 
+	public function testRoomKeyIsRequestedOnce(): void {
+		$this->bootstrap();
+		$event = new Event('$1', 'm.room.encrypted', '@bob:hs', ['session_id' => 'missing', 'sender_key' => 'bobkey']);
+
+		$this->service->requestRoomKeys($this->account, $this->client, '!room:hs', [$event]);
+		$this->service->requestRoomKeys($this->account, $this->client, '!room:hs', [$event]);
+		self::assertCount(1, $this->toDevice, 'The request is pending');
+
+		$this->service->requestRoomKeys($this->account, $this->client, '!other:hs', [$event]);
+		self::assertCount(2, $this->toDevice, 'The session of another room is requested');
+	}
+
+	public function testRoomKeyRequestIsCancelledWhenTheKeyArrives(): void {
+		$ourDevice = $this->bootstrap();
+		$bob = $this->device('@bob:hs', 'BOB');
+		$outbound = OutboundSession::create(0);
+		$keyEvent = self::roomKeyEvent($bob, '@bob:hs', 'BOB', $ourDevice, $outbound);
+		$this->service->requestRoomKeys($this->account, $this->client, '!room:hs', [self::roomEvent($bob, $outbound, '@bob:hs', 'Hello')]);
+		self::assertCount(1, $this->toDevice);
+
+		$this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [$keyEvent]]]));
+
+		self::assertCount(2, $this->toDevice);
+		[$type, $messages] = $this->toDevice[1];
+		self::assertSame('m.room_key_request', $type);
+		self::assertSame([
+			'action' => 'request_cancellation',
+			'request_id' => 'txn',
+			'requesting_device_id' => 'ALICE',
+		], $messages['@alice:hs']['*']);
+
+		$this->service->requestRoomKeys($this->account, $this->client, '!room:hs', [self::roomEvent($bob, OutboundSession::create(0), '@bob:hs', 'Hello')]);
+		self::assertCount(3, $this->toDevice, 'Another session is requested again');
+	}
+
+	public function testRoomKeyWithoutRequestSendsNoCancellation(): void {
+		$ourDevice = $this->bootstrap();
+		$bob = $this->device('@bob:hs', 'BOB');
+
+		$this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [self::roomKeyEvent($bob, '@bob:hs', 'BOB', $ourDevice, OutboundSession::create(0))]]]));
+
+		self::assertSame([], $this->toDevice);
+	}
+
+	public function testRequestForEarlierStateIsNotCancelledByLaterKey(): void {
+		$ourDevice = $this->bootstrap();
+		$bob = $this->device('@bob:hs', 'BOB');
+		$outbound = OutboundSession::create(0);
+		$early = self::roomEvent($bob, $outbound, '@bob:hs', 'Before the device was added');
+		$this->service->requestRoomKeys($this->account, $this->client, '!room:hs', [$early]);
+
+		// Bob shares the session from the next message on
+		$this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [self::roomKeyEvent($bob, '@bob:hs', 'BOB', $ourDevice, $outbound)]]]));
+
+		self::assertCount(1, $this->toDevice, 'The request stays, the key does not decrypt the message');
+	}
+
 	/**
 	 * The secret storage with the backup key, as Matrix clients set it up
 	 */
