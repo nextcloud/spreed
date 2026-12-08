@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\Talk\Service;
 
+use OCA\Talk\AppInfo\Application;
 use OCA\Talk\Config;
 use OCA\Talk\Exceptions\RoomProperty\UploadsWithoutStorageException;
 use OCA\Talk\Model\Attendee;
@@ -27,6 +28,7 @@ use OCP\Files\NotFoundException;
 use OCP\Files\NotPermittedException;
 use OCP\IRequest;
 use OCP\IUserManager;
+use OCP\L10N\IFactory;
 use OCP\Security\Events\GenerateSecurePasswordEvent;
 use OCP\Security\ISecureRandom;
 use OCP\Security\PasswordContext;
@@ -61,6 +63,7 @@ class UploadsWithoutStorageService {
 		private readonly IRequest $request,
 		private readonly IUserManager $userManager,
 		private readonly UploadLinkMapper $uploadLinkMapper,
+		private readonly IFactory $l10nFactory,
 	) {
 	}
 
@@ -201,7 +204,7 @@ class UploadsWithoutStorageService {
 			->setPermissions(Constants::PERMISSION_CREATE)
 			->setSharedBy($ownerId)
 			->setShareOwner($ownerId)
-			->setLabel($this->getUploadLinkLabel($room, $uploader->getAttendee()->getId()))
+			->setLabel($this->getUploadLinkLabel($ownerId, $uploader->getAttendee()))
 			->setExpirationDate($expiration)
 			->setPassword($password);
 		$share = $this->shareManager->createShare($share);
@@ -299,8 +302,12 @@ class UploadsWithoutStorageService {
 		$this->uploadLinkMapper->delete($uploadLink);
 	}
 
-	private function getUploadLinkLabel(Room $room, int $attendeeId): string {
-		return 'Talk upload ' . $room->getToken() . ' ' . $attendeeId;
+	/**
+	 * Name of the link in the share list of the owner, who sees it inside the conversation folder
+	 */
+	private function getUploadLinkLabel(string $ownerId, Attendee $uploader): string {
+		$l = $this->l10nFactory->get(Application::APP_ID, $this->l10nFactory->getUserLanguage($this->userManager->get($ownerId)));
+		return $l->t('Upload by %s', [$uploader->getDisplayName() ?: $l->t('Guest')]);
 	}
 
 	/**

@@ -30,9 +30,11 @@ use OCP\Files\IUserFolder;
 use OCP\Files\NotEnoughSpaceException;
 use OCP\Files\NotFoundException;
 use OCP\Files\NotPermittedException;
+use OCP\IL10N;
 use OCP\IRequest;
 use OCP\IUser;
 use OCP\IUserManager;
+use OCP\L10N\IFactory;
 use OCP\Security\ISecureRandom;
 use OCP\Security\RateLimiting\ILimiter;
 use OCP\Share\Exceptions\GenericShareException;
@@ -55,6 +57,7 @@ class UploadsWithoutStorageServiceTest extends TestCase {
 	protected IRequest&MockObject $request;
 	protected IUserManager&MockObject $userManager;
 	protected UploadLinkMapper&MockObject $uploadLinkMapper;
+	protected IFactory&MockObject $l10nFactory;
 	protected UploadsWithoutStorageService $service;
 
 	#[\Override]
@@ -71,6 +74,10 @@ class UploadsWithoutStorageServiceTest extends TestCase {
 		$this->request = $this->createMock(IRequest::class);
 		$this->userManager = $this->createMock(IUserManager::class);
 		$this->uploadLinkMapper = $this->createMock(UploadLinkMapper::class);
+		$this->l10nFactory = $this->createMock(IFactory::class);
+		$l = $this->createMock(IL10N::class);
+		$l->method('t')->willReturnCallback(fn (string $text, array $parameters = []): string => vsprintf($text, $parameters));
+		$this->l10nFactory->method('get')->willReturn($l);
 
 		$secureRandom = $this->createMock(ISecureRandom::class);
 		$secureRandom->method('generate')->willReturn('password');
@@ -88,6 +95,7 @@ class UploadsWithoutStorageServiceTest extends TestCase {
 			$this->request,
 			$this->userManager,
 			$this->uploadLinkMapper,
+			$this->l10nFactory,
 		);
 	}
 
@@ -331,7 +339,7 @@ class UploadsWithoutStorageServiceTest extends TestCase {
 		$share->expects($this->once())->method('setPermissions')->with(Constants::PERMISSION_CREATE)->willReturnSelf();
 		$share->expects($this->once())->method('setSharedBy')->with('alice')->willReturnSelf();
 		$share->expects($this->once())->method('setShareOwner')->with('alice')->willReturnSelf();
-		$share->expects($this->once())->method('setLabel')->with('Talk upload abcdef 7')->willReturnSelf();
+		$share->expects($this->once())->method('setLabel')->with('Upload by Guest')->willReturnSelf();
 		$share->expects($this->once())->method('setExpirationDate')->with(new \DateTime('2026-11-20 12:00:00'))->willReturnSelf();
 		$share->expects($this->once())->method('setPassword')->with('password')->willReturnSelf();
 		$share->method('getToken')->willReturn('linktoken');
@@ -356,7 +364,7 @@ class UploadsWithoutStorageServiceTest extends TestCase {
 
 	public function testCreateUploadLinkCountsUsersPerAccount(): void {
 		$user = $this->createUser('bob', 0);
-		$this->userManager->method('get')->with('bob')->willReturn($user);
+		$this->userManager->method('get')->willReturnMap([['bob', $user], ['alice', null]]);
 		$this->limiter->expects($this->once())
 			->method('registerUserRequest')
 			->with('talk-uploads-without-storage', 30, 3600, $user);
@@ -364,7 +372,8 @@ class UploadsWithoutStorageServiceTest extends TestCase {
 
 		$this->timeFactory->method('getDateTime')->willReturn(new \DateTime());
 		$share = $this->createMock(IShare::class);
-		foreach (['setNode', 'setShareType', 'setPermissions', 'setSharedBy', 'setShareOwner', 'setLabel', 'setExpirationDate', 'setPassword'] as $setter) {
+		$share->expects($this->once())->method('setLabel')->with('Upload by Bob')->willReturnSelf();
+		foreach (['setNode', 'setShareType', 'setPermissions', 'setSharedBy', 'setShareOwner', 'setExpirationDate', 'setPassword'] as $setter) {
 			$share->method($setter)->willReturnSelf();
 		}
 		$this->shareManager->method('newShare')->willReturn($share);
@@ -374,7 +383,9 @@ class UploadsWithoutStorageServiceTest extends TestCase {
 
 		$draftFolder = $this->createMock(Folder::class);
 		$draftFolder->method('newFolder')->willReturn($this->createUploadFolder());
-		$this->service->createUploadLink($this->createParticipant(Attendee::ACTOR_USERS, 'bob'), $this->createRoom(42), $draftFolder);
+		$participant = $this->createParticipant(Attendee::ACTOR_USERS, 'bob');
+		$participant->getAttendee()->setDisplayName('Bob');
+		$this->service->createUploadLink($participant, $this->createRoom(42), $draftFolder);
 	}
 
 	public function testGetUploadFolder(): void {
