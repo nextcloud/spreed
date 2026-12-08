@@ -17,6 +17,7 @@ use OCA\Talk\Matrix\Model\AccountMapper;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Security\ICrypto;
 use OCP\Security\ISecureRandom;
+use Psr\Log\LoggerInterface;
 
 /**
  * Emoji verification of the device of the server with another device of the
@@ -33,6 +34,7 @@ class VerificationService {
 		private readonly ExclusiveLock $lock,
 		private readonly ITimeFactory $timeFactory,
 		private readonly ISecureRandom $secureRandom,
+		private readonly LoggerInterface $logger,
 	) {
 	}
 
@@ -104,19 +106,48 @@ class VerificationService {
 	 *
 	 * @param array<string, mixed> $content
 	 * @param \Closure(string): ?string $deviceEd25519 Signing key of a device of the user
+	 * @param ?\Closure(): list<string> $deviceIds Device ids of the user, the request went to all of them
 	 * @return ?SasVerification The state after the event was applied, for the caller to react on STATE_DONE
 	 * @throws MatrixException
 	 */
-	public function handle(Account $account, Client $client, string $type, array $content, \Closure $deviceEd25519): ?SasVerification {
-		return $this->change($account, function () use ($account, $client, $type, $content, $deviceEd25519): ?SasVerification {
+	public function handle(Account $account, Client $client, string $type, array $content, \Closure $deviceEd25519, ?\Closure $deviceIds = null): ?SasVerification {
+		return $this->change($account, function () use ($account, $client, $type, $content, $deviceEd25519, $deviceIds): ?SasVerification {
 			$verification = $this->load($account);
 			if ($verification === null || ($content['transaction_id'] ?? null) !== $verification->transactionId) {
 				return $verification;
 			}
+			$wasRequested = $verification->state === SasVerification::STATE_REQUESTED;
 			$verification->handle($type, $content, $deviceEd25519);
 			$this->send($account, $client, $verification);
+			if ($wasRequested && $verification->theirDeviceId !== null && !$verification->isFinished() && $deviceIds !== null) {
+				$this->cancelOthers($account, $client, $verification, $deviceIds());
+			}
 			return $verification;
 		});
+	}
+
+	/**
+	 * Another device answered the request, the other devices that got it stop showing it
+	 *
+	 * @param list<string> $deviceIds
+	 */
+	protected function cancelOthers(Account $account, Client $client, SasVerification $verification, array $deviceIds): void {
+		$content = ['transaction_id' => $verification->transactionId, 'code' => 'm.accepted', 'reason' => 'Verification was accepted by another device'];
+		$messages = [];
+		foreach ($deviceIds as $deviceId) {
+			if ($deviceId !== $verification->theirDeviceId && $deviceId !== $account->getDeviceId()) {
+				$messages[$deviceId] = $content;
+			}
+		}
+		if ($messages === []) {
+			return;
+		}
+		try {
+			$client->sendToDevice('m.key.verification.cancel', [$account->getMxid() => $messages], $this->secureRandom->generate(24, ISecureRandom::CHAR_ALPHANUMERIC));
+		} catch (MatrixException $e) {
+			// The verification goes on, the other devices only keep showing the request until it times out
+			$this->logger->info('Other devices were not told that the verification was accepted', ['exception' => $e]);
+		}
 	}
 
 	/**

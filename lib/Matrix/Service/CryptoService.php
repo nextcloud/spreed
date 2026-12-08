@@ -791,7 +791,11 @@ class CryptoService {
 				?? null;
 		};
 		try {
-			$verification = $this->verificationService->handle($account, $client, $type, $content, fn (string $deviceId): ?string => $findDevice($deviceId)?->getEd25519());
+			$verification = $this->verificationService->handle(
+				$account, $client, $type, $content,
+				fn (string $deviceId): ?string => $findDevice($deviceId)?->getEd25519(),
+				fn (): array => array_map('strval', array_keys($this->getDevices($account, $client, [$account->getMxid()])[$account->getMxid()])),
+			);
 			if ($verification?->state !== SasVerification::STATE_DONE) {
 				return;
 			}
