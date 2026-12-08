@@ -314,7 +314,7 @@ export type components = {
                     /** @description Whether images are uploaded in original quality by default */
                     "default-original-quality": boolean;
                     /** @description Whether moderators can let participants without storage upload files */
-                    "guests-upload": boolean;
+                    "guest-uploads": boolean;
                 };
                 call: {
                     /** @description Whether calls are enabled */

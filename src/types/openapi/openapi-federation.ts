@@ -182,7 +182,7 @@ export type components = {
                     /** @description Whether images are uploaded in original quality by default */
                     "default-original-quality": boolean;
                     /** @description Whether moderators can let participants without storage upload files */
-                    "guests-upload": boolean;
+                    "guest-uploads": boolean;
                 };
                 call: {
                     /** @description Whether calls are enabled */
@@ -867,7 +867,7 @@ export type components = {
              * @description Required capability: `mute-conversations`. Timestamp until the conversation is muted, i.e. not receiving chat notifications
              */
             muteUntil: number;
-            /** @description Required capability: `config => attachments => guests-upload`. Whether participants without storage can upload files into the storage of a moderator */
+            /** @description Required capability: `config => attachments => guest-uploads`. Whether participants without storage can upload files into the storage of a moderator */
             guestUploads: boolean;
         };
         RoomLastMessage: components["schemas"]["ChatMessage"] | components["schemas"]["ChatProxyMessage"];

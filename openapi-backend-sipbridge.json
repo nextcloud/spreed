@@ -120,7 +120,7 @@
                                     "conversation-subfolders",
                                     "default-allow-edit",
                                     "default-original-quality",
-                                    "guests-upload"
+                                    "guest-uploads"
                                 ],
                                 "properties": {
                                     "allowed": {
@@ -143,7 +143,7 @@
                                         "type": "boolean",
                                         "description": "Whether images are uploaded in original quality by default"
                                     },
-                                    "guests-upload": {
+                                    "guest-uploads": {
                                         "type": "boolean",
                                         "description": "Whether moderators can let participants without storage upload files"
                                     }
@@ -1015,7 +1015,7 @@
                     "hasScheduledMessages",
                     "attributes",
                     "muteUntil",
-                    "uploadsWithoutStorage"
+                    "guestUploads"
                 ],
                 "properties": {
                     "actorId": {
@@ -1342,9 +1342,9 @@
                         "format": "int64",
                         "description": "Required capability: `mute-conversations`. Timestamp until the conversation is muted, i.e. not receiving chat notifications"
                     },
-                    "uploadsWithoutStorage": {
+                    "guestUploads": {
                         "type": "boolean",
-                        "description": "Required capability: `config => attachments => guests-upload`. Whether participants without storage can upload files into the storage of a moderator"
+                        "description": "Required capability: `config => attachments => guest-uploads`. Whether participants without storage can upload files into the storage of a moderator"
                     }
                 }
             },

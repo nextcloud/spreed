@@ -316,7 +316,7 @@
                                     "conversation-subfolders",
                                     "default-allow-edit",
                                     "default-original-quality",
-                                    "guests-upload"
+                                    "guest-uploads"
                                 ],
                                 "properties": {
                                     "allowed": {
@@ -339,7 +339,7 @@
                                         "type": "boolean",
                                         "description": "Whether images are uploaded in original quality by default"
                                     },
-                                    "guests-upload": {
+                                    "guest-uploads": {
                                         "type": "boolean",
                                         "description": "Whether moderators can let participants without storage upload files"
                                     }
@@ -2357,7 +2357,7 @@
                     "hasScheduledMessages",
                     "attributes",
                     "muteUntil",
-                    "uploadsWithoutStorage"
+                    "guestUploads"
                 ],
                 "properties": {
                     "actorId": {
@@ -2684,9 +2684,9 @@
                         "format": "int64",
                         "description": "Required capability: `mute-conversations`. Timestamp until the conversation is muted, i.e. not receiving chat notifications"
                     },
-                    "uploadsWithoutStorage": {
+                    "guestUploads": {
                         "type": "boolean",
-                        "description": "Required capability: `config => attachments => guests-upload`. Whether participants without storage can upload files into the storage of a moderator"
+                        "description": "Required capability: `config => attachments => guest-uploads`. Whether participants without storage can upload files into the storage of a moderator"
                     }
                 }
             },
@@ -12834,7 +12834,7 @@
             "post": {
                 "operationId": "chat-probe-attachment-folder",
                 "summary": "Prepare the conversation attachment folder and probe filename conflicts",
-                "description": "Creates the caller's conversation subfolder (and the room share) if not yet present, then creates or returns a Draft folder for staging uploads. Simulates the rename-on-conflict logic for each requested filename without requiring the files to already exist.\nThe returned `folder` is the Draft path — a staging area that is NOT shared with the room, so other participants cannot see in-progress uploads or files from aborted messages. Files are moved into the shared subfolder atomically when the attachment endpoint is called.\nRecommended client flow: 1. Call this endpoint to obtain the Draft folder path and predicted final names. 2. Display the predicted names as accessibility placeholders immediately. 3. Upload each file to a random temporary name (e.g. a UUID) inside the returned Draft folder — do NOT upload to the predicted final name. 4. Call the attachment endpoint with the temp path as `filePath` and the original desired name as `fileName`. The server moves the file from Draft into the shared subfolder, resolves any conflicts, and posts the message.\nGuests, email guests and users with a quota of 0 get a temporary upload link instead, when a moderator allowed uploads without storage: PUT the file to `public.php/dav/files/{uploadToken}/{file name}`.",
+                "description": "Creates the caller's conversation subfolder (and the room share) if not yet present, then creates or returns a Draft folder for staging uploads. Simulates the rename-on-conflict logic for each requested filename without requiring the files to already exist.\nThe returned `folder` is the Draft path — a staging area that is NOT shared with the room, so other participants cannot see in-progress uploads or files from aborted messages. Files are moved into the shared subfolder atomically when the attachment endpoint is called.\nRecommended client flow: 1. Call this endpoint to obtain the Draft folder path and predicted final names. 2. Display the predicted names as accessibility placeholders immediately. 3. Upload each file to a random temporary name (e.g. a UUID) inside the returned Draft folder — do NOT upload to the predicted final name. 4. Call the attachment endpoint with the temp path as `filePath` and the original desired name as `fileName`. The server moves the file from Draft into the shared subfolder, resolves any conflicts, and posts the message.\nGuests, email guests and users with a quota of 0 get a temporary upload link instead, when a moderator allowed guest uploads: PUT the file to `public.php/dav/files/{uploadToken}/{file name}`.",
                 "tags": [
                     "chat"
                 ],
@@ -12966,7 +12966,7 @@
                         }
                     },
                     "403": {
-                        "description": "Uploads without storage are not allowed in this conversation",
+                        "description": "Guest uploads are not allowed in this conversation",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -13004,7 +13004,7 @@
                         }
                     },
                     "429": {
-                        "description": "Too many uploads without storage",
+                        "description": "Too many guest uploads",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -13488,7 +13488,7 @@
                         }
                     },
                     "403": {
-                        "description": "Uploads without storage are not allowed in this conversation",
+                        "description": "Guest uploads are not allowed in this conversation",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -28878,11 +28878,11 @@
                 }
             }
         },
-        "/ocs/v2.php/apps/spreed/api/{apiVersion}/room/{token}/uploads-without-storage": {
+        "/ocs/v2.php/apps/spreed/api/{apiVersion}/room/{token}/guest-uploads": {
             "put": {
-                "operationId": "room-set-uploads-without-storage",
+                "operationId": "room-set-guest-uploads",
                 "summary": "Allow or stop uploads of guests, email guests and users with a quota of 0",
-                "description": "Their files are stored in the Guests folder of the moderator who allowed it.\nRequired capability: `config => attachments => guests-upload`",
+                "description": "Their files are stored in the Guests folder of the moderator who allowed it.\nRequired capability: `config => attachments => guest-uploads`",
                 "tags": [
                     "room"
                 ],
@@ -29008,6 +29008,7 @@
                                                             "enum": [
                                                                 "breakout-room",
                                                                 "federated",
+                                                                "folder",
                                                                 "matrix",
                                                                 "storage",
                                                                 "type",
@@ -29054,9 +29055,9 @@
                 }
             },
             "get": {
-                "operationId": "room-get-uploads-without-storage",
+                "operationId": "room-get-guest-uploads",
                 "summary": "Get the moderator whose Guests folder stores uploads of participants without storage",
-                "description": "Required capability: `config => attachments => guests-upload`",
+                "description": "Required capability: `config => attachments => guest-uploads`",
                 "tags": [
                     "room"
                 ],
@@ -29146,7 +29147,7 @@
                         }
                     },
                     "404": {
-                        "description": "Uploads without storage are off",
+                        "description": "Guest uploads are off",
                         "content": {
                             "application/json": {
                                 "schema": {

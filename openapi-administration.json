@@ -146,7 +146,7 @@
                                     "conversation-subfolders",
                                     "default-allow-edit",
                                     "default-original-quality",
-                                    "guests-upload"
+                                    "guest-uploads"
                                 ],
                                 "properties": {
                                     "allowed": {
@@ -169,7 +169,7 @@
                                         "type": "boolean",
                                         "description": "Whether images are uploaded in original quality by default"
                                     },
-                                    "guests-upload": {
+                                    "guest-uploads": {
                                         "type": "boolean",
                                         "description": "Whether moderators can let participants without storage upload files"
                                     }

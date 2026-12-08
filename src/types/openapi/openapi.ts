@@ -1775,13 +1775,13 @@ export type paths = {
         };
         /**
          * Get the moderator whose Guests folder stores uploads of participants without storage
-         * @description Required capability: `config => attachments => guests-upload`
+         * @description Required capability: `config => attachments => guest-uploads`
          */
         get: operations["room-get-guest-uploads"];
         /**
          * Allow or stop uploads of guests, email guests and users with a quota of 0
          * @description Their files are stored in the Guests folder of the moderator who allowed it.
-         *     Required capability: `config => attachments => guests-upload`
+         *     Required capability: `config => attachments => guest-uploads`
          */
         put: operations["room-set-guest-uploads"];
         post?: never;
@@ -2468,7 +2468,7 @@ export type components = {
                     /** @description Whether images are uploaded in original quality by default */
                     "default-original-quality": boolean;
                     /** @description Whether moderators can let participants without storage upload files */
-                    "guests-upload": boolean;
+                    "guest-uploads": boolean;
                 };
                 call: {
                     /** @description Whether calls are enabled */
@@ -3584,7 +3584,7 @@ export type components = {
              * @description Required capability: `mute-conversations`. Timestamp until the conversation is muted, i.e. not receiving chat notifications
              */
             muteUntil: number;
-            /** @description Required capability: `config => attachments => guests-upload`. Whether participants without storage can upload files into the storage of a moderator */
+            /** @description Required capability: `config => attachments => guest-uploads`. Whether participants without storage can upload files into the storage of a moderator */
             guestUploads: boolean;
         };
         RoomLastMessage: components["schemas"]["ChatMessage"] | components["schemas"]["ChatProxyMessage"];
@@ -14053,7 +14053,7 @@ export interface operations {
                             meta: components["schemas"]["OCSMeta"];
                             data: {
                                 /** @enum {string} */
-                                error: "breakout-room" | "federated" | "matrix" | "storage" | "type" | "unavailable";
+                                error: "breakout-room" | "federated" | "folder" | "matrix" | "storage" | "type" | "unavailable";
                             };
                         };
                     };
