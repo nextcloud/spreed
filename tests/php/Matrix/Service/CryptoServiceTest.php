@@ -742,6 +742,44 @@ class CryptoServiceTest extends TestCase {
 		self::assertSame([], $this->groupSessions);
 	}
 
+	public function testForwardedRoomKeyFromCrossSignedDevice(): void {
+		$ourDevice = $this->bootstrap();
+		$phone = $this->device('@alice:hs', 'PHONE');
+		[$bob, $outbound, $content] = $this->forwardedRoomKeyOfBob();
+		$this->account->setMasterKey($this->crossSign($this->published['@alice:hs']['PHONE']));
+
+		$roomKeys = $this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [self::toDeviceEvent($phone, '@alice:hs', 'PHONE', $ourDevice, 'm.forwarded_room_key', $content)]]]));
+
+		self::assertSame([['!room:hs', $outbound->getId()]], $roomKeys);
+		self::assertFalse($this->devices['@alice:hs/PHONE']->getVerified(), 'Cross-signing is checked again for every key');
+		self::assertSame('Hello', $this->service->decryptRoomEvent($this->account, $this->client, '!room:hs', self::roomEvent($bob, $outbound, '@bob:hs', 'Hello'))?->getBody());
+	}
+
+	public function testForwardedRoomKeyFromDeviceCrossSignedWithoutPinnedMasterKey(): void {
+		$ourDevice = $this->bootstrap();
+		$phone = $this->device('@alice:hs', 'PHONE');
+		[, , $content] = $this->forwardedRoomKeyOfBob();
+		// The homeserver could have published these cross-signing keys
+		$this->crossSign($this->published['@alice:hs']['PHONE']);
+
+		$roomKeys = $this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [self::toDeviceEvent($phone, '@alice:hs', 'PHONE', $ourDevice, 'm.forwarded_room_key', $content)]]]));
+
+		self::assertSame([], $roomKeys);
+		self::assertSame([], $this->groupSessions);
+	}
+
+	public function testForwardedRoomKeyFromDeviceWhoseOtherKeyIsCrossSigned(): void {
+		$ourDevice = $this->bootstrap();
+		$phone = $this->device('@alice:hs', 'PHONE');
+		[, , $content] = $this->forwardedRoomKeyOfBob();
+		// A device with the same id but other keys is cross-signed
+		$this->account->setMasterKey($this->crossSign(OlmAccount::create()->deviceKeys('@alice:hs', 'PHONE')));
+
+		$roomKeys = $this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [self::toDeviceEvent($phone, '@alice:hs', 'PHONE', $ourDevice, 'm.forwarded_room_key', $content)]]]));
+
+		self::assertSame([], $roomKeys);
+	}
+
 	public function testForwardedRoomKeyFromOtherUser(): void {
 		$ourDevice = $this->bootstrap();
 		[$bob, , $content] = $this->forwardedRoomKeyOfBob();

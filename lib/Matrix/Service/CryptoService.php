@@ -320,19 +320,29 @@ class CryptoService {
 	}
 
 	/**
-	 * Whether the device is cross-signed by the user. The chain starts at the
-	 * master key that another device of the user verified with SAS, the
-	 * homeserver could publish its own cross-signing keys otherwise.
+	 * Whether the device of the server is cross-signed by the user
 	 */
 	protected function checkVerified(Account $account, Client $client): bool {
+		$ownKey = $this->getSigningKey($account);
+		return $ownKey !== null && $this->isCrossSigned($account, $client, $account->getDeviceId(), $ownKey);
+	}
+
+	/**
+	 * Whether a device of the user is cross-signed. The chain starts at the
+	 * master key that another device of the user verified with SAS, the
+	 * homeserver could publish its own cross-signing keys otherwise.
+	 *
+	 * @param string $ed25519 Signing key the device is known with, an earlier cross-signed key of the same device id does not count
+	 */
+	protected function isCrossSigned(Account $account, Client $client, string $deviceId, string $ed25519): bool {
 		$pinned = $account->getMasterKey();
 		if ($pinned === null) {
 			return false;
 		}
 		try {
-			$keys = $client->getVerificationKeys($account->getMxid(), $account->getDeviceId());
+			$keys = $client->getVerificationKeys($account->getMxid(), $deviceId);
 		} catch (MatrixException $e) {
-			$this->logger->info('Verification status of ' . $account->getMxid() . ' could not be checked', ['exception' => $e]);
+			$this->logger->info('Cross-signing of ' . $account->getMxid() . ' could not be checked', ['exception' => $e]);
 			return false;
 		}
 		$mxid = $account->getMxid();
@@ -341,10 +351,8 @@ class CryptoService {
 		if ($keys['device'] === null || $keys['selfSigningKey'] === null || $masterKey === null || $selfSigningKey === null || !hash_equals($pinned, $masterKey)) {
 			return false;
 		}
-		// Only the key the device signs with now, an earlier cross-signed key of the same device id does not count
-		$ownKey = $this->getSigningKey($account);
-		$deviceKey = $keys['device']['keys']['ed25519:' . $account->getDeviceId()] ?? null;
-		if ($ownKey === null || !is_string($deviceKey) || !hash_equals($ownKey, $deviceKey)) {
+		$deviceKey = $keys['device']['keys']['ed25519:' . $deviceId] ?? null;
+		if (!is_string($deviceKey) || !hash_equals($ed25519, $deviceKey)) {
 			return false;
 		}
 		try {
@@ -456,8 +464,9 @@ class CryptoService {
 		if ($payload['type'] === 'm.room_key') {
 			return $this->storeRoomKey($account, $event->sender, $senderKey, $device->getEd25519(), $payload['content']);
 		}
-		// Other devices of the user answer key requests, the device has to be verified with emoji
-		if ($event->sender !== $account->getMxid() || !$device->getVerified()) {
+		// Other devices of the user answer key requests, the device has to be verified with emoji or cross-signed
+		if ($event->sender !== $account->getMxid()
+			|| (!$device->getVerified() && !$this->isCrossSigned($account, $client, $device->getDeviceId(), $device->getEd25519()))) {
 			throw new CryptoException('Forwarded room key from a device that is not verified');
 		}
 		return $this->importRoomKey($account, $payload['content']);
