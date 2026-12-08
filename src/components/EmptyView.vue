@@ -8,6 +8,9 @@
 		<template #icon>
 			<slot name="icon" />
 		</template>
+		<template v-if="$slots.action" #action>
+			<slot name="action" />
+		</template>
 	</NcEmptyContent>
 </template>
 

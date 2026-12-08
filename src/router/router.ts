@@ -16,6 +16,7 @@ import {
 import CallView from '../components/CallView/CallView.vue'
 import ChatView from '../components/ChatView.vue'
 import ForbiddenView from '../views/ForbiddenView.vue'
+import LeftCallView from '../views/LeftCallView.vue'
 import MainView from '../views/MainView.vue'
 import NotFoundView from '../views/NotFoundView.vue'
 import SessionConflictView from '../views/SessionConflictView.vue'
@@ -59,6 +60,11 @@ export function createTalkRouter() {
 			name: 'forbidden',
 			component: ForbiddenView,
 			props: true,
+		},
+		{
+			path: '/apps/spreed/left-call',
+			name: 'leftcall',
+			component: LeftCallView,
 		},
 		{
 			path: '/apps/spreed/duplicate-session',
