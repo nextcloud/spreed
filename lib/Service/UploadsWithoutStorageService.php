@@ -12,8 +12,11 @@ use OCA\Talk\Config;
 use OCA\Talk\Exceptions\RoomProperty\UploadsWithoutStorageException;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Model\BreakoutRoom;
+use OCA\Talk\Model\UploadLink;
+use OCA\Talk\Model\UploadLinkMapper;
 use OCA\Talk\Participant;
 use OCA\Talk\Room;
+use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Constants;
 use OCP\EventDispatcher\IEventDispatcher;
@@ -33,6 +36,7 @@ use OCP\Share\Exceptions\GenericShareException;
 use OCP\Share\Exceptions\ShareNotFound;
 use OCP\Share\IManager as IShareManager;
 use OCP\Share\IShare;
+use OCP\User\Exceptions\UserNotFoundException;
 
 /**
  * Guests, email guests and users with a quota of 0 upload into the Guests
@@ -56,6 +60,7 @@ class UploadsWithoutStorageService {
 		private readonly ILimiter $limiter,
 		private readonly IRequest $request,
 		private readonly IUserManager $userManager,
+		private readonly UploadLinkMapper $uploadLinkMapper,
 	) {
 	}
 
@@ -201,6 +206,16 @@ class UploadsWithoutStorageService {
 			->setPassword($password);
 		$share = $this->shareManager->createShare($share);
 
+		$uploadLink = new UploadLink();
+		$uploadLink->generateId();
+		$uploadLink->setRoomId($room->getId());
+		$uploadLink->setAttendeeId($uploader->getAttendee()->getId());
+		$uploadLink->setOwnerId($ownerId);
+		$uploadLink->setShareId($share->getFullId());
+		$uploadLink->setFolderId($uploadFolder->getId());
+		$uploadLink->setExpiresAt($expiration);
+		$this->uploadLinkMapper->insert($uploadLink);
+
 		return [
 			'uploadToken' => $share->getToken(),
 			'uploadPassword' => $password,
@@ -215,16 +230,18 @@ class UploadsWithoutStorageService {
 	public function getUploadFolder(Participant $uploader, Room $room, Folder $draftFolder, string $uploadToken): Folder {
 		try {
 			$share = $this->shareManager->getShareByToken($uploadToken);
-		} catch (ShareNotFound) {
+			$uploadLink = $this->uploadLinkMapper->findByFolderId($share->getNodeId());
+		} catch (ShareNotFound|DoesNotExistException) {
 			throw new NotPermittedException('Upload link not found');
 		}
 
-		if ($share->getShareType() !== IShare::TYPE_LINK
-			|| $share->getLabel() !== $this->getUploadLinkLabel($room, $uploader->getAttendee()->getId())) {
+		if ($uploadLink->getShareId() !== $share->getFullId()
+			|| $uploadLink->getRoomId() !== $room->getId()
+			|| $uploadLink->getAttendeeId() !== $uploader->getAttendee()->getId()) {
 			throw new NotPermittedException('Upload link not found');
 		}
 
-		$uploadFolder = $draftFolder->getFirstNodeById($share->getNodeId());
+		$uploadFolder = $draftFolder->getFirstNodeById($uploadLink->getFolderId());
 		if (!$uploadFolder instanceof Folder || $uploadFolder->getParent()->getId() !== $draftFolder->getId()) {
 			throw new NotPermittedException('Upload link not found');
 		}
@@ -234,31 +251,56 @@ class UploadsWithoutStorageService {
 	/**
 	 * Delete the upload link and its folder once none of its files wait there anymore
 	 */
-	public function finishUpload(Room $room, Folder $uploadFolder): void {
+	public function finishUpload(Folder $uploadFolder): void {
 		if ($uploadFolder->getDirectoryListing() !== []) {
 			return;
 		}
 
-		foreach ($this->shareManager->getSharesBy($room->getGuestsFolderOwner(), IShare::TYPE_LINK, $uploadFolder, false, -1) as $share) {
-			$this->shareManager->deleteShare($share);
+		try {
+			$this->deleteUploadLink($this->uploadLinkMapper->findByFolderId($uploadFolder->getId()));
+		} catch (DoesNotExistException) {
+			// A parallel upload through the same link already cleaned up
 		}
-		$uploadFolder->delete();
 	}
 
 	/**
-	 * Delete the upload links of the conversation, or only those of one attendee
+	 * Delete the upload links of the conversation, or only those of some attendees, with their folders
+	 *
+	 * @param list<int>|null $attendeeIds
 	 */
-	public function revokeUploadLinks(Room $room, string $ownerId, ?Attendee $attendee = null): void {
-		$label = $this->getUploadLinkLabel($room, $attendee?->getId());
-		foreach ($this->shareManager->getSharesBy($ownerId, IShare::TYPE_LINK, null, false, -1) as $share) {
-			if ($attendee === null ? str_starts_with($share->getLabel(), $label . ' ') : $share->getLabel() === $label) {
-				$this->shareManager->deleteShare($share);
-			}
+	public function revokeUploadLinks(Room $room, ?array $attendeeIds = null): void {
+		foreach ($this->uploadLinkMapper->findByRoom($room->getId(), $attendeeIds) as $uploadLink) {
+			$this->deleteUploadLink($uploadLink);
 		}
 	}
 
-	private function getUploadLinkLabel(Room $room, ?int $attendeeId): string {
-		return 'Talk upload ' . $room->getToken() . ($attendeeId === null ? '' : ' ' . $attendeeId);
+	/**
+	 * Delete expired upload links with their folders
+	 */
+	public function deleteExpiredUploadLinks(): void {
+		foreach ($this->uploadLinkMapper->findExpired($this->timeFactory->getDateTime(), 1000) as $uploadLink) {
+			$this->deleteUploadLink($uploadLink);
+		}
+	}
+
+	private function deleteUploadLink(UploadLink $uploadLink): void {
+		try {
+			$this->shareManager->deleteShare($this->shareManager->getShareById($uploadLink->getShareId()));
+		} catch (ShareNotFound) {
+			// Expired, or deleted by its owner
+		}
+
+		try {
+			$this->rootFolder->getUserFolder($uploadLink->getOwnerId())->getFirstNodeById($uploadLink->getFolderId())?->delete();
+		} catch (UserNotFoundException|NotFoundException) {
+			// The owner or the folder is gone already
+		}
+
+		$this->uploadLinkMapper->delete($uploadLink);
+	}
+
+	private function getUploadLinkLabel(Room $room, int $attendeeId): string {
+		return 'Talk upload ' . $room->getToken() . ' ' . $attendeeId;
 	}
 
 	/**

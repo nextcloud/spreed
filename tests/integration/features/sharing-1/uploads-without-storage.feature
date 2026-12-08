@@ -126,12 +126,15 @@ Feature: sharing-1/uploads-without-storage
     When user "guest" uploads "guest.txt" without storage to room "public room" with 200 (v1)
     Then the last upload link accepts a file with 401
 
-  Scenario: Removing a guest revokes their upload links
+  Scenario: Removing a guest revokes their upload links and deletes their pending files
     Given user "participant1" creates room "public room" (v4)
       | roomType | 3           |
       | roomName | Public room |
     And user "participant1" allows uploads without storage in room "public room" with 200 (v4)
     And user "guest" joins room "public room" with 200 (v4)
     And user "guest" gets an upload link in room "public room" with 200 (v1)
+    And the last upload link accepts a file with 201
+    And user "participant1" has 1 upload folder in the Draft folder of room "public room"
     When user "participant1" removes "guest" from room "public room" with 200 (v4)
     Then the last upload link accepts a file with 401
+    And user "participant1" has 0 upload folders in the Draft folder of room "public room"

@@ -37,21 +37,18 @@ class UploadsWithoutStorageListener implements IEventListener {
 	#[\Override]
 	public function handle(Event $event): void {
 		if ($event instanceof RoomModifiedEvent) {
-			$room = $event->getRoom();
-			$oldOwner = $event->getOldValue();
-			if ($event->getProperty() === ARoomModifiedEvent::PROPERTY_GUESTS_FOLDER && is_string($oldOwner) && $oldOwner !== '') {
-				$this->uploadsWithoutStorageService->revokeUploadLinks($room, $oldOwner);
-			}
-			// Turning a public conversation into a group conversation removes
-			// the guests without an AttendeesRemovedEvent
-			if ($event->getProperty() === ARoomModifiedEvent::PROPERTY_TYPE && $event->getOldValue() === Room::TYPE_PUBLIC) {
-				$this->revokeUploadLinks($room);
+			$oldValue = $event->getOldValue();
+			if (($event->getProperty() === ARoomModifiedEvent::PROPERTY_GUESTS_FOLDER && is_string($oldValue) && $oldValue !== '')
+				// Turning a public conversation into a group conversation removes
+				// the guests without an AttendeesRemovedEvent
+				|| ($event->getProperty() === ARoomModifiedEvent::PROPERTY_TYPE && $oldValue === Room::TYPE_PUBLIC)) {
+				$this->uploadsWithoutStorageService->revokeUploadLinks($event->getRoom());
 			}
 			return;
 		}
 
 		if ($event instanceof RoomDeletedEvent) {
-			$this->revokeUploadLinks($event->getRoom());
+			$this->uploadsWithoutStorageService->revokeUploadLinks($event->getRoom());
 			return;
 		}
 
@@ -68,9 +65,7 @@ class UploadsWithoutStorageListener implements IEventListener {
 					return;
 				}
 			}
-			foreach ($event->getAttendees() as $attendee) {
-				$this->uploadsWithoutStorageService->revokeUploadLinks($room, $ownerId, $attendee);
-			}
+			$this->uploadsWithoutStorageService->revokeUploadLinks($room, array_map(static fn (Attendee $attendee): int => $attendee->getId(), $event->getAttendees()));
 			return;
 		}
 
@@ -82,12 +77,6 @@ class UploadsWithoutStorageListener implements IEventListener {
 			if ($attendee->getActorType() === Attendee::ACTOR_USERS && $attendee->getActorId() === $room->getGuestsFolderOwner()) {
 				$this->roomService->setGuestsFolder($room, '', 0);
 			}
-		}
-	}
-
-	private function revokeUploadLinks(Room $room): void {
-		if ($room->getGuestsFolderOwner() !== '') {
-			$this->uploadsWithoutStorageService->revokeUploadLinks($room, $room->getGuestsFolderOwner());
 		}
 	}
 }

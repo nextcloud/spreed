@@ -12,11 +12,14 @@ use OCA\Talk\Config;
 use OCA\Talk\Exceptions\RoomProperty\UploadsWithoutStorageException;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Model\BreakoutRoom;
+use OCA\Talk\Model\UploadLink;
+use OCA\Talk\Model\UploadLinkMapper;
 use OCA\Talk\Participant;
 use OCA\Talk\Room;
 use OCA\Talk\Service\ConversationFolderService;
 use OCA\Talk\Service\RoomService;
 use OCA\Talk\Service\UploadsWithoutStorageService;
+use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Constants;
 use OCP\EventDispatcher\IEventDispatcher;
@@ -36,6 +39,7 @@ use OCP\Share\Exceptions\GenericShareException;
 use OCP\Share\Exceptions\ShareNotFound;
 use OCP\Share\IManager as IShareManager;
 use OCP\Share\IShare;
+use OCP\User\Exceptions\UserNotFoundException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use Test\TestCase;
@@ -50,6 +54,7 @@ class UploadsWithoutStorageServiceTest extends TestCase {
 	protected ILimiter&MockObject $limiter;
 	protected IRequest&MockObject $request;
 	protected IUserManager&MockObject $userManager;
+	protected UploadLinkMapper&MockObject $uploadLinkMapper;
 	protected UploadsWithoutStorageService $service;
 
 	#[\Override]
@@ -65,6 +70,7 @@ class UploadsWithoutStorageServiceTest extends TestCase {
 		$this->limiter = $this->createMock(ILimiter::class);
 		$this->request = $this->createMock(IRequest::class);
 		$this->userManager = $this->createMock(IUserManager::class);
+		$this->uploadLinkMapper = $this->createMock(UploadLinkMapper::class);
 
 		$secureRandom = $this->createMock(ISecureRandom::class);
 		$secureRandom->method('generate')->willReturn('password');
@@ -81,6 +87,7 @@ class UploadsWithoutStorageServiceTest extends TestCase {
 			$this->limiter,
 			$this->request,
 			$this->userManager,
+			$this->uploadLinkMapper,
 		);
 	}
 
@@ -104,6 +111,7 @@ class UploadsWithoutStorageServiceTest extends TestCase {
 
 	private function createRoom(int $guestsFolderId = 0, int $type = Room::TYPE_PUBLIC, string $objectType = ''): Room&MockObject {
 		$room = $this->createMock(Room::class);
+		$room->method('getId')->willReturn(1);
 		$room->method('getToken')->willReturn('abcdef');
 		$room->method('getType')->willReturn($type);
 		$room->method('getObjectType')->willReturn($objectType);
@@ -153,13 +161,22 @@ class UploadsWithoutStorageServiceTest extends TestCase {
 		return $uploadFolder;
 	}
 
-	private function createLink(string $label, int $nodeId = 24): IShare&MockObject {
+	private function createLink(int $nodeId = 24, string $fullId = 'ocinternal:5'): IShare&MockObject {
 		$share = $this->createMock(IShare::class);
-		$share->method('getShareType')->willReturn(IShare::TYPE_LINK);
-		$share->method('getLabel')->willReturn($label);
 		$share->method('getToken')->willReturn('linktoken');
 		$share->method('getNodeId')->willReturn($nodeId);
+		$share->method('getFullId')->willReturn($fullId);
 		return $share;
+	}
+
+	private function createUploadLink(int $roomId = 1, int $attendeeId = 7, string $shareId = 'ocinternal:5', int $folderId = 24): UploadLink {
+		$uploadLink = new UploadLink();
+		$uploadLink->setRoomId($roomId);
+		$uploadLink->setAttendeeId($attendeeId);
+		$uploadLink->setOwnerId('alice');
+		$uploadLink->setShareId($shareId);
+		$uploadLink->setFolderId($folderId);
+		return $uploadLink;
 	}
 
 	public static function dataHasOwnStorage(): array {
@@ -318,8 +335,18 @@ class UploadsWithoutStorageServiceTest extends TestCase {
 		$share->expects($this->once())->method('setExpirationDate')->with(new \DateTime('2026-11-20 12:00:00'))->willReturnSelf();
 		$share->expects($this->once())->method('setPassword')->with('password')->willReturnSelf();
 		$share->method('getToken')->willReturn('linktoken');
+		$share->method('getFullId')->willReturn('ocinternal:5');
 		$this->shareManager->method('newShare')->willReturn($share);
 		$this->shareManager->expects($this->once())->method('createShare')->with($share)->willReturn($share);
+		$uploadFolder->method('getId')->willReturn(24);
+		$this->uploadLinkMapper->expects($this->once())
+			->method('insert')
+			->with($this->callback(fn (UploadLink $uploadLink): bool => $uploadLink->getRoomId() === 1
+				&& $uploadLink->getAttendeeId() === 7
+				&& $uploadLink->getOwnerId() === 'alice'
+				&& $uploadLink->getShareId() === 'ocinternal:5'
+				&& $uploadLink->getFolderId() === 24
+				&& $uploadLink->getExpiresAt() == new \DateTime('2026-11-20 12:00:00')));
 
 		$this->assertSame(
 			['uploadToken' => 'linktoken', 'uploadPassword' => 'password'],
@@ -343,13 +370,16 @@ class UploadsWithoutStorageServiceTest extends TestCase {
 		$this->shareManager->method('newShare')->willReturn($share);
 		$this->shareManager->method('createShare')->willReturn($share);
 
+		$share->method('getFullId')->willReturn('ocinternal:5');
+
 		$draftFolder = $this->createMock(Folder::class);
-		$draftFolder->method('newFolder')->willReturn($this->createMock(Folder::class));
+		$draftFolder->method('newFolder')->willReturn($this->createUploadFolder());
 		$this->service->createUploadLink($this->createParticipant(Attendee::ACTOR_USERS, 'bob'), $this->createRoom(42), $draftFolder);
 	}
 
 	public function testGetUploadFolder(): void {
-		$this->shareManager->method('getShareByToken')->with('linktoken')->willReturn($this->createLink('Talk upload abcdef 7'));
+		$this->shareManager->method('getShareByToken')->with('linktoken')->willReturn($this->createLink());
+		$this->uploadLinkMapper->method('findByFolderId')->with(24)->willReturn($this->createUploadLink());
 		$uploadFolder = $this->createUploadFolder();
 
 		$this->assertSame($uploadFolder, $this->service->getUploadFolder($this->createParticipant(Attendee::ACTOR_GUESTS, 'guest', 7), $this->createRoom(42), $this->createDraftFolder($uploadFolder), 'linktoken'));
@@ -357,17 +387,18 @@ class UploadsWithoutStorageServiceTest extends TestCase {
 
 	public static function dataGetUploadFolderRefused(): array {
 		return [
-			'link of another guest' => ['Talk upload abcdef 8', 24, 23],
-			'link of another conversation' => ['Talk upload ghijkl 7', 24, 23],
-			'other link of the moderator' => ['Holiday photos', 24, 23],
-			'link on a folder outside the Draft folder' => ['Talk upload abcdef 7', 99, 23],
-			'link on a folder deeper in the Draft folder' => ['Talk upload abcdef 7', 24, 25],
+			'link of another guest' => [1, 8, 'ocinternal:5', 24, 23],
+			'link of another conversation' => [2, 7, 'ocinternal:5', 24, 23],
+			'other link of the moderator on the folder' => [1, 7, 'ocinternal:6', 24, 23],
+			'link on a folder outside the Draft folder' => [1, 7, 'ocinternal:5', 99, 23],
+			'link on a folder deeper in the Draft folder' => [1, 7, 'ocinternal:5', 24, 25],
 		];
 	}
 
 	#[DataProvider('dataGetUploadFolderRefused')]
-	public function testGetUploadFolderRefused(string $label, int $nodeId, int $parentId): void {
-		$this->shareManager->method('getShareByToken')->willReturn($this->createLink($label, $nodeId));
+	public function testGetUploadFolderRefused(int $roomId, int $attendeeId, string $shareId, int $folderId, int $parentId): void {
+		$this->shareManager->method('getShareByToken')->willReturn($this->createLink());
+		$this->uploadLinkMapper->method('findByFolderId')->willReturn($this->createUploadLink($roomId, $attendeeId, $shareId, $folderId));
 
 		$this->expectException(NotPermittedException::class);
 		$this->service->getUploadFolder($this->createParticipant(Attendee::ACTOR_GUESTS, 'guest', 7), $this->createRoom(42), $this->createDraftFolder($this->createUploadFolder([], $parentId)), 'linktoken');
@@ -380,45 +411,96 @@ class UploadsWithoutStorageServiceTest extends TestCase {
 		$this->service->getUploadFolder($this->createParticipant(Attendee::ACTOR_GUESTS, 'guest'), $this->createRoom(42), $this->createDraftFolder(), 'linktoken');
 	}
 
+	public function testGetUploadFolderWithLinkNotForUploads(): void {
+		$this->shareManager->method('getShareByToken')->willReturn($this->createLink());
+		$this->uploadLinkMapper->method('findByFolderId')->willThrowException(new DoesNotExistException(''));
+
+		$this->expectException(NotPermittedException::class);
+		$this->service->getUploadFolder($this->createParticipant(Attendee::ACTOR_GUESTS, 'guest'), $this->createRoom(42), $this->createDraftFolder($this->createUploadFolder()), 'linktoken');
+	}
+
 	public function testFinishUploadKeepsFolderWhileFilesWait(): void {
 		$uploadFolder = $this->createUploadFolder(['b.jpg']);
-		$uploadFolder->expects($this->never())->method('delete');
+		$this->uploadLinkMapper->expects($this->never())->method('findByFolderId');
 		$this->shareManager->expects($this->never())->method('deleteShare');
 
-		$this->service->finishUpload($this->createRoom(42), $uploadFolder);
+		$this->service->finishUpload($uploadFolder);
+	}
+
+	/**
+	 * Expect the link and its folder in the storage of alice to be deleted
+	 *
+	 * @param list<UploadLink> $uploadLinks
+	 */
+	private function expectUploadLinksDeleted(array $uploadLinks): void {
+		$shares = [];
+		$folders = [];
+		foreach ($uploadLinks as $uploadLink) {
+			$shares[$uploadLink->getShareId()] = $this->createMock(IShare::class);
+			$folders[$uploadLink->getFolderId()] = $this->createMock(Folder::class);
+			$folders[$uploadLink->getFolderId()]->expects($this->once())->method('delete');
+		}
+
+		$this->shareManager->method('getShareById')->willReturnCallback(fn (string $id): IShare => $shares[$id]);
+		$this->shareManager->expects($this->exactly(count($shares)))
+			->method('deleteShare')
+			->with($this->callback(fn (IShare $share): bool => in_array($share, $shares, true)));
+		$userFolder = $this->createMock(IUserFolder::class);
+		$userFolder->method('getFirstNodeById')->willReturnCallback(fn (int $id): ?Folder => $folders[$id] ?? null);
+		$this->rootFolder->method('getUserFolder')->with('alice')->willReturn($userFolder);
+		$this->uploadLinkMapper->expects($this->exactly(count($uploadLinks)))->method('delete');
 	}
 
 	public function testFinishUploadDeletesLinkAndFolderWhenDone(): void {
-		$uploadFolder = $this->createUploadFolder();
-		$uploadFolder->expects($this->once())->method('delete');
-		$link = $this->createLink('Talk upload abcdef 7');
-		$this->shareManager->method('getSharesBy')->with('alice', IShare::TYPE_LINK, $uploadFolder, false, -1)->willReturn([$link]);
-		$this->shareManager->expects($this->once())->method('deleteShare')->with($link);
+		$uploadLink = $this->createUploadLink();
+		$this->uploadLinkMapper->method('findByFolderId')->with(24)->willReturn($uploadLink);
+		$this->expectUploadLinksDeleted([$uploadLink]);
 
-		$this->service->finishUpload($this->createRoom(42), $uploadFolder);
+		$this->service->finishUpload($this->createUploadFolder());
 	}
 
-	public function testRevokeUploadLinksOfTheConversation(): void {
-		$guestLink = $this->createLink('Talk upload abcdef 7');
-		$otherGuestLink = $this->createLink('Talk upload abcdef 8');
-		$this->shareManager->method('getSharesBy')
-			->with('alice', IShare::TYPE_LINK, null, false, -1)
-			->willReturn([$guestLink, $otherGuestLink, $this->createLink('Talk upload ghijkl 7'), $this->createLink('Holiday photos')]);
+	public function testFinishUploadAfterAParallelUpload(): void {
+		$this->uploadLinkMapper->method('findByFolderId')->willThrowException(new DoesNotExistException(''));
+		$this->shareManager->expects($this->never())->method('deleteShare');
 
-		$deleted = [];
-		$this->shareManager->method('deleteShare')->willReturnCallback(function (IShare $share) use (&$deleted): void {
-			$deleted[] = $share;
-		});
-
-		$this->service->revokeUploadLinks($this->createRoom(42), 'alice');
-		$this->assertSame([$guestLink, $otherGuestLink], $deleted);
+		$this->service->finishUpload($this->createUploadFolder());
 	}
 
-	public function testRevokeUploadLinksOfOneAttendee(): void {
-		$guestLink = $this->createLink('Talk upload abcdef 7');
-		$this->shareManager->method('getSharesBy')->willReturn([$guestLink, $this->createLink('Talk upload abcdef 8')]);
-		$this->shareManager->expects($this->once())->method('deleteShare')->with($guestLink);
+	public static function dataRevokeUploadLinks(): array {
+		return [
+			'of the conversation' => [null],
+			'of some attendees' => [[7, 8]],
+		];
+	}
 
-		$this->service->revokeUploadLinks($this->createRoom(42), 'alice', $this->createParticipant(Attendee::ACTOR_GUESTS, 'guest', 7)->getAttendee());
+	#[DataProvider('dataRevokeUploadLinks')]
+	public function testRevokeUploadLinks(?array $attendeeIds): void {
+		$uploadLinks = [$this->createUploadLink(), $this->createUploadLink(1, 8, 'ocinternal:6', 25)];
+		$this->uploadLinkMapper->method('findByRoom')->with(1, $attendeeIds)->willReturn($uploadLinks);
+		$this->expectUploadLinksDeleted($uploadLinks);
+
+		$this->service->revokeUploadLinks($this->createRoom(42), $attendeeIds);
+	}
+
+	public function testDeleteExpiredUploadLinks(): void {
+		$now = new \DateTime('2026-11-20 12:00:00');
+		$this->timeFactory->method('getDateTime')->willReturn($now);
+		$uploadLink = $this->createUploadLink();
+		$this->uploadLinkMapper->method('findExpired')->with($now, 1000)->willReturn([$uploadLink]);
+		$this->expectUploadLinksDeleted([$uploadLink]);
+
+		$this->service->deleteExpiredUploadLinks();
+	}
+
+	public function testDeleteUploadLinkWhenShareAndOwnerAreGone(): void {
+		$this->timeFactory->method('getDateTime')->willReturn(new \DateTime());
+		$uploadLink = $this->createUploadLink();
+		$this->uploadLinkMapper->method('findExpired')->willReturn([$uploadLink]);
+		$this->shareManager->method('getShareById')->willThrowException(new ShareNotFound());
+		$this->shareManager->expects($this->never())->method('deleteShare');
+		$this->rootFolder->method('getUserFolder')->willThrowException(new UserNotFoundException());
+		$this->uploadLinkMapper->expects($this->once())->method('delete')->with($uploadLink);
+
+		$this->service->deleteExpiredUploadLinks();
 	}
 }

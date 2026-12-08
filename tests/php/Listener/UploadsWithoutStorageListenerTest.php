@@ -43,8 +43,9 @@ class UploadsWithoutStorageListenerTest extends TestCase {
 		return $room;
 	}
 
-	private function createAttendee(string $actorType, string $actorId): Attendee {
+	private function createAttendee(string $actorType, string $actorId, int $id = 7): Attendee {
 		$attendee = new Attendee();
+		$attendee->setId($id);
 		$attendee->setActorType($actorType);
 		$attendee->setActorId($actorId);
 		return $attendee;
@@ -54,7 +55,7 @@ class UploadsWithoutStorageListenerTest extends TestCase {
 		$room = $this->createRoom('');
 		$this->uploadsWithoutStorageService->expects($this->once())
 			->method('revokeUploadLinks')
-			->with($room, 'alice');
+			->with($room);
 
 		$this->listener->handle(new RoomModifiedEvent($room, ARoomModifiedEvent::PROPERTY_GUESTS_FOLDER, '', 'alice'));
 	}
@@ -69,7 +70,7 @@ class UploadsWithoutStorageListenerTest extends TestCase {
 		$room = $this->createRoom('alice');
 		$this->uploadsWithoutStorageService->expects($this->once())
 			->method('revokeUploadLinks')
-			->with($room, 'alice');
+			->with($room);
 
 		$this->listener->handle(new RoomModifiedEvent($room, ARoomModifiedEvent::PROPERTY_TYPE, Room::TYPE_GROUP, Room::TYPE_PUBLIC));
 	}
@@ -78,7 +79,7 @@ class UploadsWithoutStorageListenerTest extends TestCase {
 		$room = $this->createRoom('alice');
 		$this->uploadsWithoutStorageService->expects($this->once())
 			->method('revokeUploadLinks')
-			->with($room, 'alice');
+			->with($room);
 
 		$this->listener->handle(new RoomDeletedEvent($room));
 	}
@@ -94,15 +95,17 @@ class UploadsWithoutStorageListenerTest extends TestCase {
 		]));
 	}
 
-	public function testRemovingAGuestRevokesTheirLinks(): void {
+	public function testRemovingGuestsRevokesTheirLinksAtOnce(): void {
 		$room = $this->createRoom('alice');
-		$guest = $this->createAttendee(Attendee::ACTOR_GUESTS, 'guest');
 		$this->roomService->expects($this->never())->method('setGuestsFolder');
 		$this->uploadsWithoutStorageService->expects($this->once())
 			->method('revokeUploadLinks')
-			->with($room, 'alice', $guest);
+			->with($room, [7, 8]);
 
-		$this->listener->handle(new AttendeesRemovedEvent($room, [$guest]));
+		$this->listener->handle(new AttendeesRemovedEvent($room, [
+			$this->createAttendee(Attendee::ACTOR_GUESTS, 'guest', 7),
+			$this->createAttendee(Attendee::ACTOR_EMAILS, 'guest@example.org', 8),
+		]));
 	}
 
 	private function createParticipantModifiedEvent(Room $room, string $actorId, bool $isModerator): ParticipantModifiedEvent {

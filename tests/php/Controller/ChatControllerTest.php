@@ -1527,7 +1527,7 @@ class ChatControllerTest extends TestCase {
 			->willReturn($this->createMock(IComment::class));
 		$this->uploadsWithoutStorageService->expects($this->once())
 			->method('finishUpload')
-			->with($this->room, $uploadFolder);
+			->with($uploadFolder);
 
 		$response = $this->controller->postAttachmentToRoom('a.jpg', 'ref', '', 'a.jpg', false, 'linktoken');
 
@@ -1567,7 +1567,7 @@ class ChatControllerTest extends TestCase {
 			->willReturn($this->createMock(IComment::class));
 		$this->uploadsWithoutStorageService->expects($this->once())
 			->method('finishUpload')
-			->with($this->room, $uploadFolder)
+			->with($uploadFolder)
 			->willThrowException($exception);
 		$this->logger->expects($logged ? $this->once() : $this->never())->method('warning');
 

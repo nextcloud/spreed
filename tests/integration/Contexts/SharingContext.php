@@ -146,6 +146,19 @@ class SharingContext implements Context {
 		$this->theHTTPStatusCodeShouldBe($statusCode);
 	}
 
+	#[Then('/^user "([^"]*)" has (\d+) upload folders? in the Draft folder of room "([^"]*)"$/')]
+	public function userHasUploadFoldersInDraftFolder(string $user, int $count, string $room): void {
+		$token = FeatureContext::getTokenForIdentifier($room);
+		$draftFolder = $this->ensureDraftFolderViaProbe($user, $token, false);
+
+		$this->currentUser = $user;
+		$this->sendingToDav('PROPFIND', "/$user/$draftFolder", ['Depth' => '1'], '<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>');
+		$this->theHTTPStatusCodeShouldBe(207);
+
+		// The Draft folder itself is listed as well
+		\PHPUnit\Framework\Assert::assertSame($count + 1, substr_count($this->response->getBody()->getContents(), '<d:collection/>'));
+	}
+
 	/**
 	 * Call the probe endpoint for a room and store the response.
 	 * $fileNames is a comma-separated list of desired filenames.

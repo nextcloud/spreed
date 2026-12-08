@@ -2778,7 +2778,7 @@ class ChatController extends AEnvironmentAwareOCSController {
 
 		if (!$hasOwnStorage) {
 			try {
-				$this->uploadsWithoutStorageService->finishUpload($this->room, $draftFolder);
+				$this->uploadsWithoutStorageService->finishUpload($draftFolder);
 			} catch (FileNotFoundException) {
 				// A parallel upload through the same link already cleaned up
 			} catch (\Exception $e) {
