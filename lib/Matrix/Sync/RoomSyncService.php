@@ -57,6 +57,8 @@ class RoomSyncService {
 	public const AVATAR_SIZE = 512;
 	/** Events loaded from before the timeline of a new conversation or after a gap */
 	public const HISTORY_LIMIT = 50;
+	/** Seconds between two attempts to fetch the full member list of a room */
+	public const MEMBERS_RETRY_FETCH_COOLDOWN = 300;
 	/** Pages of history loaded at most, in case they only contain state events */
 	public const HISTORY_PAGES = 3;
 
@@ -89,11 +91,12 @@ class RoomSyncService {
 
 		foreach ($batch->joined as $roomId => $joined) {
 			try {
-				$stats['messages'] += $this->applyJoinedRoom($account, $client, $joined, $initial);
+				$stats['messages'] += $this->applyJoinedRoom($account, $client, $joined, $initial, $batch->nextBatch);
 				$stats['rooms']++;
 			} catch (\Throwable $e) {
 				$stats['failed']++;
 				$this->logger->error('Matrix room ' . $roomId . ' could not be synced for ' . $account->getMxid(), ['exception' => $e]);
+				$this->markMembersOutdated($account, (string)$roomId);
 			}
 		}
 
@@ -139,9 +142,10 @@ class RoomSyncService {
 	}
 
 	/**
+	 * @param string $at Sync position after the batch
 	 * @return int Number of new messages
 	 */
-	protected function applyJoinedRoom(Account $account, Client $client, JoinedRoom $joined, bool $initial): int {
+	protected function applyJoinedRoom(Account $account, Client $client, JoinedRoom $joined, bool $initial, string $at): int {
 		$matrixRoom = $this->findMatrixRoom($account, $joined->roomId);
 		$state = new RoomState($joined->roomId);
 		$members = [];
@@ -170,6 +174,32 @@ class RoomSyncService {
 		$matrixRoom->setRotationPeriodMs($state->rotationPeriodMs);
 		$matrixRoom->setRotationPeriodMsgs($state->rotationPeriodMsgs);
 		$matrixRoom->setPowerLevels($state->powerLevels !== [] ? json_encode($state->powerLevels, JSON_THROW_ON_ERROR) : null);
+
+		// The lazy-loading sync only brings the members it needs and none of the changes in a gap
+		$joinedCount = count(array_filter($state->getMembers(), static fn (Member $member): bool => $member->isJoined()));
+		if ($initial || $joined->limited || ($joined->joinedMemberCount !== null && $joined->joinedMemberCount !== $joinedCount)) {
+			$matrixRoom->setMembersOutdated(true);
+		}
+		$now = $this->timeFactory->getTime();
+		if ($matrixRoom->getMembersOutdated() && $now - $matrixRoom->getMembersFetchedAt() >= self::MEMBERS_RETRY_FETCH_COOLDOWN) {
+			$matrixRoom->setMembersFetchedAt($now);
+			try {
+				$memberEvents = $client->getMemberEvents($joined->roomId, $at);
+				$current = [];
+				foreach ($memberEvents as $event) {
+					$current[(string)$event->stateKey] = true;
+				}
+				foreach ($state->getMembers() as $mxid => $member) {
+					if (!isset($current[$mxid]) && ($member->isJoined() || $member->isInvited())) {
+						$memberEvents[] = new Event('', 'm.room.member', '', ['membership' => Member::LEAVE], (string)$mxid);
+					}
+				}
+				$state->applyAll($memberEvents);
+				$matrixRoom->setMembersOutdated(false);
+			} catch (MatrixException $e) {
+				$this->logger->info('Members of Matrix room ' . $joined->roomId . ' could not be loaded', ['exception' => $e]);
+			}
+		}
 
 		$wasInvited = ($members[$account->getMxid()] ?? null)?->getMembership() === Member::INVITE;
 		$members = $this->updateMembers($account, $matrixRoom, $state, $members);
@@ -701,13 +731,31 @@ class RoomSyncService {
 	protected function updateDisplayName(Attendee $attendee, MatrixMember $member): void {
 		$name = self::getMemberName($member);
 		if ($attendee->getActorType() === Attendee::ACTOR_MATRIX && $attendee->getDisplayName() !== $name) {
-			$this->participantService->updateDisplayNameForActor(Attendee::ACTOR_MATRIX, $attendee->getActorId(), $name);
+			// Display names are set per Matrix room, so only that room is updated
+			$attendee->setDisplayName($name);
+			$this->attendeeMapper->update($attendee);
 		}
 	}
 
 	protected static function getMemberName(MatrixMember $member): string {
 		$name = trim((string)$member->getDisplayName());
 		return $name !== '' ? $name : $member->getMxid();
+	}
+
+	/**
+	 * Membership changes of a failed batch are lost, so the members are fetched again
+	 */
+	protected function markMembersOutdated(Account $account, string $matrixRoomId): void {
+		try {
+			$matrixRoom = $this->findMatrixRoom($account, $matrixRoomId);
+			if ($matrixRoom !== null && !$matrixRoom->getMembersOutdated()) {
+				$matrixRoom->setMembersOutdated(true);
+				$this->roomMapper->update($matrixRoom);
+			}
+		} catch (\Throwable $e) {
+			// The other rooms of the batch are still synced
+			$this->logger->error('Members of Matrix room ' . $matrixRoomId . ' could not be marked as outdated', ['exception' => $e]);
+		}
 	}
 
 	protected function findMatrixRoom(Account $account, string $matrixRoomId): ?MatrixRoom {

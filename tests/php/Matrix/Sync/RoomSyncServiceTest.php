@@ -63,6 +63,7 @@ class RoomSyncServiceTest extends TestCase {
 	private Room&MockObject $room;
 	/** @var array<string, MatrixMember> */
 	private array $insertedMembers = [];
+	private int $now = 0;
 	private RoomSyncService $service;
 
 	protected function setUp(): void {
@@ -99,6 +100,7 @@ class RoomSyncServiceTest extends TestCase {
 		$this->notificationManager->method('createNotification')->willReturn($this->notification);
 		$timeFactory = $this->createMock(ITimeFactory::class);
 		$timeFactory->method('getDateTime')->willReturn(new \DateTime('2026-10-09 12:00:00'));
+		$timeFactory->method('getTime')->willReturnCallback(fn (): int => $this->now);
 		$this->room = $this->createMock(Room::class);
 		$this->room->method('getId')->willReturn(23);
 
@@ -251,9 +253,10 @@ class RoomSyncServiceTest extends TestCase {
 		$bob = $this->participant(Attendee::ACTOR_MATRIX, '@bob:example.org', 'Bob');
 		$dave = $this->participant(Attendee::ACTOR_MATRIX, '@dave:example.org', 'Dave');
 		$this->participantService->method('getParticipantsForRoom')->willReturn([$alice, $bob, $dave]);
-		$this->participantService->expects(self::once())
-			->method('updateDisplayNameForActor')
-			->with(Attendee::ACTOR_MATRIX, '@bob:example.org', 'Robert');
+		$this->participantService->expects(self::never())->method('updateDisplayNameForActor');
+		$this->attendeeMapper->expects(self::once())
+			->method('update')
+			->with(self::callback(static fn (Attendee $attendee): bool => $attendee->getActorId() === '@bob:example.org' && $attendee->getDisplayName() === 'Robert'));
 		$this->participantService->expects(self::once())
 			->method('removeAttendee')
 			->with($this->room, $dave, AAttendeeRemovedEvent::REASON_REMOVED);
@@ -419,6 +422,102 @@ class RoomSyncServiceTest extends TestCase {
 		$this->memberMapper->method('getForRoom')->with('100')->willReturn($members);
 		$this->participantService->method('getParticipantsForRoom')->willReturn([]);
 		return $matrixRoom;
+	}
+
+	public function testFetchesAllMembers(): void {
+		$this->now = 1000;
+		$matrixRoom = $this->existingRoom(null, [
+			'@alice:example.org' => $this->member('@alice:example.org', 'join', '7'),
+			'@dave:example.org' => $this->member('@dave:example.org', 'join', null, 'Dave'),
+		]);
+		$this->client->expects(self::once())
+			->method('getMemberEvents')
+			->with('!room:example.org', 'next')
+			->willReturn([
+				Event::fromArray(self::memberEvent('@alice:example.org', 'join', 'Alice')),
+				Event::fromArray(self::memberEvent('@carol:example.org', 'join', 'Carol')),
+			]);
+		$updated = [];
+		$this->memberMapper->method('update')->willReturnCallback(static function (MatrixMember $member) use (&$updated): MatrixMember {
+			$updated[$member->getMxid()] = $member->getMembership();
+			return $member;
+		});
+		$this->participantService->expects(self::once())
+			->method('addUsers')
+			->with($this->room, [
+				['actorType' => Attendee::ACTOR_USERS, 'actorId' => 'alice', 'displayName' => 'Alice', 'participantType' => Participant::USER],
+				['actorType' => Attendee::ACTOR_MATRIX, 'actorId' => '@carol:example.org', 'displayName' => 'Carol', 'participantType' => Participant::USER],
+			]);
+
+		$this->service->process($this->account(), $this->client, self::batch(['timeline' => ['events' => []]]), false);
+
+		self::assertSame(['@dave:example.org' => 'leave'], array_intersect_key($updated, ['@dave:example.org' => true]));
+		self::assertSame('join', $this->insertedMembers['@carol:example.org']->getMembership());
+		self::assertFalse($matrixRoom->getMembersOutdated());
+		self::assertSame(1000, $matrixRoom->getMembersFetchedAt());
+	}
+
+	public function testMembersNotFetchedDuringCooldown(): void {
+		$this->now = 1000;
+		$matrixRoom = $this->existingRoom(null, ['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
+		$matrixRoom->setMembersFetchedAt(1000 - RoomSyncService::MEMBERS_RETRY_FETCH_COOLDOWN + 1);
+		$this->client->expects(self::never())->method('getMemberEvents');
+
+		$this->service->process($this->account(), $this->client, self::batch(['timeline' => ['events' => []]]), false);
+
+		self::assertTrue($matrixRoom->getMembersOutdated());
+	}
+
+	public static function dataMembersOutdated(): array {
+		return [
+			'gap in the sync' => [['timeline' => ['events' => [], 'limited' => true]], false],
+			'initial sync' => [['timeline' => ['events' => []]], true],
+			'other member count' => [['summary' => ['m.joined_member_count' => 3], 'timeline' => ['events' => []]], false],
+		];
+	}
+
+	#[DataProvider('dataMembersOutdated')]
+	public function testMembersOutdated(array $joinedRoom, bool $initial): void {
+		$matrixRoom = $this->existingRoom(null, ['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
+		$matrixRoom->setMembersOutdated(false);
+		$this->client->expects(self::never())->method('getMemberEvents');
+
+		$this->service->process($this->account(), $this->client, self::batch($joinedRoom), $initial);
+
+		self::assertTrue($matrixRoom->getMembersOutdated());
+	}
+
+	public function testMembersUpToDate(): void {
+		$matrixRoom = $this->existingRoom(null, ['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
+		$matrixRoom->setMembersOutdated(false);
+
+		$this->service->process($this->account(), $this->client, self::batch(['summary' => ['m.joined_member_count' => 1], 'timeline' => ['events' => []]]), false);
+
+		self::assertFalse($matrixRoom->getMembersOutdated());
+	}
+
+	public function testFailedMemberFetchWaitsForCooldown(): void {
+		$this->now = 1000;
+		$matrixRoom = $this->existingRoom(null, ['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
+		$this->client->expects(self::once())->method('getMemberEvents')->willThrowException(new MatrixException('Unreachable'));
+		$this->participantService->expects(self::never())->method('removeAttendee');
+
+		$this->service->process($this->account(), $this->client, self::batch(['timeline' => ['events' => []]]), false);
+
+		self::assertTrue($matrixRoom->getMembersOutdated());
+		self::assertSame(1000, $matrixRoom->getMembersFetchedAt());
+	}
+
+	public function testFailedRoomMarksMembersOutdated(): void {
+		$matrixRoom = $this->existingRoom(null, ['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
+		$matrixRoom->setMembersOutdated(false);
+		$this->messageSyncService->method('apply')->willThrowException(new \RuntimeException('Database error'));
+		$this->roomMapper->expects(self::exactly(2))->method('update');
+
+		$stats = $this->service->process($this->account(), $this->client, self::batch(['timeline' => ['events' => []]]), false);
+
+		self::assertSame(1, $stats['failed']);
+		self::assertTrue($matrixRoom->getMembersOutdated());
 	}
 
 	public function testRoomAvatar(): void {

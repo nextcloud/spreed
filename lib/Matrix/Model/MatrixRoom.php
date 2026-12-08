@@ -44,6 +44,10 @@ use OCP\DB\Types;
  * @method ?string getPowerLevels()
  * @method void setAvatarUrl(?string $avatarUrl)
  * @method ?string getAvatarUrl()
+ * @method void setMembersFetchedAt(int $membersFetchedAt)
+ * @method int getMembersFetchedAt()
+ * @method void setMembersOutdated(bool $membersOutdated)
+ * @method bool getMembersOutdated()
  */
 class MatrixRoom extends SnowflakeAwareEntity {
 	/** Id of the linked account the room is mirrored for */
@@ -66,6 +70,10 @@ class MatrixRoom extends SnowflakeAwareEntity {
 	protected ?string $powerLevels = null;
 	/** Content URI of the avatar that was applied to the conversation */
 	protected ?string $avatarUrl = null;
+	/** Time of the last attempt to fetch the full member list, successful or not */
+	protected int $membersFetchedAt = 0;
+	/** The lazy-loading sync only brings some members, the full list is fetched while this is set */
+	protected bool $membersOutdated = true;
 
 	public function __construct() {
 		$this->addType('accountId', Types::STRING);
@@ -81,6 +89,8 @@ class MatrixRoom extends SnowflakeAwareEntity {
 		$this->addType('rotationPeriodMsgs', Types::BIGINT);
 		$this->addType('powerLevels', Types::STRING);
 		$this->addType('avatarUrl', Types::STRING);
+		$this->addType('membersFetchedAt', Types::BIGINT);
+		$this->addType('membersOutdated', Types::BOOLEAN);
 	}
 
 	/** @return array<string, mixed> */

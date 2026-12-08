@@ -4,6 +4,8 @@
 
 Users link their Matrix account in the Talk settings. From then on the Nextcloud server acts as a Matrix client of that account: it logs in as an additional device, syncs with the homeserver in the background and mirrors the Matrix rooms as conversations with the object type `matrix`. The other members of the room take part as attendees of the type `matrix`, including users of the same instance. Each linked account gets its own conversation for a Matrix room, also when other users of the instance are in the same room, so every user only sees what their own account received and decrypted.
 
+The sync loads members lazily, so the full member list of a room is fetched once from the homeserver and then kept up to date with the membership changes of the sync. After a gap in the sync, a room that failed to sync or a different member count, it is fetched again, at most every 5 minutes per room. Display names and avatars of the members are those of the Matrix room.
+
 Nothing is federated between servers: changes made in Talk are sent to the homeserver by the account of the user, changes on Matrix arrive with the next sync. Messages are always sent to the homeserver first and only shown in Talk once it accepted them.
 
 ## Configuration

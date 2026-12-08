@@ -42,6 +42,15 @@ class MatrixMemberMapper extends QBMapper {
 		return $this->findEntities($qb);
 	}
 
+	public function setMembership(string $matrixRoomId, string $mxid, string $membership): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('membership', $qb->createNamedParameter($membership))
+			->where($qb->expr()->eq('matrix_room_id', $qb->createNamedParameter($matrixRoomId)))
+			->andWhere($qb->expr()->eq('mxid', $qb->createNamedParameter($mxid)));
+		$qb->executeStatement();
+	}
+
 	public function deleteForRoom(string $matrixRoomId): void {
 		$qb = $this->db->getQueryBuilder();
 		$qb->delete($this->getTableName())
