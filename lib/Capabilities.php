@@ -12,7 +12,6 @@ use OCA\Guests\UserBackend;
 use OCA\Talk\Chat\ChatManager;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Service\LiveTranscriptionService;
-use OCA\Talk\Service\UploadsWithoutStorageService;
 use OCP\App\IAppManager;
 use OCP\AppFramework\Services\IAppConfig;
 use OCP\Capabilities\IPublicCapability;
@@ -269,7 +268,6 @@ class Capabilities implements IPublicCapability {
 		private readonly ITaskProcessingManager $taskProcessingManager,
 		private readonly LiveTranscriptionService $liveTranscriptionService,
 		private readonly IManager $shareManager,
-		private readonly UploadsWithoutStorageService $uploadsWithoutStorageService,
 		ICacheFactory $cacheFactory,
 	) {
 		$this->talkCache = $cacheFactory->createLocal('talk::');
@@ -287,6 +285,10 @@ class Capabilities implements IPublicCapability {
 			return [];
 		}
 
+		$conversationSubfoldersEnabled = $this->talkConfig->isConversationSubfoldersEnabled();
+		$publicUploadLinksAllowed = $this->shareManager->shareApiAllowLinks()
+			&& $this->shareManager->shareApiLinkAllowPublicUpload();
+
 		$capabilities = [
 			'features' => self::FEATURES,
 			'features-local' => self::LOCAL_FEATURES,
@@ -294,10 +296,10 @@ class Capabilities implements IPublicCapability {
 				'attachments' => [
 					'allowed' => $user instanceof IUser && $user->getBackendClassName() !== UserBackend::class,
 					// 'folder' => string,
-					'conversation-subfolders' => $this->talkConfig->isConversationSubfoldersEnabled(),
+					'conversation-subfolders' => $conversationSubfoldersEnabled,
 					'default-allow-edit' => $this->appConfig->getAppValueBool(Config::DEFAULT_ATTACHMENTS_ALLOW_EDIT),
 					'default-original-quality' => $this->appConfig->getAppValueBool(Config::DEFAULT_ATTACHMENTS_ORIGINAL_QUALITY),
-					'guests-upload' => $this->uploadsWithoutStorageService->isAvailable(),
+					'guests-upload' => $conversationSubfoldersEnabled && $publicUploadLinksAllowed,
 				],
 				'call' => [
 					'enabled' => $this->appConfig->getAppValueInt(Config::ALLOWED_START_CALLS) !== Room::START_CALL_NOONE,
@@ -464,8 +466,7 @@ class Capabilities implements IPublicCapability {
 			$capabilities['config']['call']['external-call-service'] = $callService;
 		}
 
-		if ($this->shareManager->shareApiAllowLinks()
-			&& $this->shareManager->shareApiLinkAllowPublicUpload()) {
+		if ($publicUploadLinksAllowed) {
 			$capabilities['features'][] = 'recording-chunked-upload';
 		}
 

@@ -555,6 +555,30 @@ describe('fileUploadStore', () => {
 				expect(shareFile).toHaveBeenCalledTimes(1)
 			})
 
+			test('does not reuse the upload link of a previous attempt when the probe fails', async () => {
+				conversationGetter.mockReturnValue({ type: 3, displayName: 'My Room' })
+				probeAttachmentFolder.mockResolvedValueOnce(generateOCSResponse({ payload: {
+					folder: '',
+					renames: [{ 'photo.jpg': 'photo (1).jpg' }],
+					uploadToken: 'linktoken',
+					uploadPassword: 'password',
+				} }))
+				uploadMock.mockRejectedValueOnce(new Error('upload failed'))
+				findUniquePath.mockResolvedValueOnce({ uniquePath: '/Talk/photo.jpg', suffix: 1 })
+
+				const file = { name: 'photo.jpg', type: 'image/jpeg', size: 100, lastModified: 0 }
+				uploadStore.initialiseUpload({ uploadId: 'upload-id1', token: TOKEN, files: [file] })
+				await uploadStore.uploadFiles({ token: TOKEN, uploadId: 'upload-id1', options: null })
+
+				probeAttachmentFolder.mockRejectedValueOnce(new Error('network error'))
+				uploadStore.retryUploadFiles({ token: TOKEN, uploadId: 'upload-id1' })
+				await uploadStore.uploadFiles({ token: TOKEN, uploadId: 'upload-id1', options: null })
+
+				expect(uploadStore.uploads['upload-id1'].uploadLink).toBeNull()
+				expect(uploadMock).toHaveBeenLastCalledWith('/Talk/photo.jpg', expect.anything())
+				expect(postAttachment).not.toHaveBeenCalled()
+			})
+
 			test('falls back to shareFile when conversation-subfolders capability is false', async () => {
 				getTalkConfig.mockReturnValueOnce(false)
 				conversationGetter.mockReturnValue({ type: 2, displayName: 'My Room' })

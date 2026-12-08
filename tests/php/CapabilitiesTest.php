@@ -14,7 +14,6 @@ use OCA\Talk\Config;
 use OCA\Talk\Participant;
 use OCA\Talk\Room;
 use OCA\Talk\Service\LiveTranscriptionService;
-use OCA\Talk\Service\UploadsWithoutStorageService;
 use OCP\App\IAppManager;
 use OCP\AppFramework\Services\IAppConfig;
 use OCP\Capabilities\IPublicCapability;
@@ -92,7 +91,6 @@ class CapabilitiesTest extends TestCase {
 			$this->taskProcessingManager,
 			$this->liveTranscriptionService,
 			$this->shareManager,
-			$this->createMock(UploadsWithoutStorageService::class),
 			$this->cacheFactory,
 		);
 	}
@@ -703,5 +701,26 @@ class CapabilitiesTest extends TestCase {
 
 		$data = json_decode(json_encode($capabilities->getCapabilities(), JSON_THROW_ON_ERROR), true);
 		$this->assertNotContains('chat-summary-api', $data['spreed']['features']);
+	}
+
+	public static function dataGuestsUpload(): array {
+		return [
+			'available' => [true, true, true, true],
+			'subfolders disabled' => [false, true, true, false],
+			'links disabled' => [true, false, true, false],
+			'public upload disabled' => [true, true, false, false],
+		];
+	}
+
+	#[DataProvider('dataGuestsUpload')]
+	public function testGuestsUpload(bool $subfolders, bool $links, bool $publicUpload, bool $expected): void {
+		$capabilities = $this->getCapabilities();
+
+		$this->talkConfig->method('isConversationSubfoldersEnabled')->willReturn($subfolders);
+		$this->shareManager->method('shareApiAllowLinks')->willReturn($links);
+		$this->shareManager->method('shareApiLinkAllowPublicUpload')->willReturn($publicUpload);
+
+		$data = $capabilities->getCapabilities();
+		$this->assertSame($expected, $data['spreed']['config']['attachments']['guests-upload']);
 	}
 }

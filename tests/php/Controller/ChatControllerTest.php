@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\Talk\Tests\php\Controller;
 
+use OC\Security\RateLimiting\Exception\RateLimitExceededException;
 use OCA\Talk\Authenticator;
 use OCA\Talk\Chat\AutoComplete\SearchPlugin;
 use OCA\Talk\Chat\ChatManager;
@@ -52,7 +53,9 @@ use OCP\EventDispatcher\IEventDispatcher;
 use OCP\Files\File;
 use OCP\Files\FileInfo;
 use OCP\Files\Folder;
+use OCP\Files\NotEnoughSpaceException;
 use OCP\Files\NotFoundException;
+use OCP\Files\NotPermittedException;
 use OCP\IL10N;
 use OCP\IRequest;
 use OCP\IUser;
@@ -1417,24 +1420,80 @@ class ChatControllerTest extends TestCase {
 		$this->assertEquals($expected, $response);
 	}
 
-	public static function dataPostAttachmentWithoutStorageWhenCleanupFails(): array {
-		return [
-			'cleaned up by a parallel upload' => [new NotFoundException(), false],
-			'unexpected error' => [new \RuntimeException(), true],
-		];
-	}
-
-	#[DataProvider('dataPostAttachmentWithoutStorageWhenCleanupFails')]
-	public function testPostAttachmentWithoutStorageWhenCleanupFails(\Exception $exception, bool $logged): void {
-		$this->userId = null;
+	private function setParticipantWithoutStorage(string $actorType): void {
+		$this->userId = $actorType === Attendee::ACTOR_USERS ? 'bob' : null;
 		$this->recreateChatController();
 
 		$participant = $this->createMock(Participant::class);
 		$participant->method('getAttendee')->willReturn(Attendee::fromRow([
-			'actor_type' => Attendee::ACTOR_GUESTS,
-			'actor_id' => 'guest',
-			'participant_type' => Participant::GUEST,
+			'actor_type' => $actorType,
+			'actor_id' => 'bob',
+			'participant_type' => $actorType === Attendee::ACTOR_USERS ? Participant::USER : Participant::GUEST,
 		]));
+		$this->uploadsWithoutStorageService->method('hasOwnStorage')->with($participant)->willReturn(false);
+		$this->talkConfig->method('isConversationSubfoldersEnabled')->willReturn(true);
+
+		$this->controller->setRoom($this->room);
+		$this->controller->setParticipant($participant);
+	}
+
+	public function testProbeAttachmentFolderWithoutStorage(): void {
+		$this->setParticipantWithoutStorage(Attendee::ACTOR_GUESTS);
+
+		$guestsFolder = $this->createMock(Folder::class);
+		$draftFolder = $this->createMock(Folder::class);
+		$this->uploadsWithoutStorageService->method('getUploadFolders')
+			->willReturn(['guestsFolder' => $guestsFolder, 'draftFolder' => $draftFolder]);
+		$this->uploadsWithoutStorageService->expects($this->once())
+			->method('createUploadLink')
+			->with($this->anything(), $this->room, $draftFolder)
+			->willReturn(['uploadToken' => 'linktoken', 'uploadPassword' => 'password']);
+		$this->conversationFolderService->method('probeFilenames')
+			->with($guestsFolder, ['a.jpg'])
+			->willReturn([['a.jpg' => 'a (1).jpg']]);
+
+		$response = $this->controller->probeAttachmentFolder(['a.jpg'], false, true);
+
+		$this->assertEquals(new DataResponse([
+			'folder' => '',
+			'renames' => [['a.jpg' => 'a (1).jpg']],
+			'uploadToken' => 'linktoken',
+			'uploadPassword' => 'password',
+		]), $response);
+	}
+
+	public static function dataProbeAttachmentFolderWithoutStorageRefused(): array {
+		return [
+			'guest with an old client' => [Attendee::ACTOR_GUESTS, false, null, Http::STATUS_FORBIDDEN],
+			'user with an old client' => [Attendee::ACTOR_USERS, false, null, Http::STATUS_INSUFFICIENT_STORAGE],
+			'guest when not allowed' => [Attendee::ACTOR_GUESTS, true, new NotPermittedException(), Http::STATUS_FORBIDDEN],
+			'user when not allowed' => [Attendee::ACTOR_USERS, true, new NotPermittedException(), Http::STATUS_INSUFFICIENT_STORAGE],
+			'too many uploads' => [Attendee::ACTOR_GUESTS, true, new RateLimitExceededException(), Http::STATUS_TOO_MANY_REQUESTS],
+		];
+	}
+
+	#[DataProvider('dataProbeAttachmentFolderWithoutStorageRefused')]
+	public function testProbeAttachmentFolderWithoutStorageRefused(string $actorType, bool $supportsUploadLink, ?\Exception $exception, int $status): void {
+		$this->setParticipantWithoutStorage($actorType);
+
+		$this->uploadsWithoutStorageService->method('getUploadFolders')
+			->willReturn(['guestsFolder' => $this->createMock(Folder::class), 'draftFolder' => $this->createMock(Folder::class)]);
+		if ($exception !== null) {
+			$this->uploadsWithoutStorageService->method('createUploadLink')->willThrowException($exception);
+		} else {
+			$this->uploadsWithoutStorageService->expects($this->never())->method('createUploadLink');
+		}
+
+		$response = $this->controller->probeAttachmentFolder(['a.jpg'], false, $supportsUploadLink);
+		$this->assertSame($status, $response->getStatus());
+	}
+
+	/**
+	 * @return Folder&MockObject The folder of the upload link
+	 */
+	private function mockPostAttachmentWithoutStorage(): Folder&MockObject {
+		$this->setParticipantWithoutStorage(Attendee::ACTOR_GUESTS);
+		$this->room->method('getGuestsFolderOwner')->willReturn('alice');
 
 		$guestsFolder = $this->createMock(Folder::class);
 		$uploadFolder = $this->createMock(Folder::class);
@@ -1446,14 +1505,62 @@ class ChatControllerTest extends TestCase {
 		$file->method('getMimeType')->willReturn('image/jpeg');
 		$uploadFolder->method('get')->with('a.jpg')->willReturn($file);
 
-		$this->talkConfig->method('isConversationSubfoldersEnabled')->willReturn(true);
-		$this->uploadsWithoutStorageService->method('hasOwnStorage')->willReturn(false);
 		$this->uploadsWithoutStorageService->method('getUploadFolders')
 			->willReturn(['guestsFolder' => $guestsFolder, 'draftFolder' => $this->createMock(Folder::class)]);
 		$this->uploadsWithoutStorageService->method('getUploadFolder')->willReturn($uploadFolder);
 		$this->conversationFolderService->method('finalizeUploadedFile')
 			->with($guestsFolder, $file, 'a.jpg')
 			->willReturn(['from' => 'a.jpg', 'to' => 'a.jpg', 'node' => $file]);
+
+		return $uploadFolder;
+	}
+
+	public function testPostAttachmentWithoutStorage(): void {
+		$uploadFolder = $this->mockPostAttachmentWithoutStorage();
+
+		$this->chatManager->expects($this->once())
+			->method('addSystemMessage')
+			->with($this->room, $this->anything(), Attendee::ACTOR_GUESTS, 'bob', json_encode([
+				'message' => 'file_shared',
+				'parameters' => ['fileId' => '42', 'metaData' => ['mimeType' => 'image/jpeg'], 'owner' => 'alice'],
+			]))
+			->willReturn($this->createMock(IComment::class));
+		$this->uploadsWithoutStorageService->expects($this->once())
+			->method('finishUpload')
+			->with($this->room, $uploadFolder);
+
+		$response = $this->controller->postAttachmentToRoom('a.jpg', 'ref', '', 'a.jpg', false, 'linktoken');
+
+		$this->assertEquals(new DataResponse(['renames' => [['a.jpg' => 'a.jpg']]], Http::STATUS_OK), $response);
+	}
+
+	public static function dataPostAttachmentWithoutStorageRefused(): array {
+		return [
+			'not allowed' => [new NotPermittedException(), Http::STATUS_FORBIDDEN],
+			'Guests folder full' => [new NotEnoughSpaceException(), Http::STATUS_INSUFFICIENT_STORAGE],
+		];
+	}
+
+	#[DataProvider('dataPostAttachmentWithoutStorageRefused')]
+	public function testPostAttachmentWithoutStorageRefused(\Exception $exception, int $status): void {
+		$this->setParticipantWithoutStorage(Attendee::ACTOR_GUESTS);
+		$this->uploadsWithoutStorageService->method('getUploadFolders')->willThrowException($exception);
+		$this->chatManager->expects($this->never())->method('addSystemMessage');
+
+		$response = $this->controller->postAttachmentToRoom('a.jpg', 'ref', '', 'a.jpg', false, 'linktoken');
+		$this->assertSame($status, $response->getStatus());
+	}
+
+	public static function dataPostAttachmentWithoutStorageWhenCleanupFails(): array {
+		return [
+			'cleaned up by a parallel upload' => [new NotFoundException(), false],
+			'unexpected error' => [new \RuntimeException(), true],
+		];
+	}
+
+	#[DataProvider('dataPostAttachmentWithoutStorageWhenCleanupFails')]
+	public function testPostAttachmentWithoutStorageWhenCleanupFails(\Exception $exception, bool $logged): void {
+		$uploadFolder = $this->mockPostAttachmentWithoutStorage();
 
 		$this->chatManager->expects($this->once())
 			->method('addSystemMessage')
@@ -1464,8 +1571,6 @@ class ChatControllerTest extends TestCase {
 			->willThrowException($exception);
 		$this->logger->expects($logged ? $this->once() : $this->never())->method('warning');
 
-		$this->controller->setRoom($this->room);
-		$this->controller->setParticipant($participant);
 		$response = $this->controller->postAttachmentToRoom('a.jpg', 'ref', '', 'a.jpg', false, 'linktoken');
 
 		$this->assertEquals(new DataResponse(['renames' => [['a.jpg' => 'a.jpg']]], Http::STATUS_OK), $response);

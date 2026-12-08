@@ -102,6 +102,8 @@ class UploadsWithoutStorageService {
 			$guestsFolder = $this->conversationFolderService->getOrCreateGuestsFolder($moderator->getAttendee()->getActorId(), $room);
 		} catch (NotEnoughSpaceException) {
 			throw new UploadsWithoutStorageException(UploadsWithoutStorageException::REASON_STORAGE);
+		} catch (NotPermittedException|GenericShareException|\RuntimeException) {
+			throw new UploadsWithoutStorageException(UploadsWithoutStorageException::REASON_FOLDER);
 		}
 
 		$this->roomService->setGuestsFolder($room, $moderator->getAttendee()->getActorId(), $guestsFolder->getId());

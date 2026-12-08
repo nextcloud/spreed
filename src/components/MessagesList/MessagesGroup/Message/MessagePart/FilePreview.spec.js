@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { getCurrentUser } from '@nextcloud/auth'
 import { encodePath } from '@nextcloud/paths'
 import { generateRemoteUrl, getBaseUrl, imagePath } from '@nextcloud/router'
 import { getUploader } from '@nextcloud/upload'
@@ -20,10 +19,6 @@ import router from '../../../../../__mocks__/router.js'
 import { SHARED_ITEM } from '../../../../../constants.ts'
 import { useActorStore } from '../../../../../stores/actor.ts'
 import { useUploadStore } from '../../../../../stores/upload.ts'
-
-vi.mock('@nextcloud/auth', () => ({
-	getCurrentUser: vi.fn(),
-}))
 
 vi.mock('vuex', () => ({
 	createStore: vi.fn(),
@@ -184,7 +179,6 @@ describe('FilePreview.vue', () => {
 					},
 				}
 
-				getCurrentUser.mockReturnValue({ uid: 'user' })
 				getUploader.mockImplementation(() => ({
 					queue: [{
 						_source: sharePath,
@@ -212,6 +206,7 @@ describe('FilePreview.vue', () => {
 
 			test('renders progress bar while uploading without storage', async () => {
 				uploadStore.uploads[1000] = {
+					uploadLink: { uploadToken: 'linktoken', uploadPassword: 'password', fileNames: ['test.jpg'] },
 					files: {
 						'index-1': {
 							file: {
@@ -229,8 +224,6 @@ describe('FilePreview.vue', () => {
 					},
 				}
 
-				getCurrentUser.mockReturnValue(null)
-				actorStore.userId = null
 				const consoleError = vi.spyOn(console, 'error')
 
 				props.file.id = 'temp-123'
@@ -470,6 +463,30 @@ describe('FilePreview.vue', () => {
 				await wrapper.find('a').trigger('click')
 
 				expect(getViewer().open).not.toHaveBeenCalled()
+			})
+
+			test.each([
+				['own storage', undefined, true],
+				['upload link', { uploadToken: 'linktoken', uploadPassword: 'password', fileNames: ['test.jpg'] }, false],
+			])('offers the viewer for a temporary upload through %s', (_, uploadLink, expected) => {
+				canView.mockReturnValue(true)
+				uploadStore.uploads[1000] = {
+					uploadLink,
+					files: {
+						'index-1': {
+							file: { id: 'temp-123', index: 'index-1', uploadId: 1000 },
+							status: 'uploading',
+							temporaryMessage: {},
+						},
+					},
+				}
+				props.file.id = 'temp-123'
+				props.file.index = 'index-1'
+				props.file.uploadId = 1000
+
+				const wrapper = mountFilePreview()
+
+				expect(wrapper.classes('file-preview--viewer-available')).toBe(expected)
 			})
 
 			test('does not open viewer when clicking if viewer is not available', async () => {

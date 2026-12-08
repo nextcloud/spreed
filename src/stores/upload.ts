@@ -585,6 +585,8 @@ export const useUploadStore = defineStore('upload', () => {
 			const initialisedUploads = getInitialisedUploads(uploadId)
 			const fileNames = initialisedUploads
 				.map(([, uploadedFile]) => uploadedFile.file.name)
+			uploads[uploadId].draftFolderPath = null
+			uploads[uploadId].uploadLink = null
 			try {
 				const response = await probeAttachmentFolder({ token, fileNames, allowUpdate })
 				const { folder, renames, uploadToken, uploadPassword } = response.data.ocs.data

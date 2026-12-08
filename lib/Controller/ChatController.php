@@ -2766,7 +2766,7 @@ class ChatController extends AEnvironmentAwareOCSController {
 			$this->participant,
 			$this->participant->getAttendee()->getActorType(),
 			$this->participant->getAttendee()->getActorId(),
-			json_encode(['message' => 'file_shared', 'parameters' => $parameters]),
+			json_encode(['message' => 'file_shared', 'parameters' => $parameters], JSON_THROW_ON_ERROR),
 			$this->timeFactory->getDateTime(),
 			true,
 			$referenceId !== '' ? $referenceId : null,

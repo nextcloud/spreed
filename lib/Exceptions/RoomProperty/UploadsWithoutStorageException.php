@@ -11,6 +11,7 @@ namespace OCA\Talk\Exceptions\RoomProperty;
 class UploadsWithoutStorageException extends \InvalidArgumentException {
 	public const REASON_BREAKOUT_ROOM = 'breakout-room';
 	public const REASON_FEDERATED = 'federated';
+	public const REASON_FOLDER = 'folder';
 	public const REASON_MATRIX = 'matrix';
 	public const REASON_STORAGE = 'storage';
 	public const REASON_TYPE = 'type';

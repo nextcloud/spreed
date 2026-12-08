@@ -105,7 +105,6 @@
 </template>
 
 <script>
-import { getCurrentUser } from '@nextcloud/auth'
 import { formatFileSize } from '@nextcloud/files'
 import { t } from '@nextcloud/l10n'
 import { encodePath } from '@nextcloud/paths'
@@ -472,7 +471,7 @@ export default {
 		},
 
 		isViewerAvailable() {
-			if (this.isTemporaryUpload && !getCurrentUser()) {
+			if (this.isTemporaryUpload && this.hasUploadLink) {
 				return false
 			}
 			return this.canOpenInViewer(this.file)
@@ -527,6 +526,10 @@ export default {
 			return this.uploadStore.getUploadFile(this.file.uploadId, this.file.index)
 		},
 
+		hasUploadLink() {
+			return !!this.uploadStore.uploads[this.file.uploadId]?.uploadLink
+		},
+
 		upload() {
 			return this.uploadManager?.queue.find((item) => item._source.includes(this.uploadFile?.sharePath))
 		},
@@ -578,7 +581,7 @@ export default {
 	},
 
 	mounted() {
-		if (this.isTemporaryUpload && !this.isUploadEditor && getCurrentUser()) {
+		if (this.isTemporaryUpload && !this.isUploadEditor && !this.hasUploadLink) {
 			this.uploadManager = getUploader()
 		}
 

@@ -216,14 +216,28 @@ class UploadsWithoutStorageServiceTest extends TestCase {
 		}
 	}
 
-	public function testAllowUploadsWithFullQuota(): void {
+	public static function dataAllowUploadsWhenGuestsFolderFails(): array {
+		return [
+			'full quota' => [new NotEnoughSpaceException(), UploadsWithoutStorageException::REASON_STORAGE],
+			'folder not creatable' => [new NotPermittedException(), UploadsWithoutStorageException::REASON_FOLDER],
+			'file named Guests' => [new \RuntimeException(), UploadsWithoutStorageException::REASON_FOLDER],
+			'share not creatable' => [new GenericShareException(), UploadsWithoutStorageException::REASON_FOLDER],
+		];
+	}
+
+	#[DataProvider('dataAllowUploadsWhenGuestsFolderFails')]
+	public function testAllowUploadsWhenGuestsFolderFails(\Exception $exception, string $reason): void {
 		$this->mockAvailable();
 		$this->userManager->method('get')->willReturn($this->createUser('alice', 1024));
-		$this->conversationFolderService->method('getOrCreateGuestsFolder')->willThrowException(new NotEnoughSpaceException());
+		$this->conversationFolderService->method('getOrCreateGuestsFolder')->willThrowException($exception);
 		$this->roomService->expects($this->never())->method('setGuestsFolder');
 
-		$this->expectException(UploadsWithoutStorageException::class);
-		$this->service->allowUploads($this->createParticipant(Attendee::ACTOR_USERS, 'alice'), $this->createRoom());
+		try {
+			$this->service->allowUploads($this->createParticipant(Attendee::ACTOR_USERS, 'alice'), $this->createRoom());
+			$this->fail('Expected UploadsWithoutStorageException');
+		} catch (UploadsWithoutStorageException $e) {
+			$this->assertSame($reason, $e->getReason());
+		}
 	}
 
 	public function testGetGuestsFolderWhenOff(): void {

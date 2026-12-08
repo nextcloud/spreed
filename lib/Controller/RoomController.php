@@ -2245,7 +2245,7 @@ class RoomController extends AEnvironmentAwareOCSController {
 	 * Required capability: `config => attachments => guests-upload`
 	 *
 	 * @param bool $allowed Whether participants without storage may upload files into the current user's storage
-	 * @return DataResponse<Http::STATUS_OK, TalkRoom, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{error: 'breakout-room'|'federated'|'matrix'|'storage'|'type'|'unavailable'}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TalkRoom, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{error: 'breakout-room'|'federated'|'folder'|'matrix'|'storage'|'type'|'unavailable'}, array{}>
 	 *
 	 * 200: Setting updated successfully
 	 * 400: Updating the setting is not possible
