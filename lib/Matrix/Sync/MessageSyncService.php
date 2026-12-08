@@ -236,8 +236,9 @@ class MessageSyncService {
 	 * Whether another event of the room used the same Megolm message index
 	 */
 	protected function isReplay(MatrixRoom $matrixRoom, Event $event): bool {
+		// Each stored copy of a session is bound to one user, so a second copy of the same user cannot replay the index
 		if ($event->megolmSession === null || $event->megolmIndex === null
-			|| !$this->eventMapMapper->isMegolmIndexUsed((string)$matrixRoom->getId(), $event->eventId, $event->megolmSession, $event->megolmIndex)) {
+			|| !$this->eventMapMapper->isMegolmIndexUsed((string)$matrixRoom->getId(), $event->eventId, $event->sender, $event->megolmSession, $event->megolmIndex)) {
 			return false;
 		}
 		$this->logger->warning('Matrix event ' . $event->eventId . ' reuses a Megolm message index and was ignored');

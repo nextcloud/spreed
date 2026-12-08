@@ -20,6 +20,7 @@ use OCA\Talk\Matrix\Client\Crypto\Megolm\InboundSession;
 use OCA\Talk\Matrix\Client\Crypto\Megolm\OutboundSession;
 use OCA\Talk\Matrix\Client\Crypto\MegolmEnvelope;
 use OCA\Talk\Matrix\Client\Crypto\Olm\Account as OlmAccount;
+use OCA\Talk\Matrix\Client\Crypto\Olm\Message;
 use OCA\Talk\Matrix\Client\Crypto\Olm\Session;
 use OCA\Talk\Matrix\Client\Crypto\OlmEnvelope;
 use OCA\Talk\Matrix\Client\Crypto\Verification\SasVerification;
@@ -64,6 +65,7 @@ class CryptoServiceTest extends TestCase {
 	private array $devices = [];
 	/** @var list<OlmSession> */
 	private array $olmSessions = [];
+	private int $now = 0;
 	/** @var array<string, InboundGroupSession> */
 	private array $groupSessions = [];
 	/** @var array<string, OutboundGroupSession> */
@@ -116,7 +118,6 @@ class CryptoServiceTest extends TestCase {
 			return $device;
 		});
 		$this->deviceMapper->method('update')->willReturnArgument(0);
-		$this->deviceMapper->method('findByCurve25519')->willReturnCallback(fn (string $accountId, string $curve25519): array => array_values(array_filter($this->devices, static fn (MatrixDevice $device): bool => $device->getCurve25519() === $curve25519)));
 		$this->deviceMapper->method('delete')->willReturnCallback(function (MatrixDevice $device): MatrixDevice {
 			unset($this->devices[$device->getMxid() . '/' . $device->getDeviceId()]);
 			return $device;
@@ -130,7 +131,7 @@ class CryptoServiceTest extends TestCase {
 		});
 
 		$olmSessionMapper = $this->createMock(OlmSessionMapper::class);
-		$olmSessionMapper->method('findForDevice')->willReturnCallback(fn (string $accountId, string $senderKey): array => array_values(array_filter($this->olmSessions, static fn (OlmSession $session): bool => $session->getSenderKey() === $senderKey)));
+		$olmSessionMapper->method('findForDevice')->willReturnCallback(fn (string $accountId, string $mxid, string $senderKey): array => array_values(array_filter($this->olmSessions, static fn (OlmSession $session): bool => $session->getMxid() === $mxid && $session->getSenderKey() === $senderKey)));
 		$olmSessionMapper->method('insert')->willReturnCallback(function (OlmSession $session): OlmSession {
 			$this->olmSessions[] = $session;
 			return $session;
@@ -172,6 +173,8 @@ class CryptoServiceTest extends TestCase {
 		$cacheFactory = $this->createMock(ICacheFactory::class);
 		$cacheFactory->method('createDistributed')->willReturn(new ArrayCache(''));
 
+		$timeFactory = $this->createMock(ITimeFactory::class);
+		$timeFactory->method('getTime')->willReturnCallback(fn (): int => $this->now);
 		$this->service = new CryptoService(
 			$this->createMock(AccountMapper::class),
 			$this->deviceMapper,
@@ -182,7 +185,7 @@ class CryptoServiceTest extends TestCase {
 			new ExclusiveLock($this->createMock(ILockingProvider::class)),
 			$secureRandom,
 			$crypto,
-			$this->createMock(ITimeFactory::class),
+			$timeFactory,
 			$this->createMock(LoggerInterface::class),
 			$cacheFactory,
 		);
@@ -310,6 +313,39 @@ class CryptoServiceTest extends TestCase {
 		self::assertSame([], $this->groupSessions);
 	}
 
+	public function testRelabelledMessageStartsNoSession(): void {
+		$ourDevice = $this->bootstrap();
+		$bob = $this->device('@bob:hs', 'BOB');
+		$event = self::roomKeyEvent($bob, '@bob:hs', 'BOB', $ourDevice, OutboundSession::create(0));
+		// The homeserver claims the message of Bob comes from Mallory
+		$event['sender'] = '@mallory:hs';
+
+		self::assertSame([], $this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [$event]]])));
+		self::assertSame([], $this->olmSessions, 'The session is not stored for Mallory');
+		self::assertSame([], $this->groupSessions);
+
+		// The one-time key is kept, so the message still starts the session when it comes from Bob
+		$event['sender'] = '@bob:hs';
+		self::assertCount(1, $this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [$event]]])));
+		self::assertCount(1, $this->olmSessions);
+		self::assertSame('@bob:hs', $this->olmSessions[0]->getMxid());
+	}
+
+	public function testOneTimeKeyOfRelabelledMessageIsRemovedLater(): void {
+		$ourDevice = $this->bootstrap();
+		$bob = $this->device('@bob:hs', 'BOB');
+		$event = self::roomKeyEvent($bob, '@bob:hs', 'BOB', $ourDevice, OutboundSession::create(0));
+		$event['sender'] = '@mallory:hs';
+		$this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [$event]]]));
+
+		$this->now += CryptoService::ONE_TIME_KEY_HOLD + 1;
+		$this->service->processSync($this->account, $this->client, self::batch());
+
+		$event['sender'] = '@bob:hs';
+		self::assertSame([], $this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [$event]]])));
+		self::assertSame([], $this->olmSessions, 'The one-time key is gone');
+	}
+
 	public function testChangedDeviceKeysAreNotTrusted(): void {
 		$ourDevice = $this->bootstrap();
 		$this->device('@bob:hs', 'BOB');
@@ -412,6 +448,40 @@ class CryptoServiceTest extends TestCase {
 
 		$this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [$event]]]));
 		self::assertCount(1, $this->toDevice, 'A new session is started at most once per interval');
+	}
+
+	public function testSessionWithTheIdentityKeyOfAnotherUserIsNotUsedForThem(): void {
+		[$ourKeys] = $this->bootstrap();
+		$bob = $this->deviceWithOneTimeKey('@bob:hs', 'BOB');
+		// Mallory publishes the identity key of Bob with her own signing key and one-time key
+		$mallory = OlmAccount::create();
+		$this->published['@mallory:hs']['MALLORY'] = $mallory->signJson([
+			'user_id' => '@mallory:hs',
+			'device_id' => 'MALLORY',
+			'algorithms' => ['m.olm.v1.curve25519-aes-sha2', 'm.megolm.v1.aes-sha2'],
+			'keys' => [
+				'curve25519:MALLORY' => $bob->getIdentityKeyBase64(),
+				'ed25519:MALLORY' => $mallory->getSigningKeyBase64(),
+			],
+		], '@mallory:hs', 'MALLORY');
+		$mallory->generateOneTimeKeys(1);
+		$this->oneTimeKeys['@mallory:hs']['MALLORY'] = $mallory->keysForUpload('@mallory:hs', 'MALLORY')['one_time_keys'];
+
+		// A message that cannot be decrypted starts a session with the device of Mallory, which Bob cannot read
+		$this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [[
+			'type' => 'm.room.encrypted',
+			'sender' => '@mallory:hs',
+			'content' => [
+				'algorithm' => OlmEnvelope::ALGORITHM,
+				'sender_key' => $bob->getIdentityKeyBase64(),
+				'ciphertext' => [$ourKeys->curve25519 => ['type' => Message::TYPE_NORMAL, 'body' => 'AAAA']],
+			],
+		]]]]));
+		self::assertCount(1, $this->toDevice);
+		self::assertArrayHasKey('@mallory:hs', $this->toDevice[0][1]);
+
+		$encrypted = $this->service->encryptRoomEvent($this->account, $this->client, '!room:hs', ['@alice:hs', '@bob:hs'], 'm.room.message', ['body' => 'Hello']);
+		self::assertSame('Hello', MegolmEnvelope::decrypt($this->receivedRoomKey($bob, '@bob:hs', 'BOB'), $encrypted, '!room:hs')['content']['body'], 'Bob gets the room key with his own session');
 	}
 
 	public function testEncryptRoomEvent(): void {
@@ -745,7 +815,7 @@ class CryptoServiceTest extends TestCase {
 		$decrypted = $this->service->decryptRoomEvent($this->account, $this->client, '!room:hs', self::roomEvent($bob, $outbound, '@bob:hs', 'Hello'));
 		self::assertTrue($decrypted?->authenticated);
 		self::assertSame($bob->getIdentityKeyBase64(), $decrypted->megolmSenderKey);
-		self::assertSame([$bob->getIdentityKeyBase64()], $this->service->getAuthenticatedSenderKeys($this->account, '!room:hs', $outbound->getId()));
+		self::assertSame([$bob->getIdentityKeyBase64() => '@bob:hs'], $this->service->getAuthenticatedSenders($this->account, '!room:hs', $outbound->getId()));
 	}
 
 	public function testBackedUpRoomKeyIsNotAuthenticated(): void {
@@ -761,7 +831,7 @@ class CryptoServiceTest extends TestCase {
 
 		self::assertSame('Not really from Bob', $decrypted?->getBody());
 		self::assertFalse($decrypted->authenticated);
-		self::assertSame([], $this->service->getAuthenticatedSenderKeys($this->account, '!room:hs', $forged->getId()));
+		self::assertSame([], $this->service->getAuthenticatedSenders($this->account, '!room:hs', $forged->getId()));
 	}
 
 	public function testForwardedRoomKeyIsNotAuthenticated(): void {
@@ -820,6 +890,38 @@ class CryptoServiceTest extends TestCase {
 		self::assertSame('bobkey', $this->toDevice[0][1]['@alice:hs']['*']['body']['sender_key']);
 	}
 
+	public function testRoomKeyOfAnotherUserIsRequestedAgainWithoutSenderKey(): void {
+		$ourDevice = $this->bootstrap();
+		$mallory = $this->device('@mallory:hs', 'MALLORY');
+		$outbound = OutboundSession::create(0);
+		$this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [self::roomKeyEvent($mallory, '@mallory:hs', 'MALLORY', $ourDevice, $outbound)]]]));
+
+		$this->service->requestRoomKeys($this->account, $this->client, '!room:hs', [
+			new Event('$1', 'm.room.encrypted', '@mallory:hs', ['session_id' => $outbound->getId()]),
+			new Event('$2', 'm.room.encrypted', '@bob:hs', ['session_id' => $outbound->getId()]),
+		]);
+
+		self::assertCount(1, $this->toDevice, 'Only the copy of Mallory is known, it does not count for Bob');
+		self::assertArrayNotHasKey('sender_key', $this->toDevice[0][1]['@alice:hs']['*']['body']);
+	}
+
+	public function testRoomKeyStartingAfterTheMessageIsRequestedAgain(): void {
+		$ourDevice = $this->bootstrap();
+		$bob = $this->device('@bob:hs', 'BOB');
+		$outbound = OutboundSession::create(0);
+		$early = self::roomEvent($bob, $outbound, '@bob:hs', 'Before the device was added');
+		// Bob shares the session from the next message on
+		$this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [self::roomKeyEvent($bob, '@bob:hs', 'BOB', $ourDevice, $outbound)]]]));
+		$late = self::roomEvent($bob, $outbound, '@bob:hs', 'After the device was added');
+
+		$this->service->requestRoomKeys($this->account, $this->client, '!room:hs', [$late]);
+		self::assertCount(0, $this->toDevice, 'The session decrypts the message');
+
+		$this->service->requestRoomKeys($this->account, $this->client, '!room:hs', [$early]);
+		self::assertCount(1, $this->toDevice, 'An earlier state of the session is requested');
+		self::assertSame($outbound->getId(), $this->toDevice[0][1]['@alice:hs']['*']['body']['session_id']);
+	}
+
 	public function testRoomKeyOfAnotherDeviceDoesNotHideTheRealOne(): void {
 		$ourDevice = $this->bootstrap();
 		$bob = $this->device('@bob:hs', 'BOB');
@@ -855,7 +957,7 @@ class CryptoServiceTest extends TestCase {
 		self::assertTrue($stored->getAuthenticated());
 		self::assertSame('@bob:hs', $stored->getSender());
 		self::assertSame(0, $stored->getFirstKnownIndex(), 'The earlier state of the copy is kept');
-		self::assertSame([$bob->getIdentityKeyBase64()], $this->service->getAuthenticatedSenderKeys($this->account, '!room:hs', $outbound->getId()));
+		self::assertSame([$bob->getIdentityKeyBase64() => '@bob:hs'], $this->service->getAuthenticatedSenders($this->account, '!room:hs', $outbound->getId()));
 	}
 
 	public function testRoomKeyOfTheDeviceReplacesAForgedCopy(): void {
@@ -874,10 +976,9 @@ class CryptoServiceTest extends TestCase {
 		self::assertTrue($decrypted->authenticated);
 	}
 
-	public function testDeviceWithTheIdentityKeyOfAnotherUserIsIgnored(): void {
-		$this->bootstrap();
+	public function testDeviceWithTheIdentityKeyOfAnotherUserDoesNotBlockTheRealOne(): void {
+		$ourDevice = $this->bootstrap();
 		$bob = $this->device('@bob:hs', 'BOB');
-		$this->devices['@bob:hs/BOB'] = $this->getDevicesOfBob()['BOB'];
 		$mallory = OlmAccount::create();
 		$this->published['@mallory:hs']['MALLORY'] = $mallory->signJson([
 			'user_id' => '@mallory:hs',
@@ -889,8 +990,16 @@ class CryptoServiceTest extends TestCase {
 			],
 		], '@mallory:hs', 'MALLORY');
 
+		// The device of Mallory is known before the one of Bob
 		$this->service->encryptRoomEvent($this->account, $this->client, '!room:hs', ['@mallory:hs'], 'm.room.message', ['msgtype' => 'm.text', 'body' => 'Hello']);
+		self::assertArrayHasKey('@mallory:hs/MALLORY', $this->devices);
 
-		self::assertArrayNotHasKey('@mallory:hs/MALLORY', $this->devices);
+		$outbound = OutboundSession::create(0);
+		$this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [self::roomKeyEvent($bob, '@bob:hs', 'BOB', $ourDevice, $outbound)]]]));
+
+		$decrypted = $this->service->decryptRoomEvent($this->account, $this->client, '!room:hs', self::roomEvent($bob, $outbound, '@bob:hs', 'Hello'));
+		self::assertSame('Hello', $decrypted?->getBody());
+		self::assertTrue($decrypted->authenticated);
+		self::assertNull($this->service->decryptRoomEvent($this->account, $this->client, '!room:hs', self::roomEvent($bob, $outbound, '@mallory:hs', 'Reposted by Mallory')), 'The device of Mallory cannot claim the session');
 	}
 }

@@ -25,7 +25,7 @@ final class Account {
 	private array $identity;
 	/** @var array{public: string, secret: string} */
 	private array $signing;
-	/** @var array<string, array{public: string, secret: string, published: bool}> key id → pair */
+	/** @var array<string, array{public: string, secret: string, published: bool, heldSince?: int}> key id → pair */
 	private array $oneTimeKeys = [];
 	/** @var array{id: string, public: string, secret: string, published: bool}|null */
 	private ?array $fallbackKey = null;
@@ -175,6 +175,25 @@ final class Account {
 		unset($this->oneTimeKeys[$id]);
 	}
 
+	/**
+	 * A message with the key was rejected, the key is kept for a while for
+	 * the next message of the device, which starts the same session
+	 */
+	public function holdOneTimeKey(string $id, int $now): void {
+		if (isset($this->oneTimeKeys[$id]) && !isset($this->oneTimeKeys[$id]['heldSince'])) {
+			$this->oneTimeKeys[$id]['heldSince'] = $now;
+		}
+	}
+
+	/** Remove the one-time keys that were held since before the time */
+	public function removeHeldOneTimeKeys(int $before): void {
+		foreach ($this->oneTimeKeys as $id => $key) {
+			if (isset($key['heldSince']) && $key['heldSince'] < $before) {
+				unset($this->oneTimeKeys[$id]);
+			}
+		}
+	}
+
 	public function getIdentitySecret(): string {
 		return $this->identity['secret'];
 	}
@@ -187,7 +206,8 @@ final class Account {
 	public function pickle(): string {
 		$otk = [];
 		foreach ($this->oneTimeKeys as $id => $key) {
-			$otk[$id] = ['p' => Base64::encode($key['public']), 's' => Base64::encode($key['secret']), 'u' => $key['published']];
+			$otk[$id] = ['p' => Base64::encode($key['public']), 's' => Base64::encode($key['secret']), 'u' => $key['published']]
+				+ (isset($key['heldSince']) ? ['h' => $key['heldSince']] : []);
 		}
 		return json_encode([
 			'v' => 1,
@@ -209,7 +229,8 @@ final class Account {
 		$account->identity = ['public' => Base64::decode($data['identity']['p']), 'secret' => Base64::decode($data['identity']['s'])];
 		$account->signing = ['public' => Base64::decode($data['signing']['p']), 'secret' => Base64::decode($data['signing']['s'])];
 		foreach ($data['otk'] ?? [] as $id => $key) {
-			$account->oneTimeKeys[(string)$id] = ['public' => Base64::decode($key['p']), 'secret' => Base64::decode($key['s']), 'published' => (bool)$key['u']];
+			$account->oneTimeKeys[(string)$id] = ['public' => Base64::decode($key['p']), 'secret' => Base64::decode($key['s']), 'published' => (bool)$key['u']]
+				+ (isset($key['h']) ? ['heldSince' => (int)$key['h']] : []);
 		}
 		if (isset($data['fallback'])) {
 			$account->fallbackKey = ['id' => (string)$data['fallback']['id'], 'public' => Base64::decode($data['fallback']['p']), 'secret' => Base64::decode($data['fallback']['s']), 'published' => (bool)$data['fallback']['u']];

@@ -66,16 +66,17 @@ final class Session {
 	 * was authenticated, so forged messages can not use up the keys.
 	 *
 	 * @param string|null $expectedIdentityKey when known (sender_key of the event), must match the message
-	 * @return array{session: self, plaintext: string}
+	 * @param bool $removeOneTimeKey false when the caller removes it after checking the content
+	 * @return array{session: self, plaintext: string, oneTimeKeyId: ?string} oneTimeKeyId is null for the fallback key
 	 */
-	public static function fromPreKeyMessage(Account $ourAccount, string $base64Body, ?string $expectedIdentityKey = null): array {
+	public static function fromPreKeyMessage(Account $ourAccount, string $base64Body, ?string $expectedIdentityKey = null, bool $removeOneTimeKey = true): array {
 		$preKeyMessage = Base64::decode($base64Body);
 		[$session, $oneTimeId] = self::createInbound($ourAccount, $preKeyMessage, $expectedIdentityKey);
 		$plaintext = $session->decrypt(Message::TYPE_PREKEY, $base64Body);
-		if ($oneTimeId !== null) {
+		if ($oneTimeId !== null && $removeOneTimeKey) {
 			$ourAccount->removeOneTimeKey($oneTimeId);
 		}
-		return ['session' => $session, 'plaintext' => $plaintext];
+		return ['session' => $session, 'plaintext' => $plaintext, 'oneTimeKeyId' => $oneTimeId];
 	}
 
 	/**
