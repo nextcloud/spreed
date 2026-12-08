@@ -178,6 +178,7 @@ class CryptoServiceTest extends TestCase {
 		$crypto = $this->createMock(ICrypto::class);
 		$crypto->method('encrypt')->willReturnCallback(static fn (string $plain): string => 'encrypted:' . $plain);
 		$crypto->method('decrypt')->willReturnCallback(static fn (string $cipher): string => substr($cipher, strlen('encrypted:')));
+		$crypto->method('calculateHMAC')->willReturnCallback(static fn (string $message): string => hash_hmac('sha512', $message, 'secret', true));
 
 		$cacheFactory = $this->createMock(ICacheFactory::class);
 		$cacheFactory->method('createDistributed')->willReturn(new ArrayCache(''));
@@ -587,8 +588,62 @@ class CryptoServiceTest extends TestCase {
 
 		$this->service->encryptRoomEvent($this->account, $this->client, '!room:hs', ['@bob:hs'], 'm.room.message', ['body' => 'Hello']);
 
-		self::assertSame([], $this->toDevice);
+		self::assertCount(1, $this->toDevice);
+		self::assertSame('m.room_key.withheld', $this->toDevice[0][0], 'Only told that there is no Olm session');
 		self::assertSame([], json_decode($this->outboundSessions['!room:hs']->getSharedWith(), true));
+	}
+
+	public function testDeviceWithoutOneTimeKeyIsToldOnce(): void {
+		[$ourKeys] = $this->bootstrap();
+		$this->device('@bob:hs', 'BOB');
+
+		$this->service->encryptRoomEvent($this->account, $this->client, '!room:hs', ['@bob:hs'], 'm.room.message', ['body' => 'Hello']);
+		$this->service->encryptRoomEvent($this->account, $this->client, '!room:hs', ['@bob:hs'], 'm.room.message', ['body' => 'Again']);
+
+		self::assertCount(1, $this->toDevice, 'The device is told only once');
+		[$type, $messages] = $this->toDevice[0];
+		self::assertSame('m.room_key.withheld', $type);
+		self::assertSame([
+			'algorithm' => MegolmEnvelope::ALGORITHM,
+			'code' => 'm.no_olm',
+			'reason' => 'Unable to establish a secure channel',
+			'sender_key' => $ourKeys->curve25519,
+		], $messages['@bob:hs']['BOB']);
+	}
+
+	public function testDeviceIsToldAgainAfterAnOlmSessionWorked(): void {
+		$this->bootstrap();
+		$bob = $this->device('@bob:hs', 'BOB');
+		$this->service->encryptRoomEvent($this->account, $this->client, '!room:hs', ['@bob:hs'], 'm.room.message', ['body' => 'Hello']);
+
+		$bob->generateOneTimeKeys(1);
+		$this->oneTimeKeys['@bob:hs']['BOB'] = $bob->keysForUpload('@bob:hs', 'BOB')['one_time_keys'];
+		$this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [[
+			'type' => 'm.room_key.withheld',
+			'sender' => '@bob:hs',
+			'content' => ['algorithm' => MegolmEnvelope::ALGORITHM, 'code' => 'm.no_olm', 'sender_key' => $bob->getIdentityKeyBase64()],
+		]]]]));
+		self::assertCount(2, $this->toDevice);
+		self::assertSame('m.room.encrypted', $this->toDevice[1][0], 'm.no_olm of Bob starts a new Olm session with m.dummy');
+
+		// Bob lost the session again
+		$this->olmSessions = [];
+		$this->oneTimeKeys = [];
+		$this->service->encryptRoomEvent($this->account, $this->client, '!other:hs', ['@bob:hs'], 'm.room.message', ['body' => 'Hello']);
+		self::assertSame('m.room_key.withheld', end($this->toDevice)[0], 'Told again after the session worked');
+	}
+
+	public function testOtherWithheldCodesStartNoSession(): void {
+		$this->bootstrap();
+		$bob = $this->deviceWithOneTimeKey('@bob:hs', 'BOB');
+
+		$this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [[
+			'type' => 'm.room_key.withheld',
+			'sender' => '@bob:hs',
+			'content' => ['algorithm' => MegolmEnvelope::ALGORITHM, 'code' => 'm.unverified', 'room_id' => '!room:hs', 'session_id' => 'abc', 'sender_key' => $bob->getIdentityKeyBase64()],
+		]]]]));
+
+		self::assertSame([], $this->toDevice);
 	}
 
 	public function testEncryptWithoutKeys(): void {

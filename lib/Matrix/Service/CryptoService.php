@@ -70,10 +70,13 @@ class CryptoService {
 	public const ONE_TIME_KEY_HOLD = 3600;
 	/** Seconds a room key request is pending, no other request is sent for the session meanwhile */
 	public const KEY_REQUEST_TTL = 24 * 3600;
+	/** Seconds a device is remembered as told that no Olm session could be started, it is not told again meanwhile */
+	public const NO_OLM_TTL = 30 * 24 * 3600;
 
 	private ICache $verifiedCache;
 	private ICache $unwedgeCache;
 	private ICache $keyRequestCache;
+	private ICache $noOlmCache;
 
 	public function __construct(
 		private readonly AccountMapper $accountMapper,
@@ -92,6 +95,7 @@ class CryptoService {
 		$this->verifiedCache = $cacheFactory->createDistributed(CachePrefix::MATRIX_VERIFIED);
 		$this->unwedgeCache = $cacheFactory->createDistributed(CachePrefix::MATRIX_UNWEDGE);
 		$this->keyRequestCache = $cacheFactory->createDistributed(CachePrefix::MATRIX_KEY_REQUEST);
+		$this->noOlmCache = $cacheFactory->createDistributed(CachePrefix::MATRIX_NO_OLM);
 	}
 
 	/**
@@ -131,6 +135,10 @@ class CryptoService {
 		foreach ($batch->toDevice as $event) {
 			if (self::isVerification($event->type)) {
 				$this->handleVerification($account, $client, $event->sender, $event->type, $event->content);
+				continue;
+			}
+			if ($event->type === 'm.room_key.withheld') {
+				$this->receiveWithheld($account, $client, $olm, $event);
 				continue;
 			}
 			if ($event->type !== 'm.room.encrypted') {
@@ -461,6 +469,7 @@ class CryptoService {
 			// Only stored for the user once the message is known to come from them, until then the one-time key
 			// stays for the next message of the device, which starts the same session as long as it got no reply
 			$this->olmSessionMapper->insert($newSession);
+			$this->noOlmCache->remove($this->noOlmCacheKey($account, $event->sender, $senderKey));
 			if ($oneTimeKeyId !== null) {
 				$olm->removeOneTimeKey($oneTimeKeyId);
 			}
@@ -566,7 +575,7 @@ class CryptoService {
 					continue;
 				}
 			}
-			$cacheKey = self::keyRequestCacheKey($account, $roomId, $sessionId);
+			$cacheKey = $this->keyRequestCacheKey($account, $roomId, $sessionId);
 			if ($this->keyRequestCache->get($cacheKey) !== null) {
 				// Asked already, the other devices answer when they get the key
 				continue;
@@ -602,7 +611,7 @@ class CryptoService {
 	 */
 	protected function cancelKeyRequests(Account $account, Client $client, array $roomKeys): void {
 		foreach ($roomKeys as [$roomId, $sessionId]) {
-			$cacheKey = self::keyRequestCacheKey($account, $roomId, $sessionId);
+			$cacheKey = $this->keyRequestCacheKey($account, $roomId, $sessionId);
 			$cached = $this->keyRequestCache->get($cacheKey);
 			$request = is_string($cached) ? json_decode($cached, true) : null;
 			if (!is_array($request) || !is_string($request['id'] ?? null)
@@ -623,8 +632,9 @@ class CryptoService {
 		}
 	}
 
-	protected static function keyRequestCacheKey(Account $account, string $roomId, string $sessionId): string {
-		return $account->getId() . '/' . hash('sha256', $roomId . '/' . $sessionId);
+	/** The session is not readable from the cache key, salted with the secret of the instance */
+	protected function keyRequestCacheKey(Account $account, string $roomId, string $sessionId): string {
+		return $account->getId() . '/' . bin2hex($this->crypto->calculateHMAC($roomId . '/' . $sessionId));
 	}
 
 	/**
@@ -955,7 +965,64 @@ class CryptoService {
 
 		$sessions += $this->createOlmSessions($account, $client, $olm, $withoutSession);
 		$this->sendOlm($account, $client, $olm, $devices, $sessions, 'm.room_key', MegolmEnvelope::roomKeyContent($session, $roomId));
+		$this->sendNoOlm($account, $client, $olm, array_diff_key($devices, $sessions));
 		return array_keys($sessions);
+	}
+
+	/**
+	 * Tell devices that no Olm session could be started with them, so they do
+	 * not get room keys. A device is told once, until an Olm session with it
+	 * was started again.
+	 *
+	 * @param array<string, MatrixDevice> $devices
+	 */
+	protected function sendNoOlm(Account $account, Client $client, OlmAccount $olm, array $devices): void {
+		$messages = [];
+		$cacheKeys = [];
+		foreach ($devices as $device) {
+			$cacheKey = $this->noOlmCacheKey($account, $device->getMxid(), $device->getCurve25519());
+			if ($this->noOlmCache->get($cacheKey) !== null) {
+				continue;
+			}
+			$messages[$device->getMxid()][$device->getDeviceId()] = [
+				'algorithm' => MegolmEnvelope::ALGORITHM,
+				'code' => 'm.no_olm',
+				'reason' => 'Unable to establish a secure channel',
+				'sender_key' => $olm->getIdentityKeyBase64(),
+			];
+			$cacheKeys[] = $cacheKey;
+		}
+		if ($messages === []) {
+			return;
+		}
+		try {
+			$client->sendToDevice('m.room_key.withheld', $messages, $this->secureRandom->generate(24, ISecureRandom::CHAR_ALPHANUMERIC));
+		} catch (MatrixException $e) {
+			$this->logger->info('Devices without Olm session could not be told about it', ['exception' => $e]);
+			return;
+		}
+		foreach ($cacheKeys as $cacheKey) {
+			$this->noOlmCache->set($cacheKey, true, self::NO_OLM_TTL);
+		}
+	}
+
+	/**
+	 * A device did not send a room key. With m.no_olm it could not start an
+	 * Olm session with the device, so a new one is started from this side.
+	 * The event is not encrypted and may come from anyone, it starts at most
+	 * one session per UNWEDGE_INTERVAL.
+	 */
+	protected function receiveWithheld(Account $account, Client $client, OlmAccount $olm, Event $event): void {
+		$senderKey = $event->content['sender_key'] ?? null;
+		if (($event->content['code'] ?? null) !== 'm.no_olm' || !is_string($senderKey)) {
+			return;
+		}
+		$this->unwedge($account, $client, $olm, $event->sender, $senderKey);
+	}
+
+	/** The device is not readable from the cache key, salted with the secret of the instance */
+	protected function noOlmCacheKey(Account $account, string $mxid, string $curve25519): string {
+		return $account->getId() . '/' . bin2hex($this->crypto->calculateHMAC($mxid . '/' . $curve25519));
 	}
 
 	/**
@@ -989,6 +1056,7 @@ class CryptoService {
 			$stored->setSessionId($olmSession->getId());
 			$stored->setPickle($this->crypto->encrypt($olmSession->pickle()));
 			$sessions[$key] = $this->olmSessionMapper->insert($stored);
+			$this->noOlmCache->remove($this->noOlmCacheKey($account, $device->getMxid(), $device->getCurve25519()));
 		}
 		return $sessions;
 	}
