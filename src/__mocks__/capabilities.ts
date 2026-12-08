@@ -149,7 +149,7 @@ export const mockedCapabilities: Capabilities = {
 				'conversation-subfolders': true,
 				'default-allow-edit': false,
 				'default-original-quality': false,
-				'guests-upload': false,
+				'guest-uploads': false,
 			},
 			call: {
 				enabled: true,

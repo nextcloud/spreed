@@ -49,6 +49,7 @@ use OCA\Talk\Service\AttachmentService;
 use OCA\Talk\Service\AvatarService;
 use OCA\Talk\Service\BotService;
 use OCA\Talk\Service\ConversationFolderService;
+use OCA\Talk\Service\GuestUploadService;
 use OCA\Talk\Service\ParticipantService;
 use OCA\Talk\Service\ProxyCacheMessageService;
 use OCA\Talk\Service\ReminderService;
@@ -56,7 +57,6 @@ use OCA\Talk\Service\RoomFormatter;
 use OCA\Talk\Service\ScheduledMessageService;
 use OCA\Talk\Service\SessionService;
 use OCA\Talk\Service\ThreadService;
-use OCA\Talk\Service\UploadsWithoutStorageService;
 use OCA\Talk\Share\Helper\Preloader;
 use OCA\Talk\Webinary;
 use OCP\App\IAppManager;
@@ -152,7 +152,7 @@ class ChatController extends AEnvironmentAwareOCSController {
 		private readonly LoggerInterface $logger,
 		private readonly ScheduledMessageService $scheduledMessageManager,
 		private readonly ConversationFolderService $conversationFolderService,
-		private readonly UploadsWithoutStorageService $uploadsWithoutStorageService,
+		private readonly GuestUploadService $guestUploadService,
 		private readonly Config $talkConfig,
 		private readonly SendService $matrixSendService,
 		private readonly SyncService $matrixSyncService,
@@ -2534,7 +2534,7 @@ class ChatController extends AEnvironmentAwareOCSController {
 	 *    into the shared subfolder, resolves any conflicts, and posts the message.
 	 *
 	 * Guests, email guests and users with a quota of 0 get a temporary upload
-	 * link instead, when a moderator allowed uploads without storage: PUT
+	 * link instead, when a moderator allowed guest uploads: PUT
 	 * the file to `public.php/dav/files/{uploadToken}/{file name}`.
 	 *
 	 * @param list<string> $fileNames Desired filenames to probe
@@ -2543,8 +2543,8 @@ class ChatController extends AEnvironmentAwareOCSController {
 	 * @return DataResponse<Http::STATUS_OK, array{folder: string, renames: list<array<string, string>>, uploadToken?: string, uploadPassword?: string}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_TOO_MANY_REQUESTS|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_INSUFFICIENT_STORAGE|Http::STATUS_NOT_IMPLEMENTED, array{error: string}, array{}>
 	 *
 	 * 200: Draft folder path or upload link and rename map returned
-	 * 403: Uploads without storage are not allowed in this conversation
-	 * 429: Too many uploads without storage
+	 * 403: Guest uploads are not allowed in this conversation
+	 * 429: Too many guest uploads
 	 * 500: Could not prepare the conversation folder
 	 * 501: Conversation subfolders feature is disabled
 	 * 507: User storage quota exceeded
@@ -2559,18 +2559,18 @@ class ChatController extends AEnvironmentAwareOCSController {
 		'token' => '[a-z0-9]{4,30}',
 	])]
 	public function probeAttachmentFolder(array $fileNames = [], bool $allowUpdate = false, bool $supportsUploadLink = false): DataResponse {
-		if (!$this->uploadsWithoutStorageService->hasOwnStorage($this->participant)) {
+		if (!$this->guestUploadService->hasOwnStorage($this->participant)) {
 			if (!$supportsUploadLink) {
 				return $this->noStorageResponse();
 			}
 
 			try {
-				$folders = $this->uploadsWithoutStorageService->getUploadFolders($this->participant, $this->room);
-				$uploadLink = $this->uploadsWithoutStorageService->createUploadLink($this->participant, $this->room, $folders['draftFolder']);
+				$folders = $this->guestUploadService->getUploadFolders($this->participant, $this->room);
+				$uploadLink = $this->guestUploadService->createUploadLink($this->participant, $this->room, $folders['draftFolder']);
 			} catch (IRateLimitExceededException) {
 				return new DataResponse(['error' => $this->l->t('Too many uploads, please try again later')], Http::STATUS_TOO_MANY_REQUESTS);
 			} catch (\Exception $e) {
-				$this->logger->info('probeAttachmentFolder: uploads without storage refused: {error}', ['error' => $e->getMessage()]);
+				$this->logger->info('probeAttachmentFolder: guest uploads refused: {error}', ['error' => $e->getMessage()]);
 				return $this->noStorageResponse();
 			}
 
@@ -2638,7 +2638,7 @@ class ChatController extends AEnvironmentAwareOCSController {
 	 *
 	 * 200: File moved from Draft and posted as chat message
 	 * 400: Path does not point to a file
-	 * 403: Uploads without storage are not allowed in this conversation
+	 * 403: Guest uploads are not allowed in this conversation
 	 * 404: File not found
 	 * 422: File is not inside the conversation Draft folder for this room
 	 * 500: Could not prepare the conversation folder
@@ -2659,7 +2659,7 @@ class ChatController extends AEnvironmentAwareOCSController {
 			return new DataResponse(['error' => $this->l->t('Conversation subfolders are disabled')], Http::STATUS_NOT_IMPLEMENTED);
 		}
 
-		$hasOwnStorage = $this->uploadsWithoutStorageService->hasOwnStorage($this->participant);
+		$hasOwnStorage = $this->guestUploadService->hasOwnStorage($this->participant);
 		$uid = $this->participant->getAttendee()->getActorId();
 
 		// Ensure the user's conversation subfolder exists and is shared with
@@ -2669,8 +2669,8 @@ class ChatController extends AEnvironmentAwareOCSController {
 				$subfolder = $this->conversationFolderService->getOrCreateSubfolder($uid, $this->room, $allowUpdate);
 				$draftFolder = $this->conversationFolderService->getOrCreateDraftFolder($subfolder);
 			} else {
-				['guestsFolder' => $subfolder, 'draftFolder' => $draftFolder] = $this->uploadsWithoutStorageService->getUploadFolders($this->participant, $this->room);
-				$draftFolder = $this->uploadsWithoutStorageService->getUploadFolder($this->participant, $this->room, $draftFolder, $uploadToken);
+				['guestsFolder' => $subfolder, 'draftFolder' => $draftFolder] = $this->guestUploadService->getUploadFolders($this->participant, $this->room);
+				$draftFolder = $this->guestUploadService->getUploadFolder($this->participant, $this->room, $draftFolder, $uploadToken);
 			}
 		} catch (NotEnoughSpaceException) {
 			return new DataResponse(['error' => $this->l->t('Storage quota exceeded')], Http::STATUS_INSUFFICIENT_STORAGE);
@@ -2778,7 +2778,7 @@ class ChatController extends AEnvironmentAwareOCSController {
 
 		if (!$hasOwnStorage) {
 			try {
-				$this->uploadsWithoutStorageService->finishUpload($draftFolder);
+				$this->guestUploadService->finishUpload($draftFolder);
 			} catch (FileNotFoundException) {
 				// A parallel upload through the same link already cleaned up
 			} catch (\Exception $e) {

@@ -8,7 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\Talk\BackgroundJob;
 
-use OCA\Talk\Service\UploadsWithoutStorageService;
+use OCA\Talk\Service\GuestUploadService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\IJob;
 use OCP\BackgroundJob\TimedJob;
@@ -19,7 +19,7 @@ use OCP\BackgroundJob\TimedJob;
 class DeleteExpiredUploadLinks extends TimedJob {
 	public function __construct(
 		ITimeFactory $time,
-		private readonly UploadsWithoutStorageService $uploadsWithoutStorageService,
+		private readonly GuestUploadService $guestUploadService,
 	) {
 		parent::__construct($time);
 
@@ -29,6 +29,6 @@ class DeleteExpiredUploadLinks extends TimedJob {
 
 	#[\Override]
 	protected function run($argument): void {
-		$this->uploadsWithoutStorageService->deleteExpiredUploadLinks();
+		$this->guestUploadService->deleteExpiredUploadLinks();
 	}
 }

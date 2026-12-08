@@ -643,8 +643,8 @@ class FeatureContext implements Context {
 				if (isset($expectedRoom['mentionPermissions'])) {
 					$data['mentionPermissions'] = (int)$room['mentionPermissions'];
 				}
-				if (isset($expectedRoom['uploadsWithoutStorage'])) {
-					$data['uploadsWithoutStorage'] = $room['uploadsWithoutStorage'] ? 'yes' : 'no';
+				if (isset($expectedRoom['guestUploads'])) {
+					$data['guestUploads'] = $room['guestUploads'] ? 'yes' : 'no';
 				}
 				if (isset($expectedRoom['notificationLevel'])) {
 					$data['notificationLevel'] = (int)$room['notificationLevel'];
@@ -5509,11 +5509,11 @@ class FeatureContext implements Context {
 		$this->sendRequestFullUrl($verb, $fullUrl, $body, $headers, $options);
 	}
 
-	#[When('/^user "([^"]*)" (allows|stops) uploads without storage in room "([^"]*)" with (\d+) \((v4)\)$/')]
-	public function userSetsUploadsWithoutStorage(string $user, string $action, string $identifier, int $statusCode, string $apiVersion): void {
+	#[When('/^user "([^"]*)" (allows|stops) guest uploads in room "([^"]*)" with (\d+) \((v4)\)$/')]
+	public function userSetsGuestUploads(string $user, string $action, string $identifier, int $statusCode, string $apiVersion): void {
 		$this->setCurrentUser($user);
 		$this->sendRequest(
-			'PUT', '/apps/spreed/api/' . $apiVersion . '/room/' . self::$identifierToToken[$identifier] . '/uploads-without-storage',
+			'PUT', '/apps/spreed/api/' . $apiVersion . '/room/' . self::$identifierToToken[$identifier] . '/guest-uploads',
 			new TableNode([
 				['allowed', $action === 'allows' ? 1 : 0],
 			])
@@ -5521,8 +5521,8 @@ class FeatureContext implements Context {
 		$this->assertStatusCode($this->response, $statusCode);
 	}
 
-	#[When('/^user "([^"]*)" uploads "([^"]*)" without storage to room "([^"]*)" with (\d+) \((v1)\)$/')]
-	public function userUploadsWithoutStorage(string $user, string $fileName, string $identifier, int $statusCode, string $apiVersion): void {
+	#[When('/^user "([^"]*)" uploads "([^"]*)" through an upload link to room "([^"]*)" with (\d+) \((v1)\)$/')]
+	public function userUploadsThroughUploadLink(string $user, string $fileName, string $identifier, int $statusCode, string $apiVersion): void {
 		$this->requestUploadLink($user, $identifier, $statusCode, $apiVersion, true);
 		if ($statusCode !== 200) {
 			return;

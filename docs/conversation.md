@@ -111,7 +111,7 @@
 | `recordingConsent`      | int     | v4    |         | Whether recording consent is required before joining a call (Only 0 and 1 will be returned, see [constants list](constants.md#recording-consent-required)) (only available with `recording-consent` capability)                                                                                                                                                                                   |
 | `mentionPermissions`    | int     | v4    |         | Whether all participants can mention using `@all` or only moderators (see [constants list](constants.md#mention-permissions)) (only available with `mention-permissions` capability)                                                                                                                                                                                                              |
 | `isArchived`            | bool    | v4    |         | Flag if the conversation is archived by the user (only available with `archived-conversations-v2` capability)                                                                                                                                                                                                                                                                                     |                                                                                                                                                                                                          |
-| `uploadsWithoutStorage` | bool    | v4    |         | Whether guests, email guests and users with a quota of 0 can upload files into the Guests folder of a moderator (only available with `config => attachments => guests-upload` capability)                                                                                                                                                                                                                        |
+| `guestUploads` | bool    | v4    |         | Whether guests, email guests and users with a quota of 0 can upload files into the Guests folder of a moderator (only available with `config => attachments => guest-uploads` capability)                                                                                                                                                                                                                        |
 
 ## Creating a new conversation
 
@@ -513,13 +513,13 @@ Get all (for moderators and in case of "free selection") or the assigned breakou
 		+ `403 Forbidden` When the current user is not a moderator/owner
 		+ `404 Not Found` When the conversation could not be found for the participant
 
-## Allow uploads without storage
+## Allow guest uploads
 
 Guests, email guests and users with a quota of 0 can then upload files. They are stored in the Guests folder of the moderator who allowed it, until that moderator is demoted or leaves.
 
-* Required capability: `config => attachments => guests-upload`
+* Required capability: `config => attachments => guest-uploads`
 * Method: `PUT`
-* Endpoint: `/room/{token}/uploads-without-storage`
+* Endpoint: `/room/{token}/guest-uploads`
 * Data:
 
 | field     | type | Description                                                  |
@@ -537,15 +537,15 @@ Guests, email guests and users with a quota of 0 can then upload files. They are
 
 ## Get the owner of the Guests folder
 
-* Required capability: `config => attachments => guests-upload`
+* Required capability: `config => attachments => guest-uploads`
 * Method: `GET`
-* Endpoint: `/room/{token}/uploads-without-storage`
+* Endpoint: `/room/{token}/guest-uploads`
 
 * Response:
 	- Status code:
 		+ `200 OK`
 		+ `403 Forbidden` When the current user is not a moderator/owner
-		+ `404 Not Found` When uploads without storage are off or the conversation could not be found for the participant
+		+ `404 Not Found` When guest uploads are off or the conversation could not be found for the participant
 	- Data:
 
 | field   | type   | Description                                              |

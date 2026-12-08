@@ -719,7 +719,7 @@ export type paths = {
          * @description Creates the caller's conversation subfolder (and the room share) if not yet present, then creates or returns a Draft folder for staging uploads. Simulates the rename-on-conflict logic for each requested filename without requiring the files to already exist.
          *     The returned `folder` is the Draft path — a staging area that is NOT shared with the room, so other participants cannot see in-progress uploads or files from aborted messages. Files are moved into the shared subfolder atomically when the attachment endpoint is called.
          *     Recommended client flow: 1. Call this endpoint to obtain the Draft folder path and predicted final names. 2. Display the predicted names as accessibility placeholders immediately. 3. Upload each file to a random temporary name (e.g. a UUID) inside the returned Draft folder — do NOT upload to the predicted final name. 4. Call the attachment endpoint with the temp path as `filePath` and the original desired name as `fileName`. The server moves the file from Draft into the shared subfolder, resolves any conflicts, and posts the message.
-         *     Guests, email guests and users with a quota of 0 get a temporary upload link instead, when a moderator allowed uploads without storage: PUT the file to `public.php/dav/files/{uploadToken}/{file name}`.
+         *     Guests, email guests and users with a quota of 0 get a temporary upload link instead, when a moderator allowed guest uploads: PUT the file to `public.php/dav/files/{uploadToken}/{file name}`.
          */
         post: operations["chat-probe-attachment-folder"];
         delete?: never;
@@ -1766,7 +1766,7 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
-    "/ocs/v2.php/apps/spreed/api/{apiVersion}/room/{token}/uploads-without-storage": {
+    "/ocs/v2.php/apps/spreed/api/{apiVersion}/room/{token}/guest-uploads": {
         parameters: {
             query?: never;
             header?: never;
@@ -1777,13 +1777,13 @@ export type paths = {
          * Get the moderator whose Guests folder stores uploads of participants without storage
          * @description Required capability: `config => attachments => guests-upload`
          */
-        get: operations["room-get-uploads-without-storage"];
+        get: operations["room-get-guest-uploads"];
         /**
          * Allow or stop uploads of guests, email guests and users with a quota of 0
          * @description Their files are stored in the Guests folder of the moderator who allowed it.
          *     Required capability: `config => attachments => guests-upload`
          */
-        put: operations["room-set-uploads-without-storage"];
+        put: operations["room-set-guest-uploads"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3585,7 +3585,7 @@ export type components = {
              */
             muteUntil: number;
             /** @description Required capability: `config => attachments => guests-upload`. Whether participants without storage can upload files into the storage of a moderator */
-            uploadsWithoutStorage: boolean;
+            guestUploads: boolean;
         };
         RoomLastMessage: components["schemas"]["ChatMessage"] | components["schemas"]["ChatProxyMessage"];
         RoomWithInvalidInvitations: components["schemas"]["Room"] & {
@@ -7713,7 +7713,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Uploads without storage are not allowed in this conversation */
+            /** @description Guest uploads are not allowed in this conversation */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7729,7 +7729,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Too many uploads without storage */
+            /** @description Too many guest uploads */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -7873,7 +7873,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Uploads without storage are not allowed in this conversation */
+            /** @description Guest uploads are not allowed in this conversation */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13944,7 +13944,7 @@ export interface operations {
             };
         };
     };
-    "room-get-uploads-without-storage": {
+    "room-get-guest-uploads": {
         parameters: {
             query?: never;
             header: {
@@ -13990,7 +13990,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Uploads without storage are off */
+            /** @description Guest uploads are off */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -14006,7 +14006,7 @@ export interface operations {
             };
         };
     };
-    "room-set-uploads-without-storage": {
+    "room-set-guest-uploads": {
         parameters: {
             query?: never;
             header: {

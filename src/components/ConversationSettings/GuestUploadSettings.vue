@@ -11,7 +11,7 @@ import { t } from '@nextcloud/l10n'
 import { computed, ref, watch } from 'vue'
 import { useStore } from 'vuex'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
-import { getUploadsWithoutStorage, setUploadsWithoutStorage } from '../../services/conversationsService.ts'
+import { getGuestUploads, setGuestUploads } from '../../services/conversationsService.ts'
 
 const props = defineProps<{
 	token: string
@@ -24,7 +24,7 @@ const guestsFolder = ref<{ owner: string, path: string | null } | null>(null)
 
 const conversation = computed(() => vuexStore.getters.conversation(props.token) || vuexStore.getters.dummyConversation as Conversation)
 
-const isAllowed = computed(() => conversation.value.uploadsWithoutStorage)
+const isAllowed = computed(() => conversation.value.guestUploads)
 
 const guestsFolderLabel = computed(() => {
 	if (!guestsFolder.value) {
@@ -45,7 +45,7 @@ watch(isAllowed, async (allowed) => {
 		return
 	}
 	try {
-		const response = await getUploadsWithoutStorage(props.token)
+		const response = await getGuestUploads(props.token)
 		guestsFolder.value = response.data.ocs.data
 	} catch (error) {
 		console.error('Error while loading the Guests folder', error)
@@ -57,16 +57,16 @@ watch(isAllowed, async (allowed) => {
  *
  * @param allowed whether participants without storage may upload files
  */
-async function toggleUploadsWithoutStorage(allowed: boolean) {
+async function toggleGuestUploads(allowed: boolean) {
 	isLoading.value = true
 	try {
-		const response = await setUploadsWithoutStorage(props.token, allowed)
+		const response = await setGuestUploads(props.token, allowed)
 		await vuexStore.dispatch('updateConversationIfHasChanged', response.data.ocs.data)
 		showSuccess(allowed
 			? t('spreed', 'Guests can now upload files.')
 			: t('spreed', 'File uploads have been limited to participants with storage.'))
 	} catch (error) {
-		console.error('Error while changing uploads without storage', error)
+		console.error('Error while changing guest uploads', error)
 		showError(t('spreed', 'Could not change file uploads for guests'))
 	}
 	isLoading.value = false
@@ -79,7 +79,7 @@ async function toggleUploadsWithoutStorage(allowed: boolean) {
 			:modelValue="isAllowed"
 			:disabled="isLoading"
 			type="switch"
-			@update:modelValue="toggleUploadsWithoutStorage">
+			@update:modelValue="toggleGuestUploads">
 			{{ t('spreed', 'Allow file uploads from guests and participants without storage') }}
 		</NcCheckboxRadioSwitch>
 		<p v-if="guestsFolder" class="app-settings-section__hint">

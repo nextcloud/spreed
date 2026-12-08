@@ -9,7 +9,7 @@ declare(strict_types=1);
 namespace OCA\Talk\Tests\php\Service;
 
 use OCA\Talk\Config;
-use OCA\Talk\Exceptions\RoomProperty\UploadsWithoutStorageException;
+use OCA\Talk\Exceptions\RoomProperty\GuestUploadException;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Model\BreakoutRoom;
 use OCA\Talk\Model\UploadLink;
@@ -17,8 +17,8 @@ use OCA\Talk\Model\UploadLinkMapper;
 use OCA\Talk\Participant;
 use OCA\Talk\Room;
 use OCA\Talk\Service\ConversationFolderService;
+use OCA\Talk\Service\GuestUploadService;
 use OCA\Talk\Service\RoomService;
-use OCA\Talk\Service\UploadsWithoutStorageService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Constants;
@@ -46,7 +46,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use Test\TestCase;
 
-class UploadsWithoutStorageServiceTest extends TestCase {
+class GuestUploadServiceTest extends TestCase {
 	protected Config&MockObject $talkConfig;
 	protected ConversationFolderService&MockObject $conversationFolderService;
 	protected RoomService&MockObject $roomService;
@@ -58,7 +58,7 @@ class UploadsWithoutStorageServiceTest extends TestCase {
 	protected IUserManager&MockObject $userManager;
 	protected UploadLinkMapper&MockObject $uploadLinkMapper;
 	protected IFactory&MockObject $l10nFactory;
-	protected UploadsWithoutStorageService $service;
+	protected GuestUploadService $service;
 
 	#[\Override]
 	public function setUp(): void {
@@ -82,7 +82,7 @@ class UploadsWithoutStorageServiceTest extends TestCase {
 		$secureRandom = $this->createMock(ISecureRandom::class);
 		$secureRandom->method('generate')->willReturn('password');
 
-		$this->service = new UploadsWithoutStorageService(
+		$this->service = new GuestUploadService(
 			$this->talkConfig,
 			$this->conversationFolderService,
 			$this->roomService,
@@ -218,11 +218,11 @@ class UploadsWithoutStorageServiceTest extends TestCase {
 
 	public static function dataAllowUploadsRefused(): array {
 		return [
-			'one-to-one' => [Room::TYPE_ONE_TO_ONE, '', true, -3, UploadsWithoutStorageException::REASON_TYPE],
-			'breakout room' => [Room::TYPE_GROUP, BreakoutRoom::PARENT_OBJECT_TYPE, true, -3, UploadsWithoutStorageException::REASON_BREAKOUT_ROOM],
-			'Matrix room' => [Room::TYPE_GROUP, Room::OBJECT_TYPE_MATRIX, true, -3, UploadsWithoutStorageException::REASON_MATRIX],
-			'unavailable' => [Room::TYPE_PUBLIC, '', false, -3, UploadsWithoutStorageException::REASON_UNAVAILABLE],
-			'moderator without storage' => [Room::TYPE_PUBLIC, '', true, 0, UploadsWithoutStorageException::REASON_STORAGE],
+			'one-to-one' => [Room::TYPE_ONE_TO_ONE, '', true, -3, GuestUploadException::REASON_TYPE],
+			'breakout room' => [Room::TYPE_GROUP, BreakoutRoom::PARENT_OBJECT_TYPE, true, -3, GuestUploadException::REASON_BREAKOUT_ROOM],
+			'Matrix room' => [Room::TYPE_GROUP, Room::OBJECT_TYPE_MATRIX, true, -3, GuestUploadException::REASON_MATRIX],
+			'unavailable' => [Room::TYPE_PUBLIC, '', false, -3, GuestUploadException::REASON_UNAVAILABLE],
+			'moderator without storage' => [Room::TYPE_PUBLIC, '', true, 0, GuestUploadException::REASON_STORAGE],
 		];
 	}
 
@@ -235,18 +235,18 @@ class UploadsWithoutStorageServiceTest extends TestCase {
 
 		try {
 			$this->service->allowUploads($this->createParticipant(Attendee::ACTOR_USERS, 'alice'), $this->createRoom(0, $type, $objectType));
-			$this->fail('Expected UploadsWithoutStorageException');
-		} catch (UploadsWithoutStorageException $e) {
+			$this->fail('Expected GuestUploadException');
+		} catch (GuestUploadException $e) {
 			$this->assertSame($reason, $e->getReason());
 		}
 	}
 
 	public static function dataAllowUploadsWhenGuestsFolderFails(): array {
 		return [
-			'full quota' => [new NotEnoughSpaceException(), UploadsWithoutStorageException::REASON_STORAGE],
-			'folder not creatable' => [new NotPermittedException(), UploadsWithoutStorageException::REASON_FOLDER],
-			'file named Guests' => [new \RuntimeException(), UploadsWithoutStorageException::REASON_FOLDER],
-			'share not creatable' => [new GenericShareException(), UploadsWithoutStorageException::REASON_FOLDER],
+			'full quota' => [new NotEnoughSpaceException(), GuestUploadException::REASON_STORAGE],
+			'folder not creatable' => [new NotPermittedException(), GuestUploadException::REASON_FOLDER],
+			'file named Guests' => [new \RuntimeException(), GuestUploadException::REASON_FOLDER],
+			'share not creatable' => [new GenericShareException(), GuestUploadException::REASON_FOLDER],
 		];
 	}
 
@@ -259,8 +259,8 @@ class UploadsWithoutStorageServiceTest extends TestCase {
 
 		try {
 			$this->service->allowUploads($this->createParticipant(Attendee::ACTOR_USERS, 'alice'), $this->createRoom());
-			$this->fail('Expected UploadsWithoutStorageException');
-		} catch (UploadsWithoutStorageException $e) {
+			$this->fail('Expected GuestUploadException');
+		} catch (GuestUploadException $e) {
 			$this->assertSame($reason, $e->getReason());
 		}
 	}
@@ -326,7 +326,7 @@ class UploadsWithoutStorageServiceTest extends TestCase {
 		$this->request->method('getRemoteAddress')->willReturn('192.0.2.1');
 		$this->limiter->expects($this->once())
 			->method('registerAnonRequest')
-			->with('talk-uploads-without-storage', 30, 3600, '192.0.2.1');
+			->with('talk-guest-uploads', 30, 3600, '192.0.2.1');
 
 		$this->timeFactory->method('getDateTime')->willReturn(new \DateTime('2026-11-19 12:00:00'));
 		$draftFolder = $this->createMock(Folder::class);
@@ -367,7 +367,7 @@ class UploadsWithoutStorageServiceTest extends TestCase {
 		$this->userManager->method('get')->willReturnMap([['bob', $user], ['alice', null]]);
 		$this->limiter->expects($this->once())
 			->method('registerUserRequest')
-			->with('talk-uploads-without-storage', 30, 3600, $user);
+			->with('talk-guest-uploads', 30, 3600, $user);
 		$this->limiter->expects($this->never())->method('registerAnonRequest');
 
 		$this->timeFactory->method('getDateTime')->willReturn(new \DateTime());

@@ -14,27 +14,27 @@ use OCA\Talk\Events\AttendeesRemovedEvent;
 use OCA\Talk\Events\ParticipantModifiedEvent;
 use OCA\Talk\Events\RoomDeletedEvent;
 use OCA\Talk\Events\RoomModifiedEvent;
-use OCA\Talk\Listener\UploadsWithoutStorageListener;
+use OCA\Talk\Listener\GuestUploadListener;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Participant;
 use OCA\Talk\Room;
+use OCA\Talk\Service\GuestUploadService;
 use OCA\Talk\Service\RoomService;
-use OCA\Talk\Service\UploadsWithoutStorageService;
 use PHPUnit\Framework\MockObject\MockObject;
 use Test\TestCase;
 
-class UploadsWithoutStorageListenerTest extends TestCase {
+class GuestUploadListenerTest extends TestCase {
 	protected RoomService&MockObject $roomService;
-	protected UploadsWithoutStorageService&MockObject $uploadsWithoutStorageService;
-	protected UploadsWithoutStorageListener $listener;
+	protected GuestUploadService&MockObject $guestUploadService;
+	protected GuestUploadListener $listener;
 
 	#[\Override]
 	public function setUp(): void {
 		parent::setUp();
 
 		$this->roomService = $this->createMock(RoomService::class);
-		$this->uploadsWithoutStorageService = $this->createMock(UploadsWithoutStorageService::class);
-		$this->listener = new UploadsWithoutStorageListener($this->roomService, $this->uploadsWithoutStorageService);
+		$this->guestUploadService = $this->createMock(GuestUploadService::class);
+		$this->listener = new GuestUploadListener($this->roomService, $this->guestUploadService);
 	}
 
 	private function createRoom(string $guestsFolderOwner): Room&MockObject {
@@ -53,7 +53,7 @@ class UploadsWithoutStorageListenerTest extends TestCase {
 
 	public function testChangingTheOwnerRevokesLinksOfThePreviousOne(): void {
 		$room = $this->createRoom('');
-		$this->uploadsWithoutStorageService->expects($this->once())
+		$this->guestUploadService->expects($this->once())
 			->method('revokeUploadLinks')
 			->with($room);
 
@@ -61,14 +61,14 @@ class UploadsWithoutStorageListenerTest extends TestCase {
 	}
 
 	public function testTurningUploadsOnRevokesNothing(): void {
-		$this->uploadsWithoutStorageService->expects($this->never())->method('revokeUploadLinks');
+		$this->guestUploadService->expects($this->never())->method('revokeUploadLinks');
 
 		$this->listener->handle(new RoomModifiedEvent($this->createRoom('alice'), ARoomModifiedEvent::PROPERTY_GUESTS_FOLDER, 'alice', ''));
 	}
 
 	public function testPublicConversationBecomingGroupRevokesLinks(): void {
 		$room = $this->createRoom('alice');
-		$this->uploadsWithoutStorageService->expects($this->once())
+		$this->guestUploadService->expects($this->once())
 			->method('revokeUploadLinks')
 			->with($room);
 
@@ -77,7 +77,7 @@ class UploadsWithoutStorageListenerTest extends TestCase {
 
 	public function testDeletingTheRoomRevokesLinks(): void {
 		$room = $this->createRoom('alice');
-		$this->uploadsWithoutStorageService->expects($this->once())
+		$this->guestUploadService->expects($this->once())
 			->method('revokeUploadLinks')
 			->with($room);
 
@@ -87,7 +87,7 @@ class UploadsWithoutStorageListenerTest extends TestCase {
 	public function testRemovingTheModeratorTurnsUploadsOff(): void {
 		$room = $this->createRoom('alice');
 		$this->roomService->expects($this->once())->method('setGuestsFolder')->with($room, '', 0);
-		$this->uploadsWithoutStorageService->expects($this->never())->method('revokeUploadLinks');
+		$this->guestUploadService->expects($this->never())->method('revokeUploadLinks');
 
 		$this->listener->handle(new AttendeesRemovedEvent($room, [
 			$this->createAttendee(Attendee::ACTOR_GUESTS, 'alice'),
@@ -98,7 +98,7 @@ class UploadsWithoutStorageListenerTest extends TestCase {
 	public function testRemovingGuestsRevokesTheirLinksAtOnce(): void {
 		$room = $this->createRoom('alice');
 		$this->roomService->expects($this->never())->method('setGuestsFolder');
-		$this->uploadsWithoutStorageService->expects($this->once())
+		$this->guestUploadService->expects($this->once())
 			->method('revokeUploadLinks')
 			->with($room, [7, 8]);
 

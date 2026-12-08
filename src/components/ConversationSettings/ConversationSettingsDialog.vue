@@ -35,7 +35,7 @@
 				:name="selfIsOwnerOrModerator ? t('spreed', 'Moderation') : t('spreed', 'Setup overview')">
 				<ListableSettings v-if="!isNoteToSelf && !isGuest && !isOneToOne && !isClassified" :token :canModerate="canFullModerate" />
 				<MentionsSettings v-if="!isNoteToSelf && !isOneToOne" :token :canModerate="canFullModerate" />
-				<UploadsWithoutStorageSettings v-if="supportsUploadsWithoutStorage" :token :canModerate="canFullModerate" />
+				<GuestUploadSettings v-if="supportsGuestUploads" :token :canModerate="canFullModerate" />
 				<LinkShareSettings v-if="!isNoteToSelf && !isClassified && !isMatrix" :token :canModerate="canFullModerate" />
 				<RecordingConsentSettings v-if="!isNoteToSelf && !isOneToOneFormer && recordingConsentAvailable" :token :canModerate="selfIsOwnerOrModerator" />
 				<ExpirationSettings v-if="!isOneToOneFormer && hasMessageExpirationFeature && !isMatrix" :token :canModerate="selfIsOwnerOrModerator" />
@@ -146,6 +146,7 @@ import BreakoutRoomsSettings from './BreakoutRoomsSettings.vue'
 import ConversationPermissionsSettings from './ConversationPermissionsSettings.vue'
 import DangerZone from './DangerZone.vue'
 import ExpirationSettings from './ExpirationSettings.vue'
+import GuestUploadSettings from './GuestUploadSettings.vue'
 import LinkShareSettings from './LinkShareSettings.vue'
 import ListableSettings from './ListableSettings.vue'
 import LiveTranscriptionSettings from './LiveTranscriptionSettings.vue'
@@ -157,7 +158,6 @@ import NotificationsSettings from './NotificationsSettings.vue'
 import PreserveConversationSettings from './PreserveConversationSettings.vue'
 import RecordingConsentSettings from './RecordingConsentSettings.vue'
 import SipSettings from './SipSettings.vue'
-import UploadsWithoutStorageSettings from './UploadsWithoutStorageSettings.vue'
 import { CALL, CONFIG, CONVERSATION, PARTICIPANT } from '../../constants.ts'
 import {
 	getTalkConfig,
@@ -197,7 +197,7 @@ export default {
 		PreserveConversationSettings,
 		RecordingConsentSettings,
 		SipSettings,
-		UploadsWithoutStorageSettings,
+		GuestUploadSettings,
 	},
 
 	setup() {
@@ -343,8 +343,8 @@ export default {
 			return hasTalkFeature(this.token, 'message-expiration')
 		},
 
-		supportsUploadsWithoutStorage() {
-			return getTalkConfig(this.token, 'attachments', 'guests-upload')
+		supportsGuestUploads() {
+			return getTalkConfig(this.token, 'attachments', 'guest-uploads')
 				&& !this.isNoteToSelf
 				&& !this.isOneToOne
 				&& !this.isMatrix

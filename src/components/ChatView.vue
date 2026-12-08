@@ -83,7 +83,7 @@ import { EventBus } from '../services/EventBus.ts'
 import { useActorStore } from '../stores/actor.ts'
 import { useChatExtrasStore } from '../stores/chatExtras.ts'
 import { useSettingsStore } from '../stores/settings.ts'
-import { allowsUploadsWithoutStorage } from '../utils/conversation.ts'
+import { allowsGuestUploads } from '../utils/conversation.ts'
 
 export default {
 
@@ -150,11 +150,11 @@ export default {
 		},
 
 		needsLoginToUpload() {
-			return this.isGuest && !allowsUploadsWithoutStorage(this.conversation)
+			return this.isGuest && !allowsGuestUploads(this.conversation)
 		},
 
 		canUploadFiles() {
-			return (getTalkConfig(this.token, 'attachments', 'allowed') || allowsUploadsWithoutStorage(this.conversation))
+			return (getTalkConfig(this.token, 'attachments', 'allowed') || allowsGuestUploads(this.conversation))
 				&& (this.conversation.permissions & PARTICIPANT.PERMISSIONS.CHAT)
 				&& !this.conversation.remoteServer // no attachments support in federated conversations
 		},

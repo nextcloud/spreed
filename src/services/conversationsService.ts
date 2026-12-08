@@ -12,7 +12,7 @@ import type {
 	deleteConversationResponse,
 	getAllConversationsParams,
 	getAllConversationsResponse,
-	getConversationUploadsWithoutStorageResponse,
+	getConversationGuestUploadsResponse,
 	getListedConversationsParams,
 	getListedConversationsResponse,
 	getNoteToSelfConversationResponse,
@@ -30,6 +30,8 @@ import type {
 	removeConversationFromFavoritesResponse,
 	setConversationDescriptionParams,
 	setConversationDescriptionResponse,
+	setConversationGuestUploadsParams,
+	setConversationGuestUploadsResponse,
 	setConversationListableParams,
 	setConversationListableResponse,
 	setConversationLobbyParams,
@@ -54,8 +56,6 @@ import type {
 	setConversationRecordingResponse,
 	setConversationSipParams,
 	setConversationSipResponse,
-	setConversationUploadsWithoutStorageParams,
-	setConversationUploadsWithoutStorageResponse,
 	unarchiveConversationResponse,
 	unbindConversationFromObjectResponse,
 	unpreserveConversationResponse,
@@ -415,8 +415,8 @@ async function setMentionPermissions(token: string, mentionPermissions: setConve
  *
  * @param token The token of the conversation
  */
-async function getUploadsWithoutStorage(token: string): getConversationUploadsWithoutStorageResponse {
-	return axios.get(generateOcsUrl('apps/spreed/api/v4/room/{token}/uploads-without-storage', { token }))
+async function getGuestUploads(token: string): getConversationGuestUploadsResponse {
+	return axios.get(generateOcsUrl('apps/spreed/api/v4/room/{token}/guest-uploads', { token }))
 }
 
 /**
@@ -425,10 +425,10 @@ async function getUploadsWithoutStorage(token: string): getConversationUploadsWi
  * @param token The token of the conversation to be modified
  * @param allowed Whether participants without storage may upload files
  */
-async function setUploadsWithoutStorage(token: string, allowed: setConversationUploadsWithoutStorageParams['allowed']): setConversationUploadsWithoutStorageResponse {
-	return axios.put(generateOcsUrl('apps/spreed/api/v4/room/{token}/uploads-without-storage', { token }), {
+async function setGuestUploads(token: string, allowed: setConversationGuestUploadsParams['allowed']): setConversationGuestUploadsResponse {
+	return axios.put(generateOcsUrl('apps/spreed/api/v4/room/{token}/guest-uploads', { token }), {
 		allowed,
-	} as setConversationUploadsWithoutStorageParams)
+	} as setConversationGuestUploadsParams)
 }
 
 /**
@@ -491,8 +491,8 @@ export {
 	fetchConversation,
 	fetchConversations,
 	fetchNoteToSelfConversation,
+	getGuestUploads,
 	getPresets,
-	getUploadsWithoutStorage,
 	makeConversationPrivate,
 	makeConversationPublic,
 	makeLegacyConversationPublic,
@@ -508,13 +508,13 @@ export {
 	setConversationName,
 	setConversationPassword,
 	setConversationPermissions,
+	setGuestUploads,
 	setMentionPermissions,
 	setMessageExpiration,
 	setNotificationCalls,
 	setNotificationLevel,
 	setRecordingConsent,
 	setSIPEnabled,
-	setUploadsWithoutStorage,
 	unarchiveConversation,
 	unbindConversationFromObject,
 	unpreserveConversation,

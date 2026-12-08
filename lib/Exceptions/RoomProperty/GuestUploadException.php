@@ -8,7 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\Talk\Exceptions\RoomProperty;
 
-class UploadsWithoutStorageException extends \InvalidArgumentException {
+class GuestUploadException extends \InvalidArgumentException {
 	public const REASON_BREAKOUT_ROOM = 'breakout-room';
 	public const REASON_FEDERATED = 'federated';
 	public const REASON_FOLDER = 'folder';

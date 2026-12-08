@@ -204,7 +204,7 @@ describe('FilePreview.vue', () => {
 				expect(progressEl.props('value')).toBe(85)
 			})
 
-			test('renders progress bar while uploading without storage', async () => {
+			test('renders progress bar while uploading through an upload link', async () => {
 				uploadStore.uploads[1000] = {
 					uploadLink: { uploadToken: 'linktoken', uploadPassword: 'password', fileNames: ['test.jpg'] },
 					files: {

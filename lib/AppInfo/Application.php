@@ -103,13 +103,13 @@ use OCA\Talk\Listener\DisplayNameListener;
 use OCA\Talk\Listener\FeaturePolicyListener;
 use OCA\Talk\Listener\GroupDeletedListener;
 use OCA\Talk\Listener\GroupMembershipListener;
+use OCA\Talk\Listener\GuestUploadListener;
 use OCA\Talk\Listener\LoadNavigationEntryListener;
 use OCA\Talk\Listener\NoteToSelfListener;
 use OCA\Talk\Listener\RestrictStartingCalls as RestrictStartingCallsListener;
 use OCA\Talk\Listener\SampleConversationsListener;
 use OCA\Talk\Listener\ThreadListener;
 use OCA\Talk\Listener\UnarchiveConversationListener;
-use OCA\Talk\Listener\UploadsWithoutStorageListener;
 use OCA\Talk\Listener\UserDeletedListener;
 use OCA\Talk\Maps\MapsPluginLoader;
 use OCA\Talk\Middleware\CanUseTalkMiddleware;
@@ -288,11 +288,11 @@ class Application extends App implements IBootstrap {
 		$context->registerEventListener(RoomDeletedEvent::class, ResourceListener::class);
 		$context->registerEventListener(RoomModifiedEvent::class, ResourceListener::class);
 
-		// Uploads without storage
-		$context->registerEventListener(AttendeesRemovedEvent::class, UploadsWithoutStorageListener::class);
-		$context->registerEventListener(RoomModifiedEvent::class, UploadsWithoutStorageListener::class);
-		$context->registerEventListener(RoomDeletedEvent::class, UploadsWithoutStorageListener::class);
-		$context->registerEventListener(ParticipantModifiedEvent::class, UploadsWithoutStorageListener::class);
+		// Guest uploads
+		$context->registerEventListener(AttendeesRemovedEvent::class, GuestUploadListener::class);
+		$context->registerEventListener(RoomModifiedEvent::class, GuestUploadListener::class);
+		$context->registerEventListener(RoomDeletedEvent::class, GuestUploadListener::class);
+		$context->registerEventListener(ParticipantModifiedEvent::class, GuestUploadListener::class);
 
 		// Sharing listeners
 		$context->registerEventListener(BeforeShareCreatedEvent::class, ShareListener::class, 1000);

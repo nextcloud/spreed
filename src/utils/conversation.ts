@@ -42,8 +42,8 @@ export function isChannelConversation(conversation: Conversation | undefined): b
  *
  * @param conversation conversation object
  */
-export function allowsUploadsWithoutStorage(conversation: Conversation | undefined): boolean {
-	return Boolean(conversation?.uploadsWithoutStorage)
+export function allowsGuestUploads(conversation: Conversation | undefined): boolean {
+	return Boolean(conversation?.guestUploads)
 }
 
 /**

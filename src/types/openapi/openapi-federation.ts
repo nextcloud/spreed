@@ -868,7 +868,7 @@ export type components = {
              */
             muteUntil: number;
             /** @description Required capability: `config => attachments => guests-upload`. Whether participants without storage can upload files into the storage of a moderator */
-            uploadsWithoutStorage: boolean;
+            guestUploads: boolean;
         };
         RoomLastMessage: components["schemas"]["ChatMessage"] | components["schemas"]["ChatProxyMessage"];
     };

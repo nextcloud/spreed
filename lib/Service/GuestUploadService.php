@@ -10,7 +10,7 @@ namespace OCA\Talk\Service;
 
 use OCA\Talk\AppInfo\Application;
 use OCA\Talk\Config;
-use OCA\Talk\Exceptions\RoomProperty\UploadsWithoutStorageException;
+use OCA\Talk\Exceptions\RoomProperty\GuestUploadException;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Model\BreakoutRoom;
 use OCA\Talk\Model\UploadLink;
@@ -46,7 +46,7 @@ use OCP\User\Exceptions\UserNotFoundException;
  * inside the Draft folder next to it, uploaded through a temporary create-only
  * link like call recordings.
  */
-class UploadsWithoutStorageService {
+class GuestUploadService {
 	public const RATE_LIMIT_UPLOADS_LIMIT = 30;
 	public const RATE_LIMIT_UPLOADS_PERIOD = 60 * 60;
 
@@ -84,34 +84,34 @@ class UploadsWithoutStorageService {
 	}
 
 	/**
-	 * @throws UploadsWithoutStorageException
+	 * @throws GuestUploadException
 	 */
 	public function allowUploads(Participant $moderator, Room $room): void {
 		if (!in_array($room->getType(), [Room::TYPE_GROUP, Room::TYPE_PUBLIC], true)) {
-			throw new UploadsWithoutStorageException(UploadsWithoutStorageException::REASON_TYPE);
+			throw new GuestUploadException(GuestUploadException::REASON_TYPE);
 		}
 		if ($room->getObjectType() === BreakoutRoom::PARENT_OBJECT_TYPE) {
-			throw new UploadsWithoutStorageException(UploadsWithoutStorageException::REASON_BREAKOUT_ROOM);
+			throw new GuestUploadException(GuestUploadException::REASON_BREAKOUT_ROOM);
 		}
 		if ($room->getObjectType() === Room::OBJECT_TYPE_MATRIX) {
-			throw new UploadsWithoutStorageException(UploadsWithoutStorageException::REASON_MATRIX);
+			throw new GuestUploadException(GuestUploadException::REASON_MATRIX);
 		}
 		if ($room->isFederatedConversation()) {
-			throw new UploadsWithoutStorageException(UploadsWithoutStorageException::REASON_FEDERATED);
+			throw new GuestUploadException(GuestUploadException::REASON_FEDERATED);
 		}
 		if (!$this->isAvailable()) {
-			throw new UploadsWithoutStorageException(UploadsWithoutStorageException::REASON_UNAVAILABLE);
+			throw new GuestUploadException(GuestUploadException::REASON_UNAVAILABLE);
 		}
 		if (!$this->hasOwnStorage($moderator)) {
-			throw new UploadsWithoutStorageException(UploadsWithoutStorageException::REASON_STORAGE);
+			throw new GuestUploadException(GuestUploadException::REASON_STORAGE);
 		}
 
 		try {
 			$guestsFolder = $this->conversationFolderService->getOrCreateGuestsFolder($moderator->getAttendee()->getActorId(), $room);
 		} catch (NotEnoughSpaceException) {
-			throw new UploadsWithoutStorageException(UploadsWithoutStorageException::REASON_STORAGE);
+			throw new GuestUploadException(GuestUploadException::REASON_STORAGE);
 		} catch (NotPermittedException|GenericShareException|\RuntimeException) {
-			throw new UploadsWithoutStorageException(UploadsWithoutStorageException::REASON_FOLDER);
+			throw new GuestUploadException(GuestUploadException::REASON_FOLDER);
 		}
 
 		$this->roomService->setGuestsFolder($room, $moderator->getAttendee()->getActorId(), $guestsFolder->getId());
@@ -124,7 +124,7 @@ class UploadsWithoutStorageService {
 	 */
 	public function getGuestsFolder(Room $room): Folder {
 		if ($room->getGuestsFolderOwner() === '') {
-			throw new NotFoundException('Uploads without storage are off');
+			throw new NotFoundException('Guest uploads are off');
 		}
 
 		$folder = $this->rootFolder->getUserFolder($room->getGuestsFolderOwner())->getFirstNodeById($room->getGuestsFolderId());
@@ -161,14 +161,14 @@ class UploadsWithoutStorageService {
 	public function getUploadFolders(Participant $participant, Room $room): array {
 		if (!in_array($participant->getAttendee()->getActorType(), [Attendee::ACTOR_GUESTS, Attendee::ACTOR_EMAILS, Attendee::ACTOR_USERS], true)
 			|| !$this->isAvailable()) {
-			throw new NotPermittedException('Uploads without storage are not allowed');
+			throw new NotPermittedException('Guest uploads are not allowed');
 		}
 
 		try {
 			$guestsFolder = $this->getGuestsFolder($room);
 			$this->conversationFolderService->shareGuestsFolder($guestsFolder, $room->getGuestsFolderOwner(), $room);
 		} catch (NotFoundException|GenericShareException) {
-			throw new NotPermittedException('Uploads without storage are not allowed');
+			throw new NotPermittedException('Guest uploads are not allowed');
 		}
 
 		return [
@@ -318,9 +318,9 @@ class UploadsWithoutStorageService {
 		$user = $attendee->getActorType() === Attendee::ACTOR_USERS ? $this->userManager->get($attendee->getActorId()) : null;
 
 		if ($user !== null) {
-			$this->limiter->registerUserRequest('talk-uploads-without-storage', self::RATE_LIMIT_UPLOADS_LIMIT, self::RATE_LIMIT_UPLOADS_PERIOD, $user);
+			$this->limiter->registerUserRequest('talk-guest-uploads', self::RATE_LIMIT_UPLOADS_LIMIT, self::RATE_LIMIT_UPLOADS_PERIOD, $user);
 		} else {
-			$this->limiter->registerAnonRequest('talk-uploads-without-storage', self::RATE_LIMIT_UPLOADS_LIMIT, self::RATE_LIMIT_UPLOADS_PERIOD, $this->request->getRemoteAddress());
+			$this->limiter->registerAnonRequest('talk-guest-uploads', self::RATE_LIMIT_UPLOADS_LIMIT, self::RATE_LIMIT_UPLOADS_PERIOD, $this->request->getRemoteAddress());
 		}
 	}
 }

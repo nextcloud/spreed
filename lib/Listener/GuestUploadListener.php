@@ -16,21 +16,21 @@ use OCA\Talk\Events\RoomDeletedEvent;
 use OCA\Talk\Events\RoomModifiedEvent;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Room;
+use OCA\Talk\Service\GuestUploadService;
 use OCA\Talk\Service\RoomService;
-use OCA\Talk\Service\UploadsWithoutStorageService;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
 
 /**
- * Stops uploads without storage when the moderator providing the Guests folder
+ * Stops guest uploads when the moderator providing the Guests folder
  * leaves or is demoted, and revokes upload links that may no longer be used
  *
  * @template-implements IEventListener<Event>
  */
-class UploadsWithoutStorageListener implements IEventListener {
+class GuestUploadListener implements IEventListener {
 	public function __construct(
 		private readonly RoomService $roomService,
-		private readonly UploadsWithoutStorageService $uploadsWithoutStorageService,
+		private readonly GuestUploadService $guestUploadService,
 	) {
 	}
 
@@ -42,13 +42,13 @@ class UploadsWithoutStorageListener implements IEventListener {
 				// Turning a public conversation into a group conversation removes
 				// the guests without an AttendeesRemovedEvent
 				|| ($event->getProperty() === ARoomModifiedEvent::PROPERTY_TYPE && $oldValue === Room::TYPE_PUBLIC)) {
-				$this->uploadsWithoutStorageService->revokeUploadLinks($event->getRoom());
+				$this->guestUploadService->revokeUploadLinks($event->getRoom());
 			}
 			return;
 		}
 
 		if ($event instanceof RoomDeletedEvent) {
-			$this->uploadsWithoutStorageService->revokeUploadLinks($event->getRoom());
+			$this->guestUploadService->revokeUploadLinks($event->getRoom());
 			return;
 		}
 
@@ -65,7 +65,7 @@ class UploadsWithoutStorageListener implements IEventListener {
 					return;
 				}
 			}
-			$this->uploadsWithoutStorageService->revokeUploadLinks($room, array_map(static fn (Attendee $attendee): int => $attendee->getId(), $event->getAttendees()));
+			$this->guestUploadService->revokeUploadLinks($room, array_map(static fn (Attendee $attendee): int => $attendee->getId(), $event->getAttendees()));
 			return;
 		}
 

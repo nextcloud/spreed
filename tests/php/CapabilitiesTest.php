@@ -200,7 +200,7 @@ class CapabilitiesTest extends TestCase {
 						'conversation-subfolders' => false,
 						'default-allow-edit' => false,
 						'default-original-quality' => false,
-						'guests-upload' => false,
+						'guest-uploads' => false,
 					],
 					'call' => [
 						'enabled' => true,
@@ -457,7 +457,7 @@ class CapabilitiesTest extends TestCase {
 						'conversation-subfolders' => true,
 						'default-allow-edit' => true,
 						'default-original-quality' => true,
-						'guests-upload' => false,
+						'guest-uploads' => false,
 						'folder' => '/Talk',
 					],
 					'call' => [
@@ -721,6 +721,6 @@ class CapabilitiesTest extends TestCase {
 		$this->shareManager->method('shareApiLinkAllowPublicUpload')->willReturn($publicUpload);
 
 		$data = $capabilities->getCapabilities();
-		$this->assertSame($expected, $data['spreed']['config']['attachments']['guests-upload']);
+		$this->assertSame($expected, $data['spreed']['config']['attachments']['guest-uploads']);
 	}
 }

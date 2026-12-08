@@ -653,7 +653,7 @@ class ChatManagerTest extends TestCase {
 	public static function dataDeleteMessageConversationFolderFile(): array {
 		return [
 			'user' => [Attendee::ACTOR_USERS, 'user', null, [['user', 'T0k3N', 42]]],
-			'guest with uploads without storage' => [Attendee::ACTOR_GUESTS, 'guest', 'alice', [['alice', 'T0k3N', 42]]],
+			'guest uploading into the Guests folder' => [Attendee::ACTOR_GUESTS, 'guest', 'alice', [['alice', 'T0k3N', 42]]],
 			'user with a quota of 0' => [Attendee::ACTOR_USERS, 'user', 'alice', [['alice', 'T0k3N', 42]]],
 			'guest without owner' => [Attendee::ACTOR_GUESTS, 'guest', null, []],
 		];

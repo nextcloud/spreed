@@ -32,6 +32,7 @@ use OCA\Talk\Exceptions\RoomNotFoundException;
 use OCA\Talk\Exceptions\RoomProperty\CreationException;
 use OCA\Talk\Exceptions\RoomProperty\DefaultPermissionsException;
 use OCA\Talk\Exceptions\RoomProperty\DescriptionException;
+use OCA\Talk\Exceptions\RoomProperty\GuestUploadException;
 use OCA\Talk\Exceptions\RoomProperty\ListableException;
 use OCA\Talk\Exceptions\RoomProperty\LobbyException;
 use OCA\Talk\Exceptions\RoomProperty\MentionPermissionsException;
@@ -42,7 +43,6 @@ use OCA\Talk\Exceptions\RoomProperty\ReadOnlyException;
 use OCA\Talk\Exceptions\RoomProperty\RecordingConsentException;
 use OCA\Talk\Exceptions\RoomProperty\SipConfigurationException;
 use OCA\Talk\Exceptions\RoomProperty\TypeException;
-use OCA\Talk\Exceptions\RoomProperty\UploadsWithoutStorageException;
 use OCA\Talk\Exceptions\UnauthorizedException;
 use OCA\Talk\Federation\FederationManager;
 use OCA\Talk\Federation\Proxy\TalkV1\ProxyRequest;
@@ -81,6 +81,7 @@ use OCA\Talk\Service\BanService;
 use OCA\Talk\Service\BreakoutRoomService;
 use OCA\Talk\Service\ChecksumVerificationService;
 use OCA\Talk\Service\ConversationTagService;
+use OCA\Talk\Service\GuestUploadService;
 use OCA\Talk\Service\InvitationService;
 use OCA\Talk\Service\NoteToSelfService;
 use OCA\Talk\Service\ParticipantService;
@@ -90,7 +91,6 @@ use OCA\Talk\Service\RoomFormatter;
 use OCA\Talk\Service\RoomService;
 use OCA\Talk\Service\SessionService;
 use OCA\Talk\Service\ThreadService;
-use OCA\Talk\Service\UploadsWithoutStorageService;
 use OCA\Talk\Settings\UserPreference;
 use OCA\Talk\Share\Helper\Preloader;
 use OCA\Talk\TalkSession;
@@ -194,7 +194,7 @@ class RoomController extends AEnvironmentAwareOCSController {
 		private readonly Forced $forcedParameters,
 		private readonly ?string $userId,
 		private readonly SendService $matrixSendService,
-		private readonly UploadsWithoutStorageService $uploadsWithoutStorageService,
+		private readonly GuestUploadService $guestUploadService,
 	) {
 		parent::__construct($appName, $request);
 	}
@@ -2242,7 +2242,7 @@ class RoomController extends AEnvironmentAwareOCSController {
 	 *
 	 * Their files are stored in the Guests folder of the moderator who allowed it.
 	 *
-	 * Required capability: `config => attachments => guests-upload`
+	 * Required capability: `config => attachments => guest-uploads`
 	 *
 	 * @param bool $allowed Whether participants without storage may upload files into the current user's storage
 	 * @return DataResponse<Http::STATUS_OK, TalkRoom, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{error: 'breakout-room'|'federated'|'folder'|'matrix'|'storage'|'type'|'unavailable'}, array{}>
@@ -2252,18 +2252,18 @@ class RoomController extends AEnvironmentAwareOCSController {
 	 */
 	#[NoAdminRequired]
 	#[RequireModeratorParticipant]
-	#[ApiRoute(verb: 'PUT', url: '/api/{apiVersion}/room/{token}/uploads-without-storage', requirements: [
+	#[ApiRoute(verb: 'PUT', url: '/api/{apiVersion}/room/{token}/guest-uploads', requirements: [
 		'apiVersion' => '(v4)',
 		'token' => '[a-z0-9]{4,30}',
 	])]
-	public function setUploadsWithoutStorage(bool $allowed): DataResponse {
+	public function setGuestUploads(bool $allowed): DataResponse {
 		try {
 			if ($allowed) {
-				$this->uploadsWithoutStorageService->allowUploads($this->participant, $this->room);
+				$this->guestUploadService->allowUploads($this->participant, $this->room);
 			} else {
 				$this->roomService->setGuestsFolder($this->room, '', 0);
 			}
-		} catch (UploadsWithoutStorageException $e) {
+		} catch (GuestUploadException $e) {
 			return new DataResponse(['error' => $e->getReason()], Http::STATUS_BAD_REQUEST);
 		}
 
@@ -2273,22 +2273,22 @@ class RoomController extends AEnvironmentAwareOCSController {
 	/**
 	 * Get the moderator whose Guests folder stores uploads of participants without storage
 	 *
-	 * Required capability: `config => attachments => guests-upload`
+	 * Required capability: `config => attachments => guest-uploads`
 	 *
 	 * @return DataResponse<Http::STATUS_OK, array{owner: string, path: ?string}, array{}>|DataResponse<Http::STATUS_NOT_FOUND, null, array{}>
 	 *
 	 * 200: Display name of the moderator, and the path of the folder in their files when they are the current user
-	 * 404: Uploads without storage are off
+	 * 404: Guest uploads are off
 	 */
 	#[NoAdminRequired]
 	#[RequireModeratorParticipant]
-	#[ApiRoute(verb: 'GET', url: '/api/{apiVersion}/room/{token}/uploads-without-storage', requirements: [
+	#[ApiRoute(verb: 'GET', url: '/api/{apiVersion}/room/{token}/guest-uploads', requirements: [
 		'apiVersion' => '(v4)',
 		'token' => '[a-z0-9]{4,30}',
 	])]
-	public function getUploadsWithoutStorage(): DataResponse {
+	public function getGuestUploads(): DataResponse {
 		try {
-			return new DataResponse($this->uploadsWithoutStorageService->getGuestsFolderLocation($this->room, $this->participant));
+			return new DataResponse($this->guestUploadService->getGuestsFolderLocation($this->room, $this->participant));
 		} catch (NotFoundException) {
 			return new DataResponse(null, Http::STATUS_NOT_FOUND);
 		}

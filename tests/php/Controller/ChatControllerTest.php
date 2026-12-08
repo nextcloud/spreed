@@ -32,6 +32,7 @@ use OCA\Talk\Service\AttachmentService;
 use OCA\Talk\Service\AvatarService;
 use OCA\Talk\Service\BotService;
 use OCA\Talk\Service\ConversationFolderService;
+use OCA\Talk\Service\GuestUploadService;
 use OCA\Talk\Service\ParticipantService;
 use OCA\Talk\Service\ProxyCacheMessageService;
 use OCA\Talk\Service\ReminderService;
@@ -39,7 +40,6 @@ use OCA\Talk\Service\RoomFormatter;
 use OCA\Talk\Service\ScheduledMessageService;
 use OCA\Talk\Service\SessionService;
 use OCA\Talk\Service\ThreadService;
-use OCA\Talk\Service\UploadsWithoutStorageService;
 use OCA\Talk\Share\Helper\Preloader;
 use OCP\App\IAppManager;
 use OCP\AppFramework\Http;
@@ -107,7 +107,7 @@ class ChatControllerTest extends TestCase {
 	private IAppConfig&MockObject $appConfig;
 	private LoggerInterface&MockObject $logger;
 	private ConversationFolderService&MockObject $conversationFolderService;
-	private UploadsWithoutStorageService&MockObject $uploadsWithoutStorageService;
+	private GuestUploadService&MockObject $guestUploadService;
 	private Config&MockObject $talkConfig;
 	protected SendService&MockObject $sendService;
 	protected SyncService&MockObject $syncService;
@@ -158,7 +158,7 @@ class ChatControllerTest extends TestCase {
 		$this->logger = $this->createMock(LoggerInterface::class);
 		$this->scheduledMessageService = $this->createMock(ScheduledMessageService::class);
 		$this->conversationFolderService = $this->createMock(ConversationFolderService::class);
-		$this->uploadsWithoutStorageService = $this->createMock(UploadsWithoutStorageService::class);
+		$this->guestUploadService = $this->createMock(GuestUploadService::class);
 		$this->talkConfig = $this->createMock(Config::class);
 		$this->sendService = $this->createMock(SendService::class);
 		$this->syncService = $this->createMock(SyncService::class);
@@ -216,7 +216,7 @@ class ChatControllerTest extends TestCase {
 			$this->logger,
 			$this->scheduledMessageService,
 			$this->conversationFolderService,
-			$this->uploadsWithoutStorageService,
+			$this->guestUploadService,
 			$this->talkConfig,
 			$this->sendService,
 			$this->syncService,
@@ -1430,7 +1430,7 @@ class ChatControllerTest extends TestCase {
 			'actor_id' => 'bob',
 			'participant_type' => $actorType === Attendee::ACTOR_USERS ? Participant::USER : Participant::GUEST,
 		]));
-		$this->uploadsWithoutStorageService->method('hasOwnStorage')->with($participant)->willReturn(false);
+		$this->guestUploadService->method('hasOwnStorage')->with($participant)->willReturn(false);
 		$this->talkConfig->method('isConversationSubfoldersEnabled')->willReturn(true);
 
 		$this->controller->setRoom($this->room);
@@ -1442,9 +1442,9 @@ class ChatControllerTest extends TestCase {
 
 		$guestsFolder = $this->createMock(Folder::class);
 		$draftFolder = $this->createMock(Folder::class);
-		$this->uploadsWithoutStorageService->method('getUploadFolders')
+		$this->guestUploadService->method('getUploadFolders')
 			->willReturn(['guestsFolder' => $guestsFolder, 'draftFolder' => $draftFolder]);
-		$this->uploadsWithoutStorageService->expects($this->once())
+		$this->guestUploadService->expects($this->once())
 			->method('createUploadLink')
 			->with($this->anything(), $this->room, $draftFolder)
 			->willReturn(['uploadToken' => 'linktoken', 'uploadPassword' => 'password']);
@@ -1476,12 +1476,12 @@ class ChatControllerTest extends TestCase {
 	public function testProbeAttachmentFolderWithoutStorageRefused(string $actorType, bool $supportsUploadLink, ?\Exception $exception, int $status): void {
 		$this->setParticipantWithoutStorage($actorType);
 
-		$this->uploadsWithoutStorageService->method('getUploadFolders')
+		$this->guestUploadService->method('getUploadFolders')
 			->willReturn(['guestsFolder' => $this->createMock(Folder::class), 'draftFolder' => $this->createMock(Folder::class)]);
 		if ($exception !== null) {
-			$this->uploadsWithoutStorageService->method('createUploadLink')->willThrowException($exception);
+			$this->guestUploadService->method('createUploadLink')->willThrowException($exception);
 		} else {
-			$this->uploadsWithoutStorageService->expects($this->never())->method('createUploadLink');
+			$this->guestUploadService->expects($this->never())->method('createUploadLink');
 		}
 
 		$response = $this->controller->probeAttachmentFolder(['a.jpg'], false, $supportsUploadLink);
@@ -1505,9 +1505,9 @@ class ChatControllerTest extends TestCase {
 		$file->method('getMimeType')->willReturn('image/jpeg');
 		$uploadFolder->method('get')->with('a.jpg')->willReturn($file);
 
-		$this->uploadsWithoutStorageService->method('getUploadFolders')
+		$this->guestUploadService->method('getUploadFolders')
 			->willReturn(['guestsFolder' => $guestsFolder, 'draftFolder' => $this->createMock(Folder::class)]);
-		$this->uploadsWithoutStorageService->method('getUploadFolder')->willReturn($uploadFolder);
+		$this->guestUploadService->method('getUploadFolder')->willReturn($uploadFolder);
 		$this->conversationFolderService->method('finalizeUploadedFile')
 			->with($guestsFolder, $file, 'a.jpg')
 			->willReturn(['from' => 'a.jpg', 'to' => 'a.jpg', 'node' => $file]);
@@ -1525,7 +1525,7 @@ class ChatControllerTest extends TestCase {
 				'parameters' => ['fileId' => '42', 'metaData' => ['mimeType' => 'image/jpeg'], 'owner' => 'alice'],
 			]))
 			->willReturn($this->createMock(IComment::class));
-		$this->uploadsWithoutStorageService->expects($this->once())
+		$this->guestUploadService->expects($this->once())
 			->method('finishUpload')
 			->with($uploadFolder);
 
@@ -1544,7 +1544,7 @@ class ChatControllerTest extends TestCase {
 	#[DataProvider('dataPostAttachmentWithoutStorageRefused')]
 	public function testPostAttachmentWithoutStorageRefused(\Exception $exception, int $status): void {
 		$this->setParticipantWithoutStorage(Attendee::ACTOR_GUESTS);
-		$this->uploadsWithoutStorageService->method('getUploadFolders')->willThrowException($exception);
+		$this->guestUploadService->method('getUploadFolders')->willThrowException($exception);
 		$this->chatManager->expects($this->never())->method('addSystemMessage');
 
 		$response = $this->controller->postAttachmentToRoom('a.jpg', 'ref', '', 'a.jpg', false, 'linktoken');
@@ -1565,7 +1565,7 @@ class ChatControllerTest extends TestCase {
 		$this->chatManager->expects($this->once())
 			->method('addSystemMessage')
 			->willReturn($this->createMock(IComment::class));
-		$this->uploadsWithoutStorageService->expects($this->once())
+		$this->guestUploadService->expects($this->once())
 			->method('finishUpload')
 			->with($uploadFolder)
 			->willThrowException($exception);

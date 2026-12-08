@@ -138,8 +138,8 @@ class Listener implements IEventListener {
 				return;
 			}
 
-			// Allowing uploads without storage shares the Guests folder for access only
-			if ($route === 'ocs.spreed.room.setuploadswithoutstorage') {
+			// Allowing guest uploads shares the Guests folder for access only
+			if ($route === 'ocs.spreed.room.setguestuploads') {
 				return;
 			}
 
