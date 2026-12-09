@@ -1240,10 +1240,14 @@ export default {
 		button, button * {
 			cursor: pointer;
 		}
+	}
 
-		.avatardiv .avatardiv__user-status {
-			inset-inline-end: -2px !important;
-			bottom: -2px !important;
+	&--raised-hand > :deep(.list-item) {
+		background-color: var(--color-warning);
+
+		// NcListItem hover/focus selector is heavier; !important avoids copying its internal :not() chain
+		&:is(:hover, :focus-within, :has(:active), :has(:focus-visible)) {
+			background-color: var(--color-warning-hover) !important;
 		}
 	}
 
@@ -1319,21 +1323,4 @@ export default {
 	color: var(--color-text-error);
 }
 
-</style>
-
-<style lang="scss">
-/*
- * Override NcListItem styles to highlight participants with a raised hand.
- * This block is not scoped because :deep does not work here:
- * NcVNodes returns an array, so <li> is not a root element and does not get the data-v
- * attribute of this component.
- */
-.participant--raised-hand > .list-item {
-	background-color: var(--color-warning);
-
-	// NcListItem hover/focus selector is heavier; !important avoids copying its internal :not() chain
-	&:is(:hover, :focus-within, :has(:active), :has(:focus-visible)) {
-		background-color: var(--color-warning-hover) !important;
-	}
-}
 </style>
