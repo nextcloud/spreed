@@ -102,4 +102,7 @@
 		<file name="tests/stubs/GuzzleHttp_Psr7_Response.php" />
 		<file name="tests/stubs/GuzzleHttp_Psr7_Stream.php" />
 	</stubs>
+	<plugins>
+		<pluginClass class="Nextcloud\Psalm\Plugin"/>
+	</plugins>
 </psalm>
