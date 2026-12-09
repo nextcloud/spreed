@@ -471,7 +471,8 @@ export default {
 		},
 
 		isViewerAvailable() {
-			if (this.isTemporaryUpload && this.hasUploadLink) {
+			// Guests have no share link before the message is posted
+			if (this.isTemporaryUpload && (this.hasUploadLink || !this.actorStore.userId)) {
 				return false
 			}
 			return this.canOpenInViewer(this.file)
@@ -581,7 +582,8 @@ export default {
 	},
 
 	mounted() {
-		if (this.isTemporaryUpload && !this.isUploadEditor && !this.hasUploadLink) {
+		// The upload link is not known yet at mount, guests upload through it only
+		if (this.isTemporaryUpload && !this.isUploadEditor && this.actorStore.userId) {
 			this.uploadManager = getUploader()
 		}
 
