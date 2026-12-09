@@ -398,6 +398,7 @@
 				:searchResults="searchResultsPossibleConversations"
 				:searchResultsMessages
 				:searchResultsListedConversations
+				@focusout="handleSearchResultsFocusOut"
 				@abortSearch="abortSearch"
 				@createNewConversation="createConversation"
 				@createAndJoinConversation="createAndJoinConversation" />
@@ -919,6 +920,7 @@ export default {
 		EventBus.off('new-conversation-dialog:show', this.showModalNewConversation)
 		EventBus.off('open-conversations-list:show', this.showModalListConversations)
 		EventBus.off('call-phone-dialog:show', this.showModalCallPhoneDialog)
+		document.removeEventListener('click', this.handleClickAfterFocusOut, { capture: true })
 
 		if (this.refreshTimer) {
 			clearInterval(this.refreshTimer)
@@ -1081,6 +1083,26 @@ export default {
 		handleSearchFocus() {
 			this.tokenStore.refreshRecentTokens()
 			this.$nextTick(() => this.initializeNavigation())
+		},
+
+		handleSearchResultsFocusOut(event) {
+			if (event.relatedTarget) {
+				this.leaveRecentConversations(event.relatedTarget)
+			} else {
+				// Non-focusable element was clicked, check its target after the click
+				document.addEventListener('click', this.handleClickAfterFocusOut, { capture: true, once: true })
+			}
+		},
+
+		handleClickAfterFocusOut(event) {
+			this.leaveRecentConversations(event.target)
+		},
+
+		leaveRecentConversations(target) {
+			// Ignore popovers and dialogs, which are rendered outside the app root
+			if (!this.isSearching && this.$root.$el.contains(target) && !this.$el.contains(target)) {
+				this.isFocused = false
+			}
 		},
 
 		showSettings() {

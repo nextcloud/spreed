@@ -267,6 +267,7 @@ describe('LeftSidebar.vue', () => {
 				token: 't100',
 				lastActivity: 100,
 				isFavorite: false,
+				isArchived: false,
 				name: 'one',
 				displayName: 'the searched one by display name',
 			}, {
@@ -274,6 +275,7 @@ describe('LeftSidebar.vue', () => {
 				token: 't200',
 				lastActivity: 80,
 				isFavorite: false,
+				isArchived: false,
 				name: 'searched by name',
 				displayName: 'another one',
 			}, {
@@ -281,6 +283,7 @@ describe('LeftSidebar.vue', () => {
 				token: 't300',
 				lastActivity: 120,
 				isFavorite: true,
+				isArchived: false,
 				name: 'excluded',
 				displayName: 'excluded from results',
 			}]
@@ -472,11 +475,11 @@ describe('LeftSidebar.vue', () => {
 				expect(conversationNames).toEqual(['t200', 't100'])
 			})
 
-			test('shows recently opened conversations when focusing the empty search box', async () => {
-				conversationsList.forEach((conversation) => {
-					conversation.isArchived = false
-				})
-				useTokenStore().addRecentToken('t300')
+			test('shows recently opened conversations except the current one when focusing the empty search box', async () => {
+				const tokenStore = useTokenStore()
+				tokenStore.addRecentToken('t100')
+				tokenStore.addRecentToken('t300')
+				tokenStore.updateToken('t300')
 
 				const wrapper = mountComponent()
 				await flushPromises()
@@ -488,7 +491,7 @@ describe('LeftSidebar.vue', () => {
 
 				const conversationNames = wrapper.find('.scroller').findAllComponents({ name: 'ConversationItem' })
 					.map((item) => item.props('item').token)
-				expect(conversationNames).toEqual(['t300', 't100', 't200'])
+				expect(conversationNames).toEqual(['t100', 't300', 't200'])
 			})
 
 			test('only shows user search results when cannot create conversations', async () => {

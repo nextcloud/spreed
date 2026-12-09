@@ -32,4 +32,13 @@ describe('tokenStore', () => {
 		setActivePinia(createPinia())
 		expect(useTokenStore().recentTokens).toEqual(['t1'])
 	})
+
+	test('clears recently opened tokens', () => {
+		const tokenStore = useTokenStore()
+		tokenStore.addRecentToken('t1')
+		tokenStore.clearRecentTokens()
+
+		expect(tokenStore.recentTokens).toEqual([])
+		expect(BrowserStorage.getItem('recentTokens')).toBeNull()
+	})
 })

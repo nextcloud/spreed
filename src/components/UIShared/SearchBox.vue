@@ -120,6 +120,10 @@ export default {
 		},
 	},
 
+	beforeUnmount() {
+		document.removeEventListener('click', this.handleClickAfterBlur, { capture: true })
+	},
+
 	methods: {
 		t,
 		updateValue(value) {
@@ -175,10 +179,28 @@ export default {
 				return
 			}
 
+			// Safari doesn't focus clicked links: check the click target after the click
+			if (!event.relatedTarget && this.listRef?.length) {
+				document.addEventListener('click', this.handleClickAfterBlur, { capture: true, once: true })
+				return
+			}
+
 			// Blur in other cases
 			this.$emit('blur', event)
 			if (!this.isSearching) {
 				this.$emit('update:isFocused', false)
+			}
+		},
+
+		handleClickAfterBlur(event) {
+			if (this.$el.contains(document.activeElement)) {
+				return
+			}
+			if (!this.listRef.some((list) => list?.$el?.contains(event.target))) {
+				this.$emit('blur', event)
+				if (!this.isSearching) {
+					this.$emit('update:isFocused', false)
+				}
 			}
 		},
 
