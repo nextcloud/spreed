@@ -19,6 +19,7 @@ use OCA\Talk\Model\Attendee;
 use OCA\Talk\Room;
 use OCA\Talk\Service\ParticipantService;
 use OCA\Talk\Service\RoomService;
+use OCA\Talk\Webinary;
 use OCP\AppFramework\Db\TTransactional;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Cache\CappedMemoryCache;
@@ -128,6 +129,13 @@ class RoomShareProvider implements IShareProvider, IPartialShareProvider, IShare
 		if (!($participant->getPermissions() & Attendee::PERMISSIONS_CHAT)) {
 			// No chat permissions is like read-only
 			throw new GenericShareException('Room not found', $this->l->t('Conversation not found'), 404);
+		}
+
+		if (!$participant->hasModeratorPermissions()
+			&& !($participant->getPermissions() & Attendee::PERMISSIONS_LOBBY_IGNORE)) {
+			if ($room->getLobbyState() !== Webinary::LOBBY_NONE) {
+				throw new GenericShareException('Room not found', $this->l->t('Conversation not found'), 404);
+			}
 		}
 
 		$existingShares = $this->getSharesByPath($share->getNode());
