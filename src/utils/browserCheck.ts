@@ -6,6 +6,7 @@
 import { showError, TOAST_PERMANENT_TIMEOUT } from '@nextcloud/dialogs'
 import { t } from '@nextcloud/l10n'
 import { UAParser } from 'ua-parser-js'
+import { isChromeFamily } from 'ua-parser-js/browser-detection'
 
 const parser = new UAParser()
 const browser = parser.getBrowser()
@@ -53,12 +54,7 @@ export const supportsScreenSharing = window.isSecureContext
 /**
  * Is the browser Chromium-based
  */
-export const isChromium = isChrome
-	|| isOpera
-	|| isSafari
-	|| isEdge
-	|| isBrave
-	|| isYandex
+export const isChromium = isChromeFamily(parser.getResult())
 
 /**
  * Is the browser fully supported by Talk
