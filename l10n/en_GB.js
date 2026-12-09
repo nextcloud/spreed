@@ -1782,6 +1782,8 @@ OC.L10N.register(
     "The participant will not be notified about new messages" : "The participant will not be notified about new messages",
     "Participants will not be notified about new messages" : "Participants will not be notified about new messages",
     "Message will be sent {datetimeString}" : "Message will be sent {datetimeString}",
+    "This will notify all participants." : "This will notify all participants.",
+    "_This will notify %n participant._::_This will notify %n participants._" : ["This will notify %n participant.","This will notify %n participants."],
     "Thread title is required" : "Thread title is required",
     "Message text is required" : "Message text is required",
     "The message could not be edited" : "The message could not be edited",

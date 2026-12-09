@@ -1782,6 +1782,8 @@ OC.L10N.register(
     "The participant will not be notified about new messages" : "Участник не получит уведомление о новых сообщениях",
     "Participants will not be notified about new messages" : "Участники не получат уведомлений о новых сообщениях",
     "Message will be sent {datetimeString}" : "Сообщение будет отправлено {datetimeString}",
+    "This will notify all participants." : "Это уведомит всех участников.",
+    "_This will notify %n participant._::_This will notify %n participants._" : ["Это уведомит %n участника.","Это уведомит %n участников.","Это уведомит %n участников.","Это уведомит %n участников."],
     "Thread title is required" : "Заголовок темы обязателен",
     "Message text is required" : "Введите текст сообщения",
     "The message could not be edited" : "Не удалось изменить сообщение",
