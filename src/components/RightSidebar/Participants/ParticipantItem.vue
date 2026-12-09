@@ -1250,11 +1250,6 @@ export default {
 		button, button * {
 			cursor: pointer;
 		}
-
-		.avatardiv .avatardiv__user-status {
-			inset-inline-end: -2px !important;
-			bottom: -2px !important;
-		}
 	}
 
 	&--offline &__user-name {
