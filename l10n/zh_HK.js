@@ -1782,6 +1782,8 @@ OC.L10N.register(
     "The participant will not be notified about new messages" : "參與者將不會收到新訊息通知",
     "Participants will not be notified about new messages" : "參與者將不會收到新訊息通知",
     "Message will be sent {datetimeString}" : "訊息將於 {datetimeString} 傳送",
+    "This will notify all participants." : "這將會通知所有參與者。",
+    "_This will notify %n participant._::_This will notify %n participants._" : ["這將會通知 %n 個參與者。"],
     "Thread title is required" : "討論串標題為必填",
     "Message text is required" : "訊息文字為必填",
     "The message could not be edited" : "無法編輯訊息",
