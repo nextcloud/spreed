@@ -19,6 +19,18 @@ Feature: sharing-1/guest-uploads
       | public room | guests    | guest   |                  | {file}  | "IGNORE"          |
     And user "participant1" gets file "Guests/guest.txt" in conversation folder of room "public room" with 200
 
+  Scenario: Guests can upload when passwords are enforced for public links
+    Given the following "core" app config is set
+      | shareapi_enable_link_password_by_default | yes |
+      | shareapi_enforce_links_password          | yes |
+    And user "participant1" creates room "public room" (v4)
+      | roomType | 3           |
+      | roomName | Public room |
+    And user "participant1" allows guest uploads in room "public room" with 200 (v4)
+    When user "guest" joins room "public room" with 200 (v4)
+    And user "guest" uploads "guest.txt" through an upload link to room "public room" with 200 (v1)
+    Then user "participant1" gets file "Guests/guest.txt" in conversation folder of room "public room" with 200
+
   Scenario: Deleting the message moves the file out of the shared folder
     Given user "participant1" creates room "public room" (v4)
       | roomType | 3           |
