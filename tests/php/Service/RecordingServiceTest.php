@@ -439,12 +439,23 @@ class RecordingServiceTest extends TestCase {
 		$recording = $this->createMock(File::class);
 		$recording->method('getName')->willReturn('recording.ogg');
 		$recording->method('getParent')->willReturn($recordingFolder);
+		$recording->method('getMTime')->willReturn(1_000_000);
 		$userFolder->method('getById')->with($recordingFileId)->willReturn([$recording]);
 
 		$room = $this->createRoom($roomToken);
 		$participant = $this->createParticipant($room, $owner);
 		$this->roomManager->method('getRoomForUserByToken')->with($roomToken, $owner)->willReturn($room);
 		$this->participantService->method('getParticipant')->with($room, $owner)->willReturn($participant);
+		$this->participantService->method('getParticipantsJoinedCurrentCall')->with($room, 1_000_000 - 6 * 3600)->willReturn(array_map(
+			fn (array $row): Participant => new Participant($room, Attendee::fromRow($row), null),
+			[
+				['display_name' => 'Alice', 'permissions' => Attendee::PERMISSIONS_CUSTOM | Attendee::PERMISSIONS_PUBLISH_AUDIO],
+				['display_name' => '', 'permissions' => Attendee::PERMISSIONS_CUSTOM | Attendee::PERMISSIONS_PUBLISH_AUDIO],
+				['display_name' => 'Listener', 'permissions' => Attendee::PERMISSIONS_CUSTOM | Attendee::PERMISSIONS_CALL_JOIN],
+				['display_name' => 'Bob', 'permissions' => Attendee::PERMISSIONS_CUSTOM | Attendee::PERMISSIONS_PUBLISH_AUDIO],
+				['display_name' => 'Alice', 'permissions' => Attendee::PERMISSIONS_CUSTOM | Attendee::PERMISSIONS_PUBLISH_AUDIO],
+			],
+		));
 
 		$this->appConfig->method('getAppValueBool')
 			->willReturnCallback(
@@ -466,7 +477,7 @@ class RecordingServiceTest extends TestCase {
 					}
 
 					return $task->getInput() === [
-						'input' => $customPrompt . "\n" . $output,
+						'input' => $customPrompt . "\n\nPossible speakers in the transcript: Alice, Bob\n\n" . $output,
 					];
 				}
 			));

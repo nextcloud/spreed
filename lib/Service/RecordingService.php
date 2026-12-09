@@ -17,6 +17,7 @@ use OCA\Talk\Config;
 use OCA\Talk\Exceptions\ParticipantNotFoundException;
 use OCA\Talk\Exceptions\RecordingNotFoundException;
 use OCA\Talk\Manager;
+use OCA\Talk\Model\Attendee;
 use OCA\Talk\Participant;
 use OCA\Talk\Recording\BackendNotifier;
 use OCA\Talk\Room;
@@ -498,6 +499,18 @@ class RecordingService {
 		// use TextToText to keep the full transcript as a context
 		$taskType = TextToText::ID;
 		$summaryPrompt = $this->appConfig->getAppValueString(Config::CALL_RECORDING_SUMMARY_PROMPT);
+		// The start of the recorded call is unknown, so list everyone who joined a call in the 6 hours before the upload and can speak
+		$speakers = array_filter(
+			$this->participantService->getParticipantsJoinedCurrentCall($room, $recording->getMTime() - 6 * 3600),
+			static fn (Participant $p): bool => (bool)($p->getPermissions() & Attendee::PERMISSIONS_PUBLISH_AUDIO),
+		);
+		$displayNames = array_unique(array_filter(array_map(
+			static fn (Participant $p): string => $p->getAttendee()->getDisplayName(),
+			$speakers,
+		)));
+		if (!empty($displayNames)) {
+			$summaryPrompt .= "\n\nPossible speakers in the transcript: " . implode(', ', $displayNames) . "\n";
+		}
 		$input = $summaryPrompt . "\n" . $output;
 
 		$supportedTaskTypeIds = $this->taskProcessingManager->getAvailableTaskTypeIds();
