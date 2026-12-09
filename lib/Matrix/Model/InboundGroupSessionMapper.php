@@ -20,14 +20,20 @@ class InboundGroupSessionMapper extends QBMapper {
 		parent::__construct($db, 'talk_matrix_megolm_in', InboundGroupSession::class);
 	}
 
-	public function find(string $accountId, string $roomId, string $senderKey, string $sessionId): ?InboundGroupSession {
+	/**
+	 * Session from the device with the identity key, as the signing key it claims. Copies of a
+	 * session claiming other signing keys are kept apart, whoever can write to the key backup
+	 * can claim any keys.
+	 */
+	public function find(string $accountId, string $roomId, string $senderKey, string $sessionId, string $claimedEd25519): ?InboundGroupSession {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')
 			->from($this->getTableName())
 			->where($qb->expr()->eq('account_id', $qb->createNamedParameter($accountId)))
 			->andWhere($qb->expr()->eq('room_id', $qb->createNamedParameter($roomId)))
 			->andWhere($qb->expr()->eq('sender_key', $qb->createNamedParameter($senderKey)))
-			->andWhere($qb->expr()->eq('session_id', $qb->createNamedParameter($sessionId)));
+			->andWhere($qb->expr()->eq('session_id', $qb->createNamedParameter($sessionId)))
+			->andWhere($qb->expr()->eq('claimed_ed25519', $qb->createNamedParameter($claimedEd25519)));
 		try {
 			return $this->findEntity($qb);
 		} catch (DoesNotExistException) {

@@ -452,7 +452,7 @@ class CryptoService {
 			throw new CryptoException('Forwarded room key does not match the session id');
 		}
 
-		$stored = $this->inboundGroupSessionMapper->find((string)$account->getId(), $roomId, $senderKey, $sessionId);
+		$stored = $this->inboundGroupSessionMapper->find((string)$account->getId(), $roomId, $senderKey, $sessionId, $claimedEd25519);
 		if ($stored !== null) {
 			// Only an earlier state of the same session is taken, the sender and whether it is authenticated stay
 			if (!$this->isEarlierState($stored, $session)) {
@@ -520,19 +520,17 @@ class CryptoService {
 	}
 
 	/**
-	 * Whether the session is known, from the device of the sender key when the event names one,
-	 * otherwise from a device of the sender or not bound to a user yet
+	 * Whether the session is known from a device of the sender or not bound to a user yet,
+	 * from the device of the sender key when the event names one
 	 *
 	 * @param ?int $index Message index of the event, a session that starts after it does not count
 	 */
 	protected function hasSession(Account $account, string $roomId, string $sessionId, string $sender, ?string $senderKey, ?int $index): bool {
-		$sessions = $senderKey !== null
-			? array_filter([$this->inboundGroupSessionMapper->find((string)$account->getId(), $roomId, $senderKey, $sessionId)])
-			: array_filter(
-				$this->inboundGroupSessionMapper->findBySessionId((string)$account->getId(), $roomId, $sessionId),
-				static fn (InboundGroupSession $stored): bool => $stored->getSender() === '' || $stored->getSender() === $sender,
-			);
-		foreach ($sessions as $stored) {
+		foreach ($this->inboundGroupSessionMapper->findBySessionId((string)$account->getId(), $roomId, $sessionId) as $stored) {
+			if (($senderKey !== null && $stored->getSenderKey() !== $senderKey)
+				|| ($stored->getSender() !== '' && $stored->getSender() !== $sender)) {
+				continue;
+			}
 			// The other devices and the key backup may have an earlier state of the session
 			if ($index === null || $stored->getFirstKnownIndex() <= $index) {
 				return true;
@@ -970,7 +968,8 @@ class CryptoService {
 			throw new CryptoException('Room key does not match the session id');
 		}
 
-		$stored = $this->inboundGroupSessionMapper->find((string)$account->getId(), $roomId, $senderKey, $sessionId);
+		// Copies that claim other signing keys stay apart, only the device itself can send the key over Olm
+		$stored = $this->inboundGroupSessionMapper->find((string)$account->getId(), $roomId, $senderKey, $sessionId, $ed25519);
 		if ($stored !== null && $stored->getAuthenticated()) {
 			// Only the same device can share an earlier state of the session
 			if ($stored->getSender() !== $sender || !$this->isEarlierState($stored, $session)) {
