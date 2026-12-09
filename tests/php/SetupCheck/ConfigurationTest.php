@@ -24,16 +24,16 @@ class ConfigurationTest extends TestCase {
 	}
 
 	public static function dataRunPublicKey(): array {
-		$p256 = self::publicKey(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
-		openssl_pkey_export(openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']), $privateKey);
+		$p384 = self::publicKey(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'secp384r1']);
+		openssl_pkey_export(openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'secp384r1']), $privateKey);
 
 		return [
 			'not configured' => ['', SetupResult::SUCCESS],
-			'P-256 public key' => [$p256, SetupResult::SUCCESS],
-			'P-384 public key' => [self::publicKey(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'secp384r1']), SetupResult::ERROR],
+			'P-384 public key' => [$p384, SetupResult::SUCCESS],
+			'P-256 public key' => [self::publicKey(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']), SetupResult::ERROR],
 			'RSA public key' => [self::publicKey(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]), SetupResult::ERROR],
 			'private key' => [$privateKey, SetupResult::ERROR],
-			'without PEM armor' => [implode('', array_slice(explode("\n", trim($p256)), 1, -1)), SetupResult::ERROR],
+			'without PEM armor' => [implode('', array_slice(explode("\n", trim($p384)), 1, -1)), SetupResult::ERROR],
 			'garbage' => ['not a key', SetupResult::ERROR],
 		];
 	}
