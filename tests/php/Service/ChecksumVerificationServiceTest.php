@@ -114,6 +114,9 @@ class ChecksumVerificationServiceTest extends TestCase {
 			'malformed token' => [true, 'not.a.jwt', 'PUT', self::PATH, self::BODY, false],
 			'other key' => [true, self::jwt([], 'other'), 'PUT', self::PATH, self::BODY, false],
 			'ES256 with a P-256 key' => [true, JWT::encode(self::claims(), self::keyPair('p256')['private'], 'ES256'), 'PUT', self::PATH, self::BODY, false],
+			'valid ES256 with configured P-256 key' => [true, JWT::encode(self::claims(), self::keyPair('p256')['private'], 'ES256'), 'PUT', self::PATH, self::BODY, true, 'p256'],
+			'ES384 with configured P-256 key' => [true, self::jwt(), 'PUT', self::PATH, self::BODY, false, 'p256'],
+			'HMAC with configured P-256 key as secret' => [true, JWT::encode(self::claims(), self::keyPair('p256')['public'], 'HS256'), 'PUT', self::PATH, self::BODY, false, 'p256'],
 			'HMAC with the public key as secret' => [true, JWT::encode(self::claims(), self::keyPair('valid')['public'], 'HS256'), 'PUT', self::PATH, self::BODY, false],
 			'unsigned token' => [true, $unsigned, 'PUT', self::PATH, self::BODY, false],
 			'expired' => [true, self::jwt(['iat' => self::NOW - 61, 'exp' => self::NOW - 1]), 'PUT', self::PATH, self::BODY, false],
@@ -137,8 +140,8 @@ class ChecksumVerificationServiceTest extends TestCase {
 	}
 
 	#[DataProvider('dataValidateExternalCallServiceRequest')]
-	public function testValidateExternalCallServiceRequest(bool $configured, string $jwt, string $method, string $uri, string $body, bool $expected): void {
-		$service = $this->mockRequest($configured, $jwt, $method, $uri, $body);
+	public function testValidateExternalCallServiceRequest(bool $configured, string $jwt, string $method, string $uri, string $body, bool $expected, string $configuredKey = 'valid'): void {
+		$service = $this->mockRequest($configured, $jwt, $method, $uri, $body, $configuredKey);
 		$this->cacheFactory->method('createDistributed')->willReturn(new ArrayCache());
 
 		$this->assertSame($expected, $service->validateExternalCallServiceRequest());
@@ -154,9 +157,9 @@ class ChecksumVerificationServiceTest extends TestCase {
 		$this->assertFalse($service->validateExternalCallServiceRequest());
 	}
 
-	private function mockRequest(bool $configured, string $jwt, string $method, string $uri, string $body): ChecksumVerificationService {
+	private function mockRequest(bool $configured, string $jwt, string $method, string $uri, string $body, string $configuredKey = 'valid'): ChecksumVerificationService {
 		$this->config->method('isExternalCallServiceConfigured')->willReturn($configured);
-		$this->config->method('getExternalCallServicePublicKey')->willReturn(self::keyPair('valid')['public']);
+		$this->config->method('getExternalCallServicePublicKey')->willReturn(self::keyPair($configuredKey)['public']);
 		$this->timeFactory->method('getTime')->willReturn(self::NOW);
 		$this->request->method('getHeader')->willReturnMap([
 			['x-nextcloud-talk-external-service-jwt', $jwt],

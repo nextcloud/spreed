@@ -49,8 +49,8 @@ class Configuration implements ISetupCheck {
 		}
 
 		$publicKey = $this->appConfig->getAppValueString('external_call_service_public_key');
-		if ($publicKey !== '' && !$this->isEs384PublicKey($publicKey)) {
-			$errors[] = $this->l10n->t('The `external_call_service_public_key` configuration is not a valid PEM encoded ECDSA P-384 public key. Requests from the external call service can not be verified.');
+		if ($publicKey !== '' && !$this->isEs256OrEs384PublicKey($publicKey)) {
+			$errors[] = $this->l10n->t('The `external_call_service_public_key` configuration is not a valid PEM encoded ECDSA P-256 or P-384 public key. Requests from the external call service can not be verified.');
 		}
 
 		if (!empty($errors)) {
@@ -62,7 +62,7 @@ class Configuration implements ISetupCheck {
 		return SetupResult::success();
 	}
 
-	protected function isEs384PublicKey(string $publicKey): bool {
+	protected function isEs256OrEs384PublicKey(string $publicKey): bool {
 		$key = openssl_pkey_get_public($publicKey);
 		if ($key === false) {
 			return false;
@@ -71,6 +71,6 @@ class Configuration implements ISetupCheck {
 		$details = openssl_pkey_get_details($key);
 		return $details !== false
 			&& $details['type'] === OPENSSL_KEYTYPE_EC
-			&& ($details['ec']['curve_name'] ?? '') === 'secp384r1';
+			&& in_array($details['ec']['curve_name'] ?? '', ['prime256v1', 'secp384r1'], true);
 	}
 }
