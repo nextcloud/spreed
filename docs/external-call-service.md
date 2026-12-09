@@ -19,7 +19,7 @@ All settings are set with `occ config:app:set spreed`:
 | `start_calls`                         | `3`                                                              | Disables Nextcloud Talk's built-in calls so the external service button is shown instead                                                                                                                                |
 | `external_call_service`               | `https://pcs.example.tld/nextcloud/meeting/{meetingId}`          | URL of the external service endpoint. `{meetingId}` is replaced with the conversation's `objectId` when Talk makes the request                                                                                          |
 | `external_call_service_frame_origins` | `["https://service.example.tld","https://service2.example.tld"]` | JSON array of scheme+host(+port) origins that may be loaded in the iframe. Added to `Content-Security-Policy: frame-src` and the `Permissions-Policy` for camera/microphone                                             |
-| `external_call_service_public_key`    | *PEM encoded public key*                                         | ECDSA P-256 public key of the external service, used to verify the ES256 JWT the external service sends to Talk                                                                                                         |
+| `external_call_service_public_key`    | *PEM encoded public key*                                         | ECDSA P-384 public key of the external service, used to verify the ES384 JWT the external service sends to Talk                                                                                                         |
 | `external_call_service_auth_user`     | `nextcloud`                                                      | HTTP Basic Auth username used when Talk calls the external service                                                                                                                                                      |
 | `external_call_service_auth_password` | *random string*                                                  | HTTP Basic Auth password used when Talk calls the external service                                                                                                                                                      |
 | `external_call_service_iframe_field`  | `iframeUrl`                                                      | JSON field name in the external service response that contains the iframe URL                                                                                                                                           |
@@ -59,10 +59,10 @@ Example response (when `external_call_service_iframe_field = iframeUrl`):
 
 ## External service → Talk: request authentication
 
-Requests from the external service to Talk are authenticated with an ES256 JWT. The external service signs it with its ECDSA P-256 private key, Talk verifies it with the public key configured in `external_call_service_public_key`. A key pair can be created with:
+Requests from the external service to Talk are authenticated with an ES384 JWT. The external service signs it with its ECDSA P-384 private key, Talk verifies it with the public key configured in `external_call_service_public_key`. A key pair can be created with:
 
 ```bash
-openssl ecparam -name prime256v1 -genkey -noout -out external-call-service-private.pem
+openssl ecparam -name secp384r1 -genkey -noout -out external-call-service-private.pem
 openssl ec -in external-call-service-private.pem -pubout -out external-call-service-public.pem
 ```
 
@@ -74,7 +74,7 @@ Each request must carry the following headers (no `Authorization` header):
 | `OCS-APIRequest`                        | `true`                                    |
 | `Content-Type`                          | `application/json`                        |
 
-The JWT must be signed with `ES256` (other algorithms are rejected) and contain the following claims:
+The JWT must be signed with `ES384` (other algorithms are rejected) and contain the following claims:
 
 | Claim    | Value                                                                                                                                                                       |
 |----------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -99,7 +99,7 @@ $jwt = JWT::encode([
     'method' => 'PUT',
     'uri' => '/ocs/v2.php/apps/spreed/api/v4/room/abc123',
     'body' => hash('sha256', $body),
-], file_get_contents('external-call-service-private.pem'), 'ES256');
+], file_get_contents('external-call-service-private.pem'), 'ES384');
 ```
 
 ## External service → Talk: creating a conversation
