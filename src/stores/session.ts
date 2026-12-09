@@ -197,6 +197,10 @@ export const useSessionStore = defineStore('session', {
 			for (const user of users) {
 				const session = this.findOrCreateSession(token, user)
 				if (!session) {
+					// Phone number joined or left the call, participants list should be updated
+					if (isStandaloneSignalingUpdateSession(user) && user.virtual) {
+						hasUnknownSessions = true
+					}
 					continue
 				}
 
