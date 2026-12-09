@@ -113,12 +113,11 @@ export function useJoinCall() {
 		}
 
 		if (isPhoneRoom) {
-			const attendeeId = vuexStore.getters.participantsList(token)
+			const phoneParticipant = vuexStore.getters.participantsList(token)
 				.find((participant: Participant) => participant.actorType === ATTENDEE.ACTOR_TYPE.PHONES)
-				?.attendeeId
-			if (attendeeId) {
+			if (phoneParticipant && !(phoneParticipant.inCall & PARTICIPANT.CALL_FLAG.IN_CALL)) {
 				// Do not wait for async operation
-				dialOutPhoneNumber(token, attendeeId)
+				dialOutPhoneNumber(token, phoneParticipant.attendeeId)
 			}
 		}
 	}
