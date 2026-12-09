@@ -88,7 +88,7 @@ class ChecksumVerificationServiceTest extends TestCase {
 	 */
 	private static function keyPair(string $name): array {
 		if (!isset(self::$keys[$name])) {
-			$key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+			$key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => $name === 'p256' ? 'prime256v1' : 'secp384r1']);
 			openssl_pkey_export($key, $private);
 			self::$keys[$name] = ['private' => $private, 'public' => openssl_pkey_get_details($key)['key']];
 		}
@@ -96,7 +96,7 @@ class ChecksumVerificationServiceTest extends TestCase {
 	}
 
 	private static function jwt(array $overrides = [], string $key = 'valid'): string {
-		return JWT::encode(self::claims($overrides), self::keyPair($key)['private'], 'ES256');
+		return JWT::encode(self::claims($overrides), self::keyPair($key)['private'], 'ES384');
 	}
 
 	public static function dataValidateExternalCallServiceRequest(): array {
@@ -113,6 +113,7 @@ class ChecksumVerificationServiceTest extends TestCase {
 			'missing token' => [true, '', 'PUT', self::PATH, self::BODY, false],
 			'malformed token' => [true, 'not.a.jwt', 'PUT', self::PATH, self::BODY, false],
 			'other key' => [true, self::jwt([], 'other'), 'PUT', self::PATH, self::BODY, false],
+			'ES256 with a P-256 key' => [true, JWT::encode(self::claims(), self::keyPair('p256')['private'], 'ES256'), 'PUT', self::PATH, self::BODY, false],
 			'HMAC with the public key as secret' => [true, JWT::encode(self::claims(), self::keyPair('valid')['public'], 'HS256'), 'PUT', self::PATH, self::BODY, false],
 			'unsigned token' => [true, $unsigned, 'PUT', self::PATH, self::BODY, false],
 			'expired' => [true, self::jwt(['iat' => self::NOW - 61, 'exp' => self::NOW - 1]), 'PUT', self::PATH, self::BODY, false],

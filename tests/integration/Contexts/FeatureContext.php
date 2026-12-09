@@ -1275,7 +1275,7 @@ class FeatureContext implements Context {
 	 */
 	private static function externalCallServiceKeyPair(string $name): array {
 		if (!isset(self::$externalCallServiceKeys[$name])) {
-			$key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+			$key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'secp384r1']);
 			openssl_pkey_export($key, $private);
 			self::$externalCallServiceKeys[$name] = ['private' => $private, 'public' => openssl_pkey_get_details($key)['key']];
 		}
@@ -1286,7 +1286,7 @@ class FeatureContext implements Context {
 		$json = json_encode($body, JSON_THROW_ON_ERROR);
 		$now = time();
 		$base64Url = static fn (string $data): string => rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
-		$unsigned = $base64Url('{"typ":"JWT","alg":"ES256"}') . '.' . $base64Url(json_encode([
+		$unsigned = $base64Url('{"typ":"JWT","alg":"ES384"}') . '.' . $base64Url(json_encode([
 			'iat' => $now,
 			'exp' => $now + 60,
 			'jti' => bin2hex(random_bytes(32)),
@@ -1295,12 +1295,12 @@ class FeatureContext implements Context {
 			'body' => hash('sha256', $json),
 		], JSON_THROW_ON_ERROR));
 
-		openssl_sign($unsigned, $der, self::externalCallServiceKeyPair($key)['private'], OPENSSL_ALGO_SHA256);
-		// Convert the DER signature SEQUENCE { INTEGER r, INTEGER s } to the 64 byte r || s JWS format
+		openssl_sign($unsigned, $der, self::externalCallServiceKeyPair($key)['private'], OPENSSL_ALGO_SHA384);
+		// Convert the DER signature SEQUENCE { INTEGER r, INTEGER s } to the 96 byte r || s JWS format
 		$rLength = ord($der[3]);
 		$r = substr($der, 4, $rLength);
 		$s = substr($der, 6 + $rLength, ord($der[5 + $rLength]));
-		$signature = str_pad(ltrim($r, "\0"), 32, "\0", STR_PAD_LEFT) . str_pad(ltrim($s, "\0"), 32, "\0", STR_PAD_LEFT);
+		$signature = str_pad(ltrim($r, "\0"), 48, "\0", STR_PAD_LEFT) . str_pad(ltrim($s, "\0"), 48, "\0", STR_PAD_LEFT);
 
 		$headers = [
 			'Content-Type' => 'application/json',

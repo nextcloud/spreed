@@ -77,7 +77,7 @@ class ChecksumVerificationService {
 	 * Check if the current request is coming from the configured external call service
 	 *
 	 * The service sends the header "x-nextcloud-talk-external-service-jwt",
-	 * an ES256 JWT signed with the private key matching the configured public key, with the claims:
+	 * an ES384 JWT signed with the private key matching the configured public key, with the claims:
 	 * iat, exp (at most 60 seconds after iat), jti (at least 32 characters, never reused),
 	 * method, uri (request URI with query string) and body (SHA256 hex of the raw body).
 	 *
@@ -99,7 +99,7 @@ class ChecksumVerificationService {
 		// The time window is checked below, the leeway only allows clock skew for iat
 		JWT::$leeway = self::EXTERNAL_CALL_SERVICE_MAX_AGE;
 		try {
-			$claims = JWT::decode($jwt, new Key($this->talkConfig->getExternalCallServicePublicKey(), 'ES256'));
+			$claims = JWT::decode($jwt, new Key($this->talkConfig->getExternalCallServicePublicKey(), 'ES384'));
 		} catch (\Throwable) {
 			return false;
 		} finally {
