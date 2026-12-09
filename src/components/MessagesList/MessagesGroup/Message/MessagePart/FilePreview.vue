@@ -471,6 +471,10 @@ export default {
 		},
 
 		isViewerAvailable() {
+			// Guests have no share link before the message is posted
+			if (this.isTemporaryUpload && (this.hasUploadLink || !this.actorStore.userId)) {
+				return false
+			}
 			return this.canOpenInViewer(this.file)
 		},
 
@@ -523,6 +527,10 @@ export default {
 			return this.uploadStore.getUploadFile(this.file.uploadId, this.file.index)
 		},
 
+		hasUploadLink() {
+			return !!this.uploadStore.uploads[this.file.uploadId]?.uploadLink
+		},
+
 		upload() {
 			return this.uploadManager?.queue.find((item) => item._source.includes(this.uploadFile?.sharePath))
 		},
@@ -534,6 +542,9 @@ export default {
 				case 'successUpload':
 					return 100
 				case 'uploading':
+					if (this.uploadFile.uploadProgress !== undefined) {
+						return this.uploadFile.uploadProgress
+					}
 					return this.upload
 						? this.upload._uploaded / this.upload._size * 100
 						: 100 // file was removed from the upload queue, so considering done
@@ -571,7 +582,8 @@ export default {
 	},
 
 	mounted() {
-		if (this.isTemporaryUpload && !this.isUploadEditor) {
+		// The upload link is not known yet at mount, guests upload through it only
+		if (this.isTemporaryUpload && !this.isUploadEditor && this.actorStore.userId) {
 			this.uploadManager = getUploader()
 		}
 

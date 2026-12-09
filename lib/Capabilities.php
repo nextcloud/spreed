@@ -193,6 +193,7 @@ class Capabilities implements IPublicCapability {
 			'conversation-subfolders',
 			'default-allow-edit',
 			'default-original-quality',
+			'guest-uploads',
 		],
 		'call' => [
 			'predefined-backgrounds',
@@ -284,6 +285,10 @@ class Capabilities implements IPublicCapability {
 			return [];
 		}
 
+		$conversationSubfoldersEnabled = $this->talkConfig->isConversationSubfoldersEnabled();
+		$publicUploadLinksAllowed = $this->shareManager->shareApiAllowLinks()
+			&& $this->shareManager->shareApiLinkAllowPublicUpload();
+
 		$capabilities = [
 			'features' => self::FEATURES,
 			'features-local' => self::LOCAL_FEATURES,
@@ -291,9 +296,10 @@ class Capabilities implements IPublicCapability {
 				'attachments' => [
 					'allowed' => $user instanceof IUser && $user->getBackendClassName() !== UserBackend::class,
 					// 'folder' => string,
-					'conversation-subfolders' => $this->talkConfig->isConversationSubfoldersEnabled(),
+					'conversation-subfolders' => $conversationSubfoldersEnabled,
 					'default-allow-edit' => $this->appConfig->getAppValueBool(Config::DEFAULT_ATTACHMENTS_ALLOW_EDIT),
 					'default-original-quality' => $this->appConfig->getAppValueBool(Config::DEFAULT_ATTACHMENTS_ORIGINAL_QUALITY),
+					'guest-uploads' => $conversationSubfoldersEnabled && $publicUploadLinksAllowed,
 				],
 				'call' => [
 					'enabled' => $this->appConfig->getAppValueInt(Config::ALLOWED_START_CALLS) !== Room::START_CALL_NOONE,
@@ -460,8 +466,7 @@ class Capabilities implements IPublicCapability {
 			$capabilities['config']['call']['external-call-service'] = $callService;
 		}
 
-		if ($this->shareManager->shareApiAllowLinks()
-			&& $this->shareManager->shareApiLinkAllowPublicUpload()) {
+		if ($publicUploadLinksAllowed) {
 			$capabilities['features'][] = 'recording-chunked-upload';
 		}
 

@@ -13,14 +13,18 @@ use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use OCA\Talk\Config;
 use OCA\Talk\Controller\RoomController;
+use OCA\Talk\Exceptions\RoomProperty\GuestUploadException;
 use OCA\Talk\Matrix\Service\SendException;
 use OCA\Talk\Matrix\Service\SendService;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Participant;
 use OCA\Talk\Room;
+use OCA\Talk\Service\GuestUploadService;
 use OCA\Talk\Service\ParticipantService;
+use OCA\Talk\Service\RoomService;
 use OCP\AppFramework\Http;
 use OCP\EventDispatcher\IEventDispatcher;
+use OCP\Files\NotFoundException;
 use OCP\Http\Client\IClient;
 use OCP\Http\Client\IClientService;
 use OCP\Log\Audit\CriticalActionPerformedEvent;
@@ -32,6 +36,8 @@ class RoomControllerTest extends TestCase {
 	private SendService&MockObject $sendService;
 	private Config&MockObject $talkConfig;
 	private IEventDispatcher&MockObject $dispatcher;
+	private RoomService&MockObject $roomService;
+	private GuestUploadService&MockObject $guestUploadService;
 	private Room&MockObject $room;
 	private Participant&MockObject $participant;
 	private RoomController $controller;
@@ -42,6 +48,8 @@ class RoomControllerTest extends TestCase {
 		$this->sendService = $this->createMock(SendService::class);
 		$this->talkConfig = $this->createMock(Config::class);
 		$this->dispatcher = $this->createMock(IEventDispatcher::class);
+		$this->roomService = $this->createMock(RoomService::class);
+		$this->guestUploadService = $this->createMock(GuestUploadService::class);
 		$this->room = $this->createMock(Room::class);
 		$this->participant = $this->createMock(Participant::class);
 
@@ -56,6 +64,8 @@ class RoomControllerTest extends TestCase {
 					SendService::class => $this->sendService,
 					Config::class => $this->talkConfig,
 					IEventDispatcher::class => $this->dispatcher,
+					RoomService::class => $this->roomService,
+					GuestUploadService::class => $this->guestUploadService,
 					default => $this->createMock($type),
 				},
 			};
@@ -141,5 +151,46 @@ class RoomControllerTest extends TestCase {
 
 		self::assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
 		self::assertSame(['error' => 'room-type'], $response->getData());
+	}
+
+	public function testAllowGuestUploads(): void {
+		$this->guestUploadService->expects(self::once())
+			->method('allowUploads')
+			->with($this->participant, $this->room);
+
+		self::assertSame(Http::STATUS_OK, $this->controller->setGuestUploads(true)->getStatus());
+	}
+
+	public function testAllowGuestUploadsRefused(): void {
+		$this->guestUploadService->method('allowUploads')
+			->willThrowException(new GuestUploadException(GuestUploadException::REASON_STORAGE));
+
+		$response = $this->controller->setGuestUploads(true);
+		self::assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
+		self::assertSame(['error' => 'storage'], $response->getData());
+	}
+
+	public function testStopGuestUploads(): void {
+		$this->guestUploadService->expects(self::never())->method('allowUploads');
+		$this->roomService->expects(self::once())->method('setGuestsFolder')->with($this->room, '', 0);
+
+		self::assertSame(Http::STATUS_OK, $this->controller->setGuestUploads(false)->getStatus());
+	}
+
+	public function testGetGuestUploads(): void {
+		$this->guestUploadService->method('getGuestsFolderLocation')
+			->with($this->room, $this->participant)
+			->willReturn(['owner' => 'Alice', 'path' => null]);
+
+		$response = $this->controller->getGuestUploads();
+		self::assertSame(Http::STATUS_OK, $response->getStatus());
+		self::assertSame(['owner' => 'Alice', 'path' => null], $response->getData());
+	}
+
+	public function testGetGuestUploadsWhenOff(): void {
+		$this->guestUploadService->method('getGuestsFolderLocation')
+			->willThrowException(new NotFoundException());
+
+		self::assertSame(Http::STATUS_NOT_FOUND, $this->controller->getGuestUploads()->getStatus());
 	}
 }

@@ -12,6 +12,7 @@ import type {
 	deleteConversationResponse,
 	getAllConversationsParams,
 	getAllConversationsResponse,
+	getConversationGuestUploadsResponse,
 	getListedConversationsParams,
 	getListedConversationsResponse,
 	getNoteToSelfConversationResponse,
@@ -29,6 +30,8 @@ import type {
 	removeConversationFromFavoritesResponse,
 	setConversationDescriptionParams,
 	setConversationDescriptionResponse,
+	setConversationGuestUploadsParams,
+	setConversationGuestUploadsResponse,
 	setConversationListableParams,
 	setConversationListableResponse,
 	setConversationLobbyParams,
@@ -408,6 +411,27 @@ async function setMentionPermissions(token: string, mentionPermissions: setConve
 }
 
 /**
+ * Get the Guests folder storing uploads of participants without storage.
+ *
+ * @param token The token of the conversation
+ */
+async function getGuestUploads(token: string): getConversationGuestUploadsResponse {
+	return axios.get(generateOcsUrl('apps/spreed/api/v4/room/{token}/guest-uploads', { token }))
+}
+
+/**
+ * Allow or stop uploads of participants without storage into the current user's storage.
+ *
+ * @param token The token of the conversation to be modified
+ * @param allowed Whether participants without storage may upload files
+ */
+async function setGuestUploads(token: string, allowed: setConversationGuestUploadsParams['allowed']): setConversationGuestUploadsResponse {
+	return axios.put(generateOcsUrl('apps/spreed/api/v4/room/{token}/guest-uploads', { token }), {
+		allowed,
+	} as setConversationGuestUploadsParams)
+}
+
+/**
  * Set the default permissions for participants in a conversation.
  *
  * @param token conversation token
@@ -467,6 +491,7 @@ export {
 	fetchConversation,
 	fetchConversations,
 	fetchNoteToSelfConversation,
+	getGuestUploads,
 	getPresets,
 	makeConversationPrivate,
 	makeConversationPublic,
@@ -483,6 +508,7 @@ export {
 	setConversationName,
 	setConversationPassword,
 	setConversationPermissions,
+	setGuestUploads,
 	setMentionPermissions,
 	setMessageExpiration,
 	setNotificationCalls,

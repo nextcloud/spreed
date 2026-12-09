@@ -1,0 +1,82 @@
+<?php
+
+declare(strict_types=1);
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Talk\Listener;
+
+use OCA\Talk\Events\AParticipantModifiedEvent;
+use OCA\Talk\Events\ARoomModifiedEvent;
+use OCA\Talk\Events\AttendeesRemovedEvent;
+use OCA\Talk\Events\ParticipantModifiedEvent;
+use OCA\Talk\Events\RoomDeletedEvent;
+use OCA\Talk\Events\RoomModifiedEvent;
+use OCA\Talk\Model\Attendee;
+use OCA\Talk\Room;
+use OCA\Talk\Service\GuestUploadService;
+use OCA\Talk\Service\RoomService;
+use OCP\EventDispatcher\Event;
+use OCP\EventDispatcher\IEventListener;
+
+/**
+ * Stops guest uploads when the moderator providing the Guests folder
+ * leaves or is demoted, and revokes upload links that may no longer be used
+ *
+ * @template-implements IEventListener<Event>
+ */
+class GuestUploadListener implements IEventListener {
+	public function __construct(
+		private readonly RoomService $roomService,
+		private readonly GuestUploadService $guestUploadService,
+	) {
+	}
+
+	#[\Override]
+	public function handle(Event $event): void {
+		if ($event instanceof RoomModifiedEvent) {
+			$oldValue = $event->getOldValue();
+			if (($event->getProperty() === ARoomModifiedEvent::PROPERTY_GUESTS_FOLDER && is_string($oldValue) && $oldValue !== '')
+				// Turning a public conversation into a group conversation removes
+				// the guests without an AttendeesRemovedEvent
+				|| ($event->getProperty() === ARoomModifiedEvent::PROPERTY_TYPE && $oldValue === Room::TYPE_PUBLIC)) {
+				$this->guestUploadService->revokeUploadLinks($event->getRoom());
+			}
+			return;
+		}
+
+		if ($event instanceof RoomDeletedEvent) {
+			$this->guestUploadService->revokeUploadLinks($event->getRoom());
+			return;
+		}
+
+		if ($event instanceof AttendeesRemovedEvent) {
+			$room = $event->getRoom();
+			$ownerId = $room->getGuestsFolderOwner();
+			if ($ownerId === '') {
+				return;
+			}
+
+			foreach ($event->getAttendees() as $attendee) {
+				if ($attendee->getActorType() === Attendee::ACTOR_USERS && $attendee->getActorId() === $ownerId) {
+					$this->roomService->setGuestsFolder($room, '', 0);
+					return;
+				}
+			}
+			$this->guestUploadService->revokeUploadLinks($room, array_map(static fn (Attendee $attendee): int => $attendee->getId(), $event->getAttendees()));
+			return;
+		}
+
+		if ($event instanceof ParticipantModifiedEvent
+			&& $event->getProperty() === AParticipantModifiedEvent::PROPERTY_TYPE
+			&& !$event->getParticipant()->hasModeratorPermissions(false)) {
+			$room = $event->getRoom();
+			$attendee = $event->getParticipant()->getAttendee();
+			if ($attendee->getActorType() === Attendee::ACTOR_USERS && $attendee->getActorId() === $room->getGuestsFolderOwner()) {
+				$this->roomService->setGuestsFolder($room, '', 0);
+			}
+		}
+	}
+}

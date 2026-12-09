@@ -38,6 +38,15 @@ export function isChannelConversation(conversation: Conversation | undefined): b
 }
 
 /**
+ * Check if participants without storage can upload files in the conversation
+ *
+ * @param conversation conversation object
+ */
+export function allowsGuestUploads(conversation: Conversation | undefined): boolean {
+	return Boolean(conversation?.guestUploads)
+}
+
+/**
  * Check if the conversation is synced with a Matrix room
  *
  * @param conversation conversation object

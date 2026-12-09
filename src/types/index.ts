@@ -237,6 +237,9 @@ export type setConversationListableParams = Required<operations['room-set-listab
 export type setConversationListableResponse = ApiResponse<operations['room-set-listable']['responses'][200]['content']['application/json']>
 export type setConversationMentionsPermissionsParams = Required<operations['room-set-mention-permissions']>['requestBody']['content']['application/json']
 export type setConversationMentionsPermissionsResponse = ApiResponse<operations['room-set-mention-permissions']['responses'][200]['content']['application/json']>
+export type setConversationGuestUploadsParams = Required<operations['room-set-guest-uploads']>['requestBody']['content']['application/json']
+export type setConversationGuestUploadsResponse = ApiResponse<operations['room-set-guest-uploads']['responses'][200]['content']['application/json']>
+export type getConversationGuestUploadsResponse = ApiResponse<operations['room-get-guest-uploads']['responses'][200]['content']['application/json']>
 export type setConversationPermissionsParams = Required<operations['room-set-permissions']>['requestBody']['content']['application/json']
 export type setConversationPermissionsResponse = ApiResponse<operations['room-set-permissions']['responses'][200]['content']['application/json']>
 export type setConversationMessageExpirationParams = Required<operations['room-set-message-expiration']>['requestBody']['content']['application/json']
@@ -761,6 +764,7 @@ export type UploadFile = {
 	}
 	sharePath?: string
 	status?: string
+	uploadProgress?: number
 	talkMetaData?: string
 	temporaryMessage: ChatMessage
 	totalSize?: number

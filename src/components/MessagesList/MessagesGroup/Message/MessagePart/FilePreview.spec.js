@@ -44,6 +44,7 @@ describe('FilePreview.vue', () => {
 		actorStore.userId = 'current-user-id'
 
 		canView.mockReturnValue(false)
+		getUploader.mockReset()
 		getViewer.mockReturnValue({
 			open: vi.fn().mockResolvedValue({ addEventListener: vi.fn() }),
 			close: vi.fn(),
@@ -202,6 +203,49 @@ describe('FilePreview.vue', () => {
 				const progressEl = wrapper.findComponent(NcProgressBar)
 				expect(progressEl.exists()).toBe(true)
 				expect(progressEl.props('value')).toBe(85)
+			})
+
+			test('renders progress bar while a guest uploads through an upload link', async () => {
+				actorStore.userId = null
+				// The upload link is set after the temporary message is mounted
+				uploadStore.uploads[1000] = {
+					files: {
+						'index-1': {
+							file: {
+								id: 'temp-123',
+								index: 'index-1',
+								uploadId: 1000,
+								localUrl: 'blob:XYZ',
+							},
+							sharePath: 'temporary-name',
+							status: 'uploading',
+							uploadProgress: 40,
+							temporaryMessage: {},
+							totalSize: 0,
+						},
+					},
+				}
+
+				getUploader.mockImplementation(() => {
+					throw new Error('User is not logged in')
+				})
+				const consoleError = vi.spyOn(console, 'error')
+
+				props.file.id = 'temp-123'
+				props.file.index = 'index-1'
+				props.file.uploadId = 1000
+				props.file.localUrl = 'blob:XYZ'
+
+				const wrapper = mountFilePreview()
+				uploadStore.uploads[1000].uploadLink = { uploadToken: 'linktoken', uploadPassword: 'password', fileNames: ['test.jpg'] }
+
+				await wrapper.find('img').trigger('load')
+
+				expect(getUploader).not.toHaveBeenCalled()
+				expect(consoleError).not.toHaveBeenCalled()
+				const progressEl = wrapper.findComponent(NcProgressBar)
+				expect(progressEl.exists()).toBe(true)
+				expect(progressEl.props('value')).toBe(40)
 			})
 		})
 
@@ -425,6 +469,35 @@ describe('FilePreview.vue', () => {
 				await wrapper.find('a').trigger('click')
 
 				expect(getViewer().open).not.toHaveBeenCalled()
+			})
+
+			test.each([
+				['own storage', 'current-user-id', undefined, true],
+				['upload link', 'current-user-id', { uploadToken: 'linktoken', uploadPassword: 'password', fileNames: ['test.jpg'] }, false],
+				['upload link as guest', null, undefined, false],
+			])('offers the viewer for a temporary upload through %s', (_, userId, uploadLink, expected) => {
+				canView.mockReturnValue(true)
+				actorStore.userId = userId
+				const consoleError = vi.spyOn(console, 'error')
+				uploadStore.uploads[1000] = {
+					uploadLink,
+					files: {
+						'index-1': {
+							file: { id: 'temp-123', index: 'index-1', uploadId: 1000 },
+							status: 'uploading',
+							temporaryMessage: {},
+						},
+					},
+				}
+				props.file.id = 'temp-123'
+				props.file.index = 'index-1'
+				props.file.uploadId = 1000
+				props.file.localUrl = 'blob:test.jpg'
+
+				const wrapper = mountFilePreview()
+
+				expect(wrapper.classes('file-preview--viewer-available')).toBe(expected)
+				expect(consoleError).not.toHaveBeenCalled()
 			})
 
 			test('does not open viewer when clicking if viewer is not available', async () => {

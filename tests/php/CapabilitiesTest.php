@@ -200,6 +200,7 @@ class CapabilitiesTest extends TestCase {
 						'conversation-subfolders' => false,
 						'default-allow-edit' => false,
 						'default-original-quality' => false,
+						'guest-uploads' => false,
 					],
 					'call' => [
 						'enabled' => true,
@@ -456,6 +457,7 @@ class CapabilitiesTest extends TestCase {
 						'conversation-subfolders' => true,
 						'default-allow-edit' => true,
 						'default-original-quality' => true,
+						'guest-uploads' => false,
 						'folder' => '/Talk',
 					],
 					'call' => [
@@ -699,5 +701,26 @@ class CapabilitiesTest extends TestCase {
 
 		$data = json_decode(json_encode($capabilities->getCapabilities(), JSON_THROW_ON_ERROR), true);
 		$this->assertNotContains('chat-summary-api', $data['spreed']['features']);
+	}
+
+	public static function dataGuestsUpload(): array {
+		return [
+			'available' => [true, true, true, true],
+			'subfolders disabled' => [false, true, true, false],
+			'links disabled' => [true, false, true, false],
+			'public upload disabled' => [true, true, false, false],
+		];
+	}
+
+	#[DataProvider('dataGuestsUpload')]
+	public function testGuestsUpload(bool $subfolders, bool $links, bool $publicUpload, bool $expected): void {
+		$capabilities = $this->getCapabilities();
+
+		$this->talkConfig->method('isConversationSubfoldersEnabled')->willReturn($subfolders);
+		$this->shareManager->method('shareApiAllowLinks')->willReturn($links);
+		$this->shareManager->method('shareApiLinkAllowPublicUpload')->willReturn($publicUpload);
+
+		$data = $capabilities->getCapabilities();
+		$this->assertSame($expected, $data['spreed']['config']['attachments']['guest-uploads']);
 	}
 }
