@@ -6,6 +6,7 @@
 		"sort-packages": true
 	},
 	"require-dev": {
+		"nextcloud/psalm-plugin": "^1.0.1",
 		"vimeo/psalm": "^7.23.0"
 	}
 }

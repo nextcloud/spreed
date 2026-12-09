@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "8144191f2c1e9248305c5c8157bb42f7",
+    "content-hash": "780c5f5ee2877e43c62f90bdf04d27af",
     "packages": [],
     "packages-dev": [
         {
@@ -1592,6 +1592,47 @@
                 "source": "https://github.com/cweiske/jsonmapper/tree/v5.0.1"
             },
             "time": "2026-02-22T16:28:03+00:00"
+        },
+        {
+            "name": "nextcloud/psalm-plugin",
+            "version": "v1.0.1",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/nextcloud-libraries/psalm.git",
+                "reference": "fc187e2984a5e408f58eac4338de7c8fe94dfbfe"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/nextcloud-libraries/psalm/zipball/fc187e2984a5e408f58eac4338de7c8fe94dfbfe",
+                "reference": "fc187e2984a5e408f58eac4338de7c8fe94dfbfe",
+                "shasum": ""
+            },
+            "require": {
+                "php": "^8.1",
+                "vimeo/psalm": "^6.0 || ^7.0"
+            },
+            "type": "psalm-plugin",
+            "extra": {
+                "psalm": {
+                    "pluginClass": "Nextcloud\\Psalm\\Plugin"
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Nextcloud\\Psalm\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "AGPL-3.0-or-later"
+            ],
+            "description": "Psalm checks shared by Nextcloud server and apps",
+            "support": {
+                "issues": "https://github.com/nextcloud-libraries/psalm/issues",
+                "source": "https://github.com/nextcloud-libraries/psalm/tree/v1.0.1"
+            },
+            "time": "2026-12-09T11:43:47+00:00",
+            "published-time": "2026-12-09T11:44:15+00:00"
         },
         {
             "name": "nikic/php-parser",
@@ -3913,5 +3954,5 @@
     "platform-overrides": {
         "php": "8.3.16"
     },
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.11.0"
 }
