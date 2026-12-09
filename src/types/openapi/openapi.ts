@@ -8319,7 +8319,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description ES256 JWT signed with the private key of the external call service, with the claims `iat`, `exp` (at most 60 seconds after `iat`), `jti` (unique, at least 32 characters), `method`, `uri` (request URI including web root and query string, e.g. `/ocs/v2.php/apps/spreed/…`) and `body` (SHA256 hex of the raw request body) */
+                /** @description ES384 JWT signed with the private key of the external call service, with the claims `iat`, `exp` (at most 60 seconds after `iat`), `jti` (unique, at least 32 characters), `method`, `uri` (request URI including web root and query string, e.g. `/ocs/v2.php/apps/spreed/…`) and `body` (SHA256 hex of the raw request body) */
                 "x-nextcloud-talk-external-service-jwt"?: string;
                 /** @description Required to be true for the API request to pass */
                 "OCS-APIRequest": boolean;
@@ -8745,7 +8745,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description ES256 JWT signed with the private key of the external call service, with the claims `iat`, `exp` (at most 60 seconds after `iat`), `jti` (unique, at least 32 characters), `method`, `uri` (request URI including web root and query string, e.g. `/ocs/v2.php/apps/spreed/…`) and `body` (SHA256 hex of the raw request body) */
+                /** @description ES384 JWT signed with the private key of the external call service, with the claims `iat`, `exp` (at most 60 seconds after `iat`), `jti` (unique, at least 32 characters), `method`, `uri` (request URI including web root and query string, e.g. `/ocs/v2.php/apps/spreed/…`) and `body` (SHA256 hex of the raw request body) */
                 "x-nextcloud-talk-external-service-jwt"?: string;
                 /** @description Required to be true for the API request to pass */
                 "OCS-APIRequest": boolean;
