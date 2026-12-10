@@ -52,9 +52,13 @@ class PrimitivesTest extends TestCase {
 		self::assertSame('{"a":[],"b":[{"c":{},"d":[]}]}', Canonical::encode($decoded));
 	}
 
-	public function testDecodeObjectsReplacesNulOnlyWhenPhpRejectsIt(): void {
+	public function testDecodeObjectsKeepsNulPropertyNames(): void {
 		self::assertSame('{"a\\u0000":"\\u0000"}', json_encode(Canonical::decodeObjects('{"a\\u0000":"\\u0000"}')), 'NUL elsewhere is kept');
-		self::assertSame('{"b":"\\\\u0000","' . "\u{fffd}" . '":"\\\\' . "\u{fffd}" . '"}', Canonical::encode(Canonical::decodeObjects('{"\\u0000":"\\\\\\u0000","b":"\\\\u0000"}')), 'Escaped backslashes are not escapes');
+		$json = '{"\\u0000":"\\\\\\u0000","b":"\\\\u0000","c":{"\\u0000x":"\\u0000"}}';
+		$decoded = Canonical::decodeObjects($json);
+		self::assertSame($json, Canonical::encode($decoded), 'NUL is kept and sorted first, escaped backslashes are not escapes');
+		self::assertSame(["\0" => "\\\0", 'b' => '\\u0000', 'c' => ["\0x" => "\0"]], Canonical::toArray($decoded));
+		self::assertSame(["\0k"], array_keys(Canonical::objects(Canonical::decodeObjects('{"\\u0000k":{},"a":"b"}'))));
 		$this->expectException(\JsonException::class);
 		Canonical::decodeObjects('{"a":');
 	}
@@ -377,6 +381,16 @@ class PrimitivesTest extends TestCase {
 		self::assertFalse(Keys::verifyJson(Canonical::toArray($signed), '@u:hs', 'ed25519:DEV', $pair['public']), 'Arrays lose the empty list and the numeric keys');
 		$signed->a = ['changed'];
 		self::assertFalse(Keys::verifyJson($signed, '@u:hs', 'ed25519:DEV', $pair['public']));
+	}
+
+	public function testSignedObjectKeepsNulPropertyNames(): void {
+		$pair = Keys::ed25519KeyPair();
+		$signed = Keys::signJson(["\0x" => "\0", 'a' => 'b', 'user_id' => '@u:hs'], '@u:hs', 'ed25519:DEV', $pair['secret']);
+		$decoded = Canonical::decodeObjects(json_encode($signed, JSON_THROW_ON_ERROR));
+
+		self::assertInstanceOf(\stdClass::class, $decoded);
+		self::assertTrue(Keys::verifyJson($decoded, '@u:hs', 'ed25519:DEV', $pair['public']));
+		self::assertSame("\0", Canonical::toArray($decoded)["\0x"]);
 	}
 
 	public function testDeviceKeysAsObject(): void {

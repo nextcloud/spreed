@@ -227,7 +227,7 @@ class ClientTest extends TestCase {
 
 		$devices = $this->client->queryKeys(['@bob:hs', '@mallory:hs']);
 		self::assertSame($signed, Canonical::encode($devices['@bob:hs']['BOB']));
-		self::assertSame('{"' . "\u{fffd}" . 'x":1}', Canonical::encode($devices['@mallory:hs']['EVIL']), 'Signatures over NUL property names fail');
+		self::assertSame('{"\\u0000x":1}', Canonical::encode($devices['@mallory:hs']['EVIL']), 'NUL property names are kept');
 		self::assertSame($signed, $this->client->sync('', '')->toDevice[0]->canonicalContent);
 	}
 
