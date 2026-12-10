@@ -324,7 +324,7 @@
 
 		<template #list>
 			<!-- Conversations List -->
-			<template v-if="!isSearching && !isFocused">
+			<template v-if="!isSearching && !showRecentConversations">
 				<NcEmptyContent
 					v-if="showEmptyContent"
 					:name="emptyContentLabel"
@@ -762,8 +762,12 @@ export default {
 				.some((conversation) => hasUnreadMentions(conversation) || hasCall(conversation))
 		},
 
+		showRecentConversations() {
+			return this.isFocused && !this.showArchived && !this.showThreadsList
+		},
+
 		filteredConversationsList() {
-			if (this.isFocused) {
+			if (this.showRecentConversations) {
 				return this.conversationsList.filter((conversation) => shouldIncludeArchived(conversation, this.showArchived))
 			}
 
@@ -1081,6 +1085,9 @@ export default {
 		},
 
 		handleSearchFocus() {
+			if (!this.showRecentConversations) {
+				return
+			}
 			this.tokenStore.refreshRecentTokens()
 			this.$nextTick(() => this.initializeNavigation())
 		},
