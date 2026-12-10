@@ -5,6 +5,49 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
+## 24.0.9 – 2026-12-10
+### Added
+- feat(external-call): Allow the service to rename a conversation 
+  [#20482](https://github.com/nextcloud/spreed/pull/20482)
+- feat(device-check): add browser check for virtual-bg support
+  [#20406](https://github.com/nextcloud/spreed/pull/20406)
+
+### Changed
+-  fix(threads): Limit renaming threads without permission and in read-only conversations
+  [#20414](https://github.com/nextcloud/spreed/pull/20414)
+
+### Fixed
+- fix(auth): add 'Log in' option to password-protect screen
+  [#20742](https://github.com/nextcloud/spreed/pull/20742)
+- fix(call): Don't allow immediate unmuting after getting force muted
+  [#20739](https://github.com/nextcloud/spreed/pull/20739)
+- fix(SIP): do not call back phone participants
+  [#20734](https://github.com/nextcloud/spreed/pull/20734)
+- fix(federation): Confirm re-invite credentials with host before overwritign accepted invitation
+  [#20732](https://github.com/nextcloud/spreed/pull/20732)
+- fix(chat): replace '1 more participant' with mention in combined messages
+  [#20728](https://github.com/nextcloud/spreed/pull/20728)
+- fix(call): declare Firefox simulcast layers in ascending order
+  [#20717](https://github.com/nextcloud/spreed/pull/20717)
+- fix(MessagesGroup): keep author avatar sticky when a pinned message is shown
+  [#20691](https://github.com/nextcloud/spreed/pull/20691)
+- fix(conversation): keep picture when window is resized during creation
+  [#20666](https://github.com/nextcloud/spreed/pull/20666)
+- fix(upload): Keep file extension in Draft/ folder for mimetype checks
+  [#20656](https://github.com/nextcloud/spreed/pull/20656)
+- fix(call): Apply WebKit workarounds to all iOS browsers
+  [#20653](https://github.com/nextcloud/spreed/pull/20653)
+- fix(chat): todo list check breaks in scheduled messages
+  [#20502](https://github.com/nextcloud/spreed/pull/20502)
+- fix(background): Ensure Talk/Backgrounds/ exists when uploading new background
+  [#20489](https://github.com/nextcloud/spreed/pull/20489)
+- fix(call): reduce virtual background performance load
+  [#20417](https://github.com/nextcloud/spreed/pull/20417)
+- fix(chat): Use more visible color for highlight of message
+  [#20367](https://github.com/nextcloud/spreed/pull/20367)
+- fix(chat): Restore highlight animation for messages in bubble layout
+  [#20320](https://github.com/nextcloud/spreed/pull/20320)
+
 ## 24.0.8 – 2026-11-12
 ### Changed
 - Update translations
