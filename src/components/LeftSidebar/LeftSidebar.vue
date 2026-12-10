@@ -1100,7 +1100,8 @@ export default {
 
 		leaveRecentConversations(target) {
 			// Ignore popovers and dialogs, which are rendered outside the app root
-			if (!this.isSearching && this.$root.$el.contains(target) && !this.$el.contains(target)) {
+			if (!this.isSearching && this.$root.$el.contains(target)
+				&& !this.searchBox.$el.contains(target) && !this.searchResults.$el.contains(target)) {
 				this.isFocused = false
 			}
 		},
