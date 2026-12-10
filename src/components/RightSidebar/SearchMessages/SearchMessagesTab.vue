@@ -20,18 +20,13 @@ import { t } from '@nextcloud/l10n'
 import debounce from 'debounce'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useStore } from 'vuex'
-import NcAvatar from '@nextcloud/vue/components/NcAvatar'
 import NcButton from '@nextcloud/vue/components/NcButton'
-import NcChip from '@nextcloud/vue/components/NcChip'
 import NcDateTimePickerNative from '@nextcloud/vue/components/NcDateTimePickerNative'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcSelectUsers from '@nextcloud/vue/components/NcSelectUsers'
-import IconCalendarRangeOutline from 'vue-material-design-icons/CalendarRangeOutline.vue'
-import IconFilterVariant from 'vue-material-design-icons/FilterVariant.vue'
 import IconMessageOutline from 'vue-material-design-icons/MessageOutline.vue'
 import SearchBox from '../../UIShared/SearchBox.vue'
-import TransitionWrapper from '../../UIShared/TransitionWrapper.vue'
 import SearchMessageItem from './SearchMessageItem.vue'
 import { useArrowNavigation } from '../../../composables/useArrowNavigation.js'
 import { useGetToken } from '../../../composables/useGetToken.ts'
@@ -62,7 +57,6 @@ const sinceDate = ref<Date | null>(null)
 const untilDate = ref<Date | null>(null)
 const searchLimit = ref(10)
 const searchCursor = ref<number | string | null>(0)
-const searchDetailsOpened = ref(false)
 const isFetchingResults = ref(false)
 const isSearchExhausted = ref(false)
 
@@ -132,7 +126,6 @@ function abortSearch() {
 	fromUser.value = undefined
 	sinceDate.value = null
 	untilDate.value = null
-	searchDetailsOpened.value = false
 	searchResults.value = []
 	searchCursor.value = 0
 }
@@ -225,84 +218,36 @@ watch([searchText, fromUser, sinceDate, untilDate], debounceFetchSearchResults)
 						v-model:value="searchText"
 						v-model:isFocused="isFocused"
 						:placeholderText="t('spreed', 'Search messages')" />
-					<NcButton
-						v-model:pressed="searchDetailsOpened"
-						:aria-label="t('spreed', 'Search options')"
-						:title="t('spreed', 'Search options')"
-						variant="tertiary-no-background">
-						<template #icon>
-							<IconFilterVariant :size="15" />
-						</template>
-					</NcButton>
 				</div>
-				<TransitionWrapper name="radial-reveal">
-					<div v-show="searchDetailsOpened" class="search-form__search-detail">
-						<NcSelectUsers
-							v-model="fromUser"
-							class="search-form__search-detail__from-user"
-							:aria-label-combobox="t('spreed', 'From User')"
-							:placeholder="t('spreed', 'From User')"
-							:loading="!participantsInitialised"
-							:options="participants" />
-						<div class="search-form__search-detail__date-picker-wrapper">
-							<NcDateTimePickerNative
-								id="search-form__search-detail__date-picker--since"
-								v-model="sinceDate"
-								class="search-form__search-detail__date-picker"
-								type="date"
-								:step="1"
-								:max="new Date()"
-								:aria-label="t('spreed', 'Since')"
-								:label="t('spreed', 'Since')" />
-							<NcDateTimePickerNative
-								id="search-form__search-detail__date-picker--until"
-								v-model="untilDate"
-								class="search-form__search-detail__date-picker"
-								type="date"
-								:max="new Date()"
-								:aria-label="t('spreed', 'Until')"
-								:label="t('spreed', 'Until')"
-								:minuteStep="1" />
-						</div>
+				<div class="search-form__search-detail">
+					<NcSelectUsers
+						v-model="fromUser"
+						class="search-form__search-detail__from-user"
+						:aria-label-combobox="t('spreed', 'From User')"
+						:placeholder="t('spreed', 'From User')"
+						:loading="!participantsInitialised"
+						:options="participants" />
+					<div class="search-form__search-detail__date-picker-wrapper">
+						<NcDateTimePickerNative
+							id="search-form__search-detail__date-picker--since"
+							v-model="sinceDate"
+							class="search-form__search-detail__date-picker"
+							type="date"
+							:step="1"
+							:max="new Date()"
+							:aria-label="t('spreed', 'Since')"
+							:label="t('spreed', 'Since')" />
+						<NcDateTimePickerNative
+							id="search-form__search-detail__date-picker--until"
+							v-model="untilDate"
+							class="search-form__search-detail__date-picker"
+							type="date"
+							:max="new Date()"
+							:aria-label="t('spreed', 'Until')"
+							:label="t('spreed', 'Until')"
+							:minuteStep="1" />
 					</div>
-				</TransitionWrapper>
-				<TransitionWrapper name="fade">
-					<div
-						v-show="hasFilter && !searchDetailsOpened"
-						class="search-form__search-bubbles">
-						<NcChip
-							v-if="fromUser"
-							variant="tertiary"
-							:text="fromUser.displayName"
-							@close="fromUser = undefined">
-							<template #icon>
-								<NcAvatar
-									:size="24"
-									:user="fromUser.id"
-									:displayName="fromUser.displayName"
-									hideStatus />
-							</template>
-						</NcChip>
-						<NcChip
-							v-if="sinceDate"
-							variant="tertiary"
-							:text="t('spreed', 'Since') + ' ' + sinceDate?.toLocaleDateString()"
-							@close="sinceDate = null">
-							<template #icon>
-								<IconCalendarRangeOutline :size="15" />
-							</template>
-						</NcChip>
-						<NcChip
-							v-if="untilDate"
-							variant="tertiary"
-							:text="t('spreed', 'Until') + ' ' + untilDate?.toLocaleDateString()"
-							@close="untilDate = null">
-							<template #icon>
-								<IconCalendarRangeOutline :size="15" />
-							</template>
-						</NcChip>
-					</div>
-				</TransitionWrapper>
+				</div>
 			</div>
 		</div>
 		<div class="search-results">
