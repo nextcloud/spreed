@@ -12,7 +12,6 @@ use OCA\Talk\Matrix\Client\Crypto\Base64;
 use OCA\Talk\Matrix\Client\Crypto\CryptoException;
 use OCA\Talk\Matrix\Client\Crypto\Kdf;
 use OCA\Talk\Matrix\Client\Crypto\Keys;
-use OCA\Talk\Matrix\Client\Util\Canonical;
 use SensitiveParameter;
 
 /**
@@ -47,10 +46,9 @@ final class Sas {
 
 	/**
 	 * The commitment sent in m.key.verification.accept: sha256(our public key || canonical JSON of the start content).
-	 * @param array<string, mixed> $startContent
 	 */
-	public static function commitment(string $publicKeyBase64, array $startContent): string {
-		return Base64::encode(hash('sha256', $publicKeyBase64 . Canonical::encode($startContent), true));
+	public static function commitment(string $publicKeyBase64, string $canonicalStartContent): string {
+		return Base64::encode(hash('sha256', $publicKeyBase64 . $canonicalStartContent, true));
 	}
 
 	/**
