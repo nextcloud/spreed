@@ -13,6 +13,7 @@ use OCA\Talk\Matrix\Client\Exception\MatrixException;
 use OCA\Talk\Matrix\Client\Exception\RateLimitedException;
 use OCA\Talk\Matrix\Client\Exception\TransportException;
 use OCA\Talk\Matrix\Client\Exception\UnknownTokenException;
+use OCA\Talk\Matrix\Client\Util\Canonical;
 use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
@@ -111,7 +112,7 @@ final class Transport {
 			return $associative ? [] : new \stdClass();
 		}
 		try {
-			return json_decode($content, $associative, 512, JSON_THROW_ON_ERROR);
+			return $associative ? json_decode($content, true, 512, JSON_THROW_ON_ERROR) : Canonical::decodeObjects($content);
 		} catch (\JsonException $e) {
 			throw new TransportException('Homeserver returned invalid JSON', $status, '', [], $e);
 		}

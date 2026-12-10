@@ -220,6 +220,17 @@ class ClientTest extends TestCase {
 		self::assertNotSame($content, Canonical::encode($batch->toDevice[1]->content), 'Arrays lose the empty list and the numeric keys');
 	}
 
+	public function testKeysOfOthersWithNulPropertyNamesDoNotFailTheResponse(): void {
+		$signed = '{"a":[],"device_id":"BOB"}';
+		$this->responses[] = new Response(200, ['Content-Type' => 'application/json'], '{"device_keys":{"@bob:hs":{"BOB":' . $signed . '},"@mallory:hs":{"EVIL":{"\\u0000x":1}}}}');
+		$this->responses[] = new Response(200, ['Content-Type' => 'application/json'], '{"next_batch":"s1","rooms":{"join":{"!r:hs":{"timeline":{"events":[{"type":"m.room.message","content":{"\\u0000x":1}}]}}}},"to_device":{"events":[{"type":"m.key.verification.start","sender":"@a:hs","content":' . $signed . '}]}}');
+
+		$devices = $this->client->queryKeys(['@bob:hs', '@mallory:hs']);
+		self::assertSame($signed, Canonical::encode($devices['@bob:hs']['BOB']));
+		self::assertSame('{"' . "\u{fffd}" . 'x":1}', Canonical::encode($devices['@mallory:hs']['EVIL']), 'Signatures over NUL property names fail');
+		self::assertSame($signed, $this->client->sync('', '')->toDevice[0]->canonicalContent);
+	}
+
 	public function testKeyBackup(): void {
 		$this->responses[] = new Response(200, ['Content-Type' => 'application/json'], '{"key":"KEY"}');
 		$this->responses[] = new Response(200, ['Content-Type' => 'application/json'], '{"rooms":{"!room:hs":{"sessions":{"S1":{"first_message_index":0},"S2":"invalid"}}}}');
