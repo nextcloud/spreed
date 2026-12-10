@@ -23,19 +23,23 @@ namespace OCA\Talk\Matrix\Client\Util;
  * validations.
  */
 final class Canonical {
+	/** Stands in for NUL characters while JSON is decoded as objects, random so others cannot send it */
+	private static ?string $nul = null;
+
 	/**
 	 * @throws \JsonException
 	 */
 	public static function encode(mixed $value): string {
-		return json_encode(self::sort($value), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_LINE_TERMINATORS | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR);
+		return self::restoreNul(json_encode(self::sort($value), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_LINE_TERMINATORS | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR));
 	}
 
 	/**
 	 * Decode JSON with objects kept as objects
 	 *
 	 * PHP rejects properties whose name starts with a NUL character, which
-	 * arrays accept. Then the NUL characters are replaced, so others cannot
-	 * make a whole response fail, only signatures over such content.
+	 * arrays accept. Then NUL characters are decoded as a marker, which
+	 * {@see self::encode()}, {@see self::toArray()} and {@see self::objects()}
+	 * turn back into NUL, so signatures over such content stay valid.
 	 *
 	 * @throws \JsonException
 	 */
@@ -43,7 +47,8 @@ final class Canonical {
 		try {
 			return json_decode($json, false, 512, JSON_THROW_ON_ERROR);
 		} catch (\JsonException $e) {
-			$replaced = preg_replace('/(?<!\\\\)((?:\\\\\\\\)*)\\\\u0000/', '$1\\\\ufffd', $json);
+			self::$nul ??= 'nul' . bin2hex(random_bytes(16));
+			$replaced = preg_replace('/(?<!\\\\)((?:\\\\\\\\)*)\\\\u0000/', '$1' . self::$nul, $json);
 			if ($replaced === null || $replaced === $json) {
 				throw $e;
 			}
@@ -61,7 +66,7 @@ final class Canonical {
 		if (is_array($value)) {
 			return $value;
 		}
-		$decoded = json_decode(json_encode($value, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+		$decoded = json_decode(self::restoreNul(json_encode($value, JSON_THROW_ON_ERROR)), true, 512, JSON_THROW_ON_ERROR);
 		return is_array($decoded) ? $decoded : [];
 	}
 
@@ -76,11 +81,18 @@ final class Canonical {
 			$values = get_object_vars($value);
 			foreach ($values as $name => $field) {
 				if ($field instanceof \stdClass) {
-					$objects[(string)$name] = $field;
+					$objects[self::restoreNul((string)$name, "\0")] = $field;
 				}
 			}
 		}
 		return $objects;
+	}
+
+	/**
+	 * @param string $nul NUL as it should appear, escaped in JSON by default
+	 */
+	private static function restoreNul(string $value, string $nul = '\u0000'): string {
+		return self::$nul !== null ? str_replace(self::$nul, $nul, $value) : $value;
 	}
 
 	/**
@@ -93,7 +105,7 @@ final class Canonical {
 		if ($value instanceof \stdClass) {
 			// Numeric keys would make the properties a list
 			$properties = get_object_vars($value);
-			ksort($properties, SORT_STRING);
+			uksort($properties, static fn (int|string $a, int|string $b): int => strcmp(self::restoreNul((string)$a, "\0"), self::restoreNul((string)$b, "\0")));
 			$map = new \stdClass();
 			foreach ($properties as $k => $v) {
 				$map->{$k} = self::sort($v, true);
