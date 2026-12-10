@@ -391,6 +391,7 @@
 				v-else
 				ref="searchResults"
 				class="scroller"
+				tabindex="-1"
 				:searchText
 				:searchResultsLoading
 				:searchFilters
