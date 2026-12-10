@@ -4,9 +4,10 @@
  -->
 
 <script setup lang="ts">
-import { getRequestToken } from '@nextcloud/auth'
+import { getCurrentUser, getRequestToken } from '@nextcloud/auth'
 import { loadState } from '@nextcloud/initial-state'
 import { t } from '@nextcloud/l10n'
+import { generateUrl } from '@nextcloud/router'
 import { ref } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcGuestContent from '@nextcloud/vue/components/NcGuestContent'
@@ -21,6 +22,9 @@ const publicShareAuth = loadState<{
 const requestToken = getRequestToken()
 
 const password = ref('')
+
+const isGuest = getCurrentUser() === null
+const loginUrl = generateUrl('/login') + '?redirect_url=' + encodeURIComponent(window.location.pathname)
 </script>
 
 <template>
@@ -50,6 +54,17 @@ const password = ref('')
 				{{ t('spreed', 'Submit') }}
 			</NcButton>
 		</form>
+
+		<template v-if="isGuest">
+			<div class="separator" />
+
+			<p class="login-info">
+				{{ t('spreed', 'Do you already have an account?') }}
+				<a class="login-info__link" :href="loginUrl">
+					{{ t('spreed', 'Log in') }}
+				</a>
+			</p>
+		</template>
 	</NcGuestContent>
 </template>
 
@@ -63,5 +78,18 @@ const password = ref('')
 	display: flex;
 	flex-direction: column;
 	gap: calc(2 * var(--default-grid-baseline));
+}
+
+.separator {
+	margin: calc(var(--default-grid-baseline) * 3) 0 var(--default-grid-baseline);
+	border-top: 1px solid var(--color-border-dark);
+}
+
+.login-info {
+	padding-top: calc(var(--default-grid-baseline) * 2);
+
+	&__link {
+		text-decoration: underline;
+	}
 }
 </style>
