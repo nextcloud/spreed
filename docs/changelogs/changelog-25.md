@@ -5,6 +5,67 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
+## 25.0.9 – 2026-12-10
+### Added
+- feat(external-call): Allow the service to rename a conversation 
+  [#20483](https://github.com/nextcloud/spreed/pull/20483)
+- feat(device-check): add browser check for virtual-bg support
+  [#20407](https://github.com/nextcloud/spreed/pull/20407)
+- feat(call): move from checkbox to split button
+  [#20300](https://github.com/nextcloud/spreed/pull/20300)
+- feat(reference): Improve reference widget layout
+  [#20293](https://github.com/nextcloud/spreed/pull/20293)
+
+### Changed
+- fix(threads): Limit renaming threads without permission and in read-only conversations
+  [#20415](https://github.com/nextcloud/spreed/pull/20415)
+
+### Fixed
+- fix(conversations): keep contact search results while searching
+  [#20746](https://github.com/nextcloud/spreed/pull/20746)
+- fix(auth): add 'Log in' option to password-protect screen
+  [#20743](https://github.com/nextcloud/spreed/pull/20743)
+- fix(call): Don't allow immediate unmuting after getting force muted
+  [#20740](https://github.com/nextcloud/spreed/pull/20740)
+- fix(SIP): do not call back phone participants
+  [#20735](https://github.com/nextcloud/spreed/pull/20735)
+- fix(federation): Confirm re-invite credentials with host before overwriting accepted invitation
+  [#20730](https://github.com/nextcloud/spreed/pull/20730)
+- fix(chat): replace '1 more participant' with mention in combined messages
+  [#20727](https://github.com/nextcloud/spreed/pull/20727)
+- fix(call): declare Firefox simulcast layers in ascending order
+  [#20718](https://github.com/nextcloud/spreed/pull/20718)
+- fix(summary): Hand in participant display names to call summary prompt
+  [#20711](https://github.com/nextcloud/spreed/pull/20711)
+- fix(moderation): Allow muting a user from the sidebar
+  [#20695](https://github.com/nextcloud/spreed/pull/20695)
+- fix(MessagesGroup): keep author avatar sticky when a pinned message is shown
+  [#20690](https://github.com/nextcloud/spreed/pull/20690)
+- fix(conversation): keep picture when window is resized during creation
+  [#20667](https://github.com/nextcloud/spreed/pull/20667)
+- fix(upload): Keep file extension in Draft/ folder for mimetype checks
+  [#20657](https://github.com/nextcloud/spreed/pull/20657)
+- fix(call): Apply WebKit workarounds to all iOS browsers
+  [#20654](https://github.com/nextcloud/spreed/pull/20654)
+- fix(chat): todo list check breaks in scheduled messages
+  [#20503](https://github.com/nextcloud/spreed/pull/20503)
+- fix(notifications): Show conversation name on call notifications in sensitive conversations
+  [#20495](https://github.com/nextcloud/spreed/pull/20495)
+- fix(background): Ensure Talk/Backgrounds/ exists when uploading new background
+  [#20490](https://github.com/nextcloud/spreed/pull/20490)
+- fix(federation): Use the TURN servers of the host for federated calls
+  [#20484](https://github.com/nextcloud/spreed/pull/20484)
+- fix(call): reduce virtual background performance load
+  [#20418](https://github.com/nextcloud/spreed/pull/20418)
+- fix(chat): Use more visible color for highlight of message
+  [#20366](https://github.com/nextcloud/spreed/pull/20366)
+- fix(chat): Restore highlight animation for messages in bubble layout
+  [#20321](https://github.com/nextcloud/spreed/pull/20321)
+- fix(call): do not downscale screenshare on Firefox
+  [#20318](https://github.com/nextcloud/spreed/pull/20318)
+- fix(upload): remember image quality and share permission choices
+  [#20311](https://github.com/nextcloud/spreed/pull/20311)
+
 ## 25.0.8 – 2026-11-12
 ### Added
 - feat(reference): Improve reference widget layout
