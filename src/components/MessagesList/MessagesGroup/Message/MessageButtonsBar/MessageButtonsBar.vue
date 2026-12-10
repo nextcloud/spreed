@@ -36,356 +36,357 @@
 					<IconDotsHorizontal :size="20" />
 				</template>
 			</NcButton>
-			<NcActions
-				v-else
-				forceMenu
-				open
-				:aria-label="t('spreed', 'More actions')"
-				:title="t('spreed', 'More actions')"
-				placement="bottom-end"
-				:boundariesElement
-				@close="onMenuClose">
-				<template v-if="submenu === null">
-					<!-- Message timestamp -->
-					<NcActionText>
-						<template #icon>
-							<span
-								v-if="readInfo.showCommonReadIcon"
-								:title="readInfo.commonReadIconTitle"
-								:aria-label="readInfo.commonReadIconTitle">
-								<IconCheckAll :size="16" />
-							</span>
-							<span
-								v-else-if="readInfo.showSentIcon"
-								:title="readInfo.sentIconTitle"
-								:aria-label="readInfo.sentIconTitle">
-								<IconCheck :size="16" />
-							</span>
-							<IconClockOutline v-else :size="20" />
-						</template>
-						{{ messageDateTime }}
-					</NcActionText>
-					<!-- Edited message timestamp -->
-					<NcActionText
-						v-if="message.lastEditTimestamp"
-						class="label-timestamp"
-						:name="lastEditActorLabel">
-						<template #icon>
-							<IconClockEditOutline :size="20" />
-						</template>
-						{{ editedDateTime }}
-					</NcActionText>
-					<!-- Expiring message timestamp -->
-					<NcActionText
-						v-if="message.expirationTimestamp"
-						class="label-timestamp"
-						:name="expirationLabel">
-						<template #icon>
-							<IconDeleteClockOutline :size="20" />
-						</template>
-						{{ expirationDateTime }}
-					</NcActionText>
-					<NcActionText
-						v-if="isMessagePinned"
-						class="label-timestamp"
-						:name="pinDurationLabel ? pinAuthorLabel : undefined">
-						<template #icon>
-							<IconPin :size="20" />
-						</template>
-						{{ pinDurationLabel || pinAuthorLabel }}
-					</NcActionText>
-					<!-- Silent message information -->
-					<NcActionText v-if="readInfo.showSilentIcon">
-						<template #icon>
-							<IconBellOffOutline :size="16" />
-						</template>
-						{{ readInfo.silentIconTitle }}
-					</NcActionText>
-					<NcActionSeparator />
-
-					<NcActionButton
-						v-if="supportReminders && !isCurrentGuest"
-						key="set-reminder-menu"
-						isMenu
-						@click.stop="submenu = 'reminder'">
-						<template #icon>
-							<IconAlarm :size="20" />
-						</template>
-						{{ t('spreed', 'Set reminder') }}
-					</NcActionButton>
-					<template v-if="supportPinMessage && isModerator">
-						<NcActionButton
-							v-if="!isMessagePinned"
-							key="pin-message"
-							isMenu
-							@click.stop="submenu = 'pin'">
+			<div v-else :style="actionsAnchorStyle">
+				<NcActions
+					forceMenu
+					open
+					:aria-label="t('spreed', 'More actions')"
+					:title="t('spreed', 'More actions')"
+					:placement="actionsPlacement"
+					:boundariesElement
+					@close="onMenuClose">
+					<template v-if="submenu === null">
+						<!-- Message timestamp -->
+						<NcActionText>
+							<template #icon>
+								<span
+									v-if="readInfo.showCommonReadIcon"
+									:title="readInfo.commonReadIconTitle"
+									:aria-label="readInfo.commonReadIconTitle">
+									<IconCheckAll :size="16" />
+								</span>
+								<span
+									v-else-if="readInfo.showSentIcon"
+									:title="readInfo.sentIconTitle"
+									:aria-label="readInfo.sentIconTitle">
+									<IconCheck :size="16" />
+								</span>
+								<IconClockOutline v-else :size="20" />
+							</template>
+							{{ messageDateTime }}
+						</NcActionText>
+						<!-- Edited message timestamp -->
+						<NcActionText
+							v-if="message.lastEditTimestamp"
+							class="label-timestamp"
+							:name="lastEditActorLabel">
+							<template #icon>
+								<IconClockEditOutline :size="20" />
+							</template>
+							{{ editedDateTime }}
+						</NcActionText>
+						<!-- Expiring message timestamp -->
+						<NcActionText
+							v-if="message.expirationTimestamp"
+							class="label-timestamp"
+							:name="expirationLabel">
+							<template #icon>
+								<IconDeleteClockOutline :size="20" />
+							</template>
+							{{ expirationDateTime }}
+						</NcActionText>
+						<NcActionText
+							v-if="isMessagePinned"
+							class="label-timestamp"
+							:name="pinDurationLabel ? pinAuthorLabel : undefined">
 							<template #icon>
 								<IconPin :size="20" />
 							</template>
-							{{ t('spreed', 'Pin message') }}
-						</NcActionButton>
-						<NcActionButton
-							v-if="isMessagePinned"
-							key="unpin-message"
-							closeAfterClick
-							@click="unpinMessage">
+							{{ pinDurationLabel || pinAuthorLabel }}
+						</NcActionText>
+						<!-- Silent message information -->
+						<NcActionText v-if="readInfo.showSilentIcon">
 							<template #icon>
-								<IconUnpin :size="20" />
+								<IconBellOffOutline :size="16" />
 							</template>
-							{{ t('spreed', 'Unpin message') }}
-						</NcActionButton>
-					</template>
-					<NcActionButton
-						v-if="isPrivateReplyable"
-						key="reply-privately"
-						closeAfterClick
-						@click.stop="handlePrivateReply">
-						<template #icon>
-							<IconAccountOutline :size="20" />
-						</template>
-						{{ t('spreed', 'Reply privately') }}
-					</NcActionButton>
-					<NcActionButton
-						v-if="isEditable"
-						key="edit-message"
-						:aria-label="t('spreed', 'Edit message')"
-						closeAfterClick
-						@click.stop="editMessage">
-						<template #icon>
-							<IconPencilOutline :size="20" />
-						</template>
-						{{ t('spreed', 'Edit message') }}
-					</NcActionButton>
-					<NcActionButton
-						v-if="!isFileShareWithoutCaption"
-						key="copy-message"
-						closeAfterClick
-						@click.stop="handleCopyMessageText">
-						<template #icon>
-							<IconContentCopy :size="20" />
-						</template>
-						{{ t('spreed', 'Copy message') }}
-					</NcActionButton>
-					<NcActionButton
-						key="copy-message-link"
-						closeAfterClick
-						@click.stop="handleCopyMessageLink">
-						<template #icon>
-							<IconOpenInNew :size="20" />
-						</template>
-						{{ t('spreed', 'Copy message link') }}
-					</NcActionButton>
-					<NcActionButton
-						key="mark-as-unread"
-						closeAfterClick
-						@click.stop="handleMarkAsUnread">
-						<template #icon>
-							<IconMessageBadgeOutline :size="20" />
-						</template>
-						{{ t('spreed', 'Mark as unread') }}
-					</NcActionButton>
-					<template v-if="isFileShare">
+							{{ readInfo.silentIconTitle }}
+						</NcActionText>
 						<NcActionSeparator />
-						<NcActionLink :href="messageFile.link">
-							<template #icon>
-								<IconFileOutline :size="20" />
-							</template>
-							{{ isSharedFolder ? t('spreed', 'Go to folder') : t('spreed', 'Go to file') }}
-						</NcActionLink>
-						<NcActionLink
-							v-if="!hideDownloadOption"
-							:href="linkToFileDownload"
-							:download="downloadFileName"
-							closeAfterClick>
-							<template #icon>
-								<NcIconSvgWrapper :svg="IconFileDownload" :size="20" />
-							</template>
-							<!-- TRANSLATORS: to download a folder/file -->
-							{{ isSharedFolder ? t('spreed', 'Download folder') : t('spreed', 'Download file') }}
-						</NcActionLink>
-					</template>
-					<template v-if="isThreadStarterMessage">
-						<NcActionSeparator />
+
 						<NcActionButton
-							closeAfterClick
-							@click="threadId = message.threadId">
+							v-if="supportReminders && !isCurrentGuest"
+							key="set-reminder-menu"
+							isMenu
+							@click.stop="submenu = 'reminder'">
 							<template #icon>
-								<IconForumOutline :size="20" />
+								<IconAlarm :size="20" />
 							</template>
-							{{ t('spreed', 'Go to thread') }}
+							{{ t('spreed', 'Set reminder') }}
+						</NcActionButton>
+						<template v-if="supportPinMessage && isModerator">
+							<NcActionButton
+								v-if="!isMessagePinned"
+								key="pin-message"
+								isMenu
+								@click.stop="submenu = 'pin'">
+								<template #icon>
+									<IconPin :size="20" />
+								</template>
+								{{ t('spreed', 'Pin message') }}
+							</NcActionButton>
+							<NcActionButton
+								v-if="isMessagePinned"
+								key="unpin-message"
+								closeAfterClick
+								@click="unpinMessage">
+								<template #icon>
+									<IconUnpin :size="20" />
+								</template>
+								{{ t('spreed', 'Unpin message') }}
+							</NcActionButton>
+						</template>
+						<NcActionButton
+							v-if="isPrivateReplyable"
+							key="reply-privately"
+							closeAfterClick
+							@click.stop="handlePrivateReply">
+							<template #icon>
+								<IconAccountOutline :size="20" />
+							</template>
+							{{ t('spreed', 'Reply privately') }}
 						</NcActionButton>
 						<NcActionButton
-							v-if="isModeratorOrOwner"
-							key="edit-thread"
+							v-if="isEditable"
+							key="edit-message"
+							:aria-label="t('spreed', 'Edit message')"
 							closeAfterClick
-							@click.stop="renameThread">
+							@click.stop="editMessage">
 							<template #icon>
 								<IconPencilOutline :size="20" />
 							</template>
-							{{ t('spreed', 'Edit thread details') }}
+							{{ t('spreed', 'Edit message') }}
 						</NcActionButton>
-					</template>
-					<NcActionButton
-						v-if="canForwardMessage && !isInNoteToSelf"
-						key="forward-to-note"
-						closeAfterClick
-						@click="forwardToNote">
-						<template #icon>
-							<IconNoteEditOutline :size="20" />
-						</template>
-						{{ t('spreed', 'Note to self') }}
-					</NcActionButton>
-					<NcActionButton
-						v-if="canForwardMessage"
-						key="forward-message"
-						closeAfterClick
-						@click.stop="openForwarder">
-						<template #icon>
-							<IconArrowRightTop class="bidirectional-icon" :size="20" />
-						</template>
-						{{ t('spreed', 'Forward message') }}
-					</NcActionButton>
-					<!-- External message actions registered by other apps are hidden
-						in classified conversations to prevent leaking message content -->
-					<template v-if="!isClassified && messageActions.length > 0">
-						<NcActionSeparator />
 						<NcActionButton
-							v-for="action in messageActions"
-							:key="action.label"
-							:icon="action.icon"
+							v-if="!isFileShareWithoutCaption"
+							key="copy-message"
 							closeAfterClick
-							@click="handleMessageAction(action)">
-							{{ action.label }}
-						</NcActionButton>
-					</template>
-					<NcActionButton
-						v-if="isTranslationAvailable && !isFileShareWithoutCaption && !isClassified"
-						key="translate-message"
-						closeAfterClick
-						@click="handleTranslateMessage">
-						<template #icon>
-							<IconTranslate :size="20" />
-						</template>
-						{{ t('spreed', 'Translate') }}
-					</NcActionButton>
-					<template v-if="isDeleteable">
-						<NcActionSeparator />
-						<NcActionButton
-							key="delete-message"
-							closeAfterClick
-							@click.stop="handleDelete">
+							@click.stop="handleCopyMessageText">
 							<template #icon>
-								<IconTrashCanOutline :size="20" />
+								<IconContentCopy :size="20" />
 							</template>
-							{{ t('spreed', 'Delete') }}
+							{{ t('spreed', 'Copy message') }}
+						</NcActionButton>
+						<NcActionButton
+							key="copy-message-link"
+							closeAfterClick
+							@click.stop="handleCopyMessageLink">
+							<template #icon>
+								<IconOpenInNew :size="20" />
+							</template>
+							{{ t('spreed', 'Copy message link') }}
+						</NcActionButton>
+						<NcActionButton
+							key="mark-as-unread"
+							closeAfterClick
+							@click.stop="handleMarkAsUnread">
+							<template #icon>
+								<IconMessageBadgeOutline :size="20" />
+							</template>
+							{{ t('spreed', 'Mark as unread') }}
+						</NcActionButton>
+						<template v-if="isFileShare">
+							<NcActionSeparator />
+							<NcActionLink :href="messageFile.link">
+								<template #icon>
+									<IconFileOutline :size="20" />
+								</template>
+								{{ isSharedFolder ? t('spreed', 'Go to folder') : t('spreed', 'Go to file') }}
+							</NcActionLink>
+							<NcActionLink
+								v-if="!hideDownloadOption"
+								:href="linkToFileDownload"
+								:download="downloadFileName"
+								closeAfterClick>
+								<template #icon>
+									<NcIconSvgWrapper :svg="IconFileDownload" :size="20" />
+								</template>
+								<!-- TRANSLATORS: to download a folder/file -->
+								{{ isSharedFolder ? t('spreed', 'Download folder') : t('spreed', 'Download file') }}
+							</NcActionLink>
+						</template>
+						<template v-if="isThreadStarterMessage">
+							<NcActionSeparator />
+							<NcActionButton
+								closeAfterClick
+								@click="threadId = message.threadId">
+								<template #icon>
+									<IconForumOutline :size="20" />
+								</template>
+								{{ t('spreed', 'Go to thread') }}
+							</NcActionButton>
+							<NcActionButton
+								v-if="isModeratorOrOwner"
+								key="edit-thread"
+								closeAfterClick
+								@click.stop="renameThread">
+								<template #icon>
+									<IconPencilOutline :size="20" />
+								</template>
+								{{ t('spreed', 'Edit thread details') }}
+							</NcActionButton>
+						</template>
+						<NcActionButton
+							v-if="canForwardMessage && !isInNoteToSelf"
+							key="forward-to-note"
+							closeAfterClick
+							@click="forwardToNote">
+							<template #icon>
+								<IconNoteEditOutline :size="20" />
+							</template>
+							{{ t('spreed', 'Note to self') }}
+						</NcActionButton>
+						<NcActionButton
+							v-if="canForwardMessage"
+							key="forward-message"
+							closeAfterClick
+							@click.stop="openForwarder">
+							<template #icon>
+								<IconArrowRightTop class="bidirectional-icon" :size="20" />
+							</template>
+							{{ t('spreed', 'Forward message') }}
+						</NcActionButton>
+						<!-- External message actions registered by other apps are hidden
+							in classified conversations to prevent leaking message content -->
+						<template v-if="!isClassified && messageActions.length > 0">
+							<NcActionSeparator />
+							<NcActionButton
+								v-for="action in messageActions"
+								:key="action.label"
+								:icon="action.icon"
+								closeAfterClick
+								@click="handleMessageAction(action)">
+								{{ action.label }}
+							</NcActionButton>
+						</template>
+						<NcActionButton
+							v-if="isTranslationAvailable && !isFileShareWithoutCaption && !isClassified"
+							key="translate-message"
+							closeAfterClick
+							@click="handleTranslateMessage">
+							<template #icon>
+								<IconTranslate :size="20" />
+							</template>
+							{{ t('spreed', 'Translate') }}
+						</NcActionButton>
+						<template v-if="isDeleteable">
+							<NcActionSeparator />
+							<NcActionButton
+								key="delete-message"
+								closeAfterClick
+								@click.stop="handleDelete">
+								<template #icon>
+									<IconTrashCanOutline :size="20" />
+								</template>
+								{{ t('spreed', 'Delete') }}
+							</NcActionButton>
+						</template>
+					</template>
+
+					<template v-else-if="supportReminders && submenu === 'reminder'">
+						<NcActionButton
+							key="action-back"
+							:aria-label="t('spreed', 'Back')"
+							@click.stop="submenu = null">
+							<template #icon>
+								<IconArrowLeft class="bidirectional-icon" />
+							</template>
+							{{ t('spreed', 'Back') }}
+						</NcActionButton>
+
+						<NcActionButton
+							v-if="currentReminder"
+							key="remove-reminder"
+							closeAfterClick
+							@click.stop="removeReminder">
+							<template #icon>
+								<IconCloseCircleOutline :size="20" />
+							</template>
+							{{ clearReminderLabel }}
+						</NcActionButton>
+
+						<NcActionSeparator />
+
+						<NcActionButton
+							v-for="option in getCustomDateOptions()"
+							:key="option.key"
+							:aria-label="option.ariaLabel"
+							closeAfterClick
+							@click.stop="setReminder(option.timestamp)">
+							{{ option.label }}
+						</NcActionButton>
+
+						<!-- Custom DateTime picker for the reminder -->
+						<NcActionSeparator />
+
+						<NcActionInput
+							v-model="customReminderDateTime"
+							type="datetime-local"
+							isNativePicker
+							:min="new Date()">
+							<template #icon>
+								<IconCalendarClockOutline :size="20" />
+							</template>
+						</NcActionInput>
+
+						<NcActionButton
+							key="set-reminder"
+							:aria-label="t('spreed', 'Set custom reminder')"
+							closeAfterClick
+							@click.stop="setReminder(customReminderTimestamp)">
+							<template #icon>
+								<IconCheck :size="20" />
+							</template>
+							{{ t('spreed', 'Set custom reminder') }}
 						</NcActionButton>
 					</template>
-				</template>
+					<template v-else-if="submenu === 'pin'">
+						<NcActionButton
+							key="action-back"
+							:aria-label="t('spreed', 'Back')"
+							@click.stop="submenu = null">
+							<template #icon>
+								<IconArrowLeft class="bidirectional-icon" />
+							</template>
+							{{ t('spreed', 'Back') }}
+						</NcActionButton>
 
-				<template v-else-if="supportReminders && submenu === 'reminder'">
-					<NcActionButton
-						key="action-back"
-						:aria-label="t('spreed', 'Back')"
-						@click.stop="submenu = null">
-						<template #icon>
-							<IconArrowLeft class="bidirectional-icon" />
-						</template>
-						{{ t('spreed', 'Back') }}
-					</NcActionButton>
+						<NcActionSeparator />
 
-					<NcActionButton
-						v-if="currentReminder"
-						key="remove-reminder"
-						closeAfterClick
-						@click.stop="removeReminder">
-						<template #icon>
-							<IconCloseCircleOutline :size="20" />
-						</template>
-						{{ clearReminderLabel }}
-					</NcActionButton>
+						<NcActionCaption :name="t('spreed', 'Keep pinned for')" />
+						<NcActionButton
+							v-for="option in PIN_DURATION_OPTIONS"
+							:key="option.key"
+							:aria-label="option.ariaLabel"
+							closeAfterClick
+							@click.stop="pinMessage(option.value)">
+							{{ option.label }}
+						</NcActionButton>
 
-					<NcActionSeparator />
+						<NcActionSeparator />
 
-					<NcActionButton
-						v-for="option in getCustomDateOptions()"
-						:key="option.key"
-						:aria-label="option.ariaLabel"
-						closeAfterClick
-						@click.stop="setReminder(option.timestamp)">
-						{{ option.label }}
-					</NcActionButton>
+						<NcActionInput
+							v-model="customPinDateTime"
+							type="datetime-local"
+							isNativePicker
+							:min="new Date()">
+							<template #icon>
+								<IconCalendarClockOutline :size="20" />
+							</template>
+						</NcActionInput>
 
-					<!-- Custom DateTime picker for the reminder -->
-					<NcActionSeparator />
-
-					<NcActionInput
-						v-model="customReminderDateTime"
-						type="datetime-local"
-						isNativePicker
-						:min="new Date()">
-						<template #icon>
-							<IconCalendarClockOutline :size="20" />
-						</template>
-					</NcActionInput>
-
-					<NcActionButton
-						key="set-reminder"
-						:aria-label="t('spreed', 'Set custom reminder')"
-						closeAfterClick
-						@click.stop="setReminder(customReminderTimestamp)">
-						<template #icon>
-							<IconCheck :size="20" />
-						</template>
-						{{ t('spreed', 'Set custom reminder') }}
-					</NcActionButton>
-				</template>
-				<template v-else-if="submenu === 'pin'">
-					<NcActionButton
-						key="action-back"
-						:aria-label="t('spreed', 'Back')"
-						@click.stop="submenu = null">
-						<template #icon>
-							<IconArrowLeft class="bidirectional-icon" />
-						</template>
-						{{ t('spreed', 'Back') }}
-					</NcActionButton>
-
-					<NcActionSeparator />
-
-					<NcActionCaption :name="t('spreed', 'Keep pinned for')" />
-					<NcActionButton
-						v-for="option in PIN_DURATION_OPTIONS"
-						:key="option.key"
-						:aria-label="option.ariaLabel"
-						closeAfterClick
-						@click.stop="pinMessage(option.value)">
-						{{ option.label }}
-					</NcActionButton>
-
-					<NcActionSeparator />
-
-					<NcActionInput
-						v-model="customPinDateTime"
-						type="datetime-local"
-						isNativePicker
-						:min="new Date()">
-						<template #icon>
-							<IconCalendarClockOutline :size="20" />
-						</template>
-					</NcActionInput>
-
-					<NcActionButton
-						key="set-pin-custom"
-						:aria-label="t('spreed', 'Set custom period')"
-						closeAfterClick
-						@click.stop="pinMessage({ custom: customPinTimestamp })">
-						<template #icon>
-							<IconCheck :size="20" />
-						</template>
-						{{ t('spreed', 'Set custom period') }}
-					</NcActionButton>
-				</template>
-			</NcActions>
+						<NcActionButton
+							key="set-pin-custom"
+							:aria-label="t('spreed', 'Set custom period')"
+							closeAfterClick
+							@click.stop="pinMessage({ custom: customPinTimestamp })">
+							<template #icon>
+								<IconCheck :size="20" />
+							</template>
+							{{ t('spreed', 'Set custom period') }}
+						</NcActionButton>
+					</template>
+				</NcActions>
+			</div>
 		</template>
 
 		<template v-else>
@@ -564,6 +565,14 @@ export default {
 			required: true,
 		},
 
+		/**
+		 * Viewport coordinates to anchor the actions menu to (e.g. a right-click position)
+		 */
+		actionMenuPosition: {
+			type: Object,
+			default: null,
+		},
+
 		isEmojiPickerOpen: {
 			type: Boolean,
 			required: true,
@@ -676,6 +685,24 @@ export default {
 
 		boundariesElement() {
 			return this.getMessagesListScroller()
+		},
+
+		actionsPlacement() {
+			return this.actionMenuPosition ? 'bottom-start' : 'bottom-end'
+		},
+
+		// Zero-size anchor at the cursor: the popover positions itself relative to its trigger
+		actionsAnchorStyle() {
+			if (!this.actionMenuPosition) {
+				return { display: 'contents' }
+			}
+			return {
+				position: 'fixed',
+				left: `${this.actionMenuPosition.x}px`,
+				top: `${this.actionMenuPosition.y}px`,
+				transform: 'scale(0)',
+				transformOrigin: '0 0',
+			}
 		},
 
 		isClassified() {

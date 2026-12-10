@@ -39,6 +39,8 @@ import { getCustomDateOptions } from '../../../../../utils/getCustomDateOptions.
 const props = defineProps<{
 	message: BigIntChatMessage
 	isActionMenuOpen: boolean
+	/** Viewport coordinates to anchor the actions menu to (e.g. a right-click position) */
+	actionMenuPosition?: { x: number, y: number } | null
 }>()
 
 const emit = defineEmits<{
@@ -143,6 +145,19 @@ async function handleSubmit() {
 	await chatExtrasStore.deleteScheduledMessage(props.message.token, props.message.id)
 }
 
+const actionsPlacement = computed(() => props.actionMenuPosition ? 'bottom-start' : 'bottom-end')
+
+// Zero-size anchor at the cursor: the popover positions itself relative to its trigger
+const actionsAnchorStyle = computed(() => props.actionMenuPosition
+	? {
+			position: 'fixed' as const,
+			left: `${props.actionMenuPosition.x}px`,
+			top: `${props.actionMenuPosition.y}px`,
+			transform: 'scale(0)',
+			transformOrigin: '0 0',
+		}
+	: { display: 'contents' })
+
 /**
  * Toggle action menu open state
  */
@@ -170,123 +185,124 @@ function onMenuClose() {
 				<IconDotsHorizontal :size="20" />
 			</template>
 		</NcButton>
-		<NcActions
-			v-else
-			forceMenu
-			open
-			placement="bottom-end"
-			:boundariesElement="getMessagesListScroller()"
-			@close="onMenuClose">
-			<template v-if="submenu === null">
-				<!-- Message timestamp -->
-				<NcActionText>
-					<template #icon>
-						<IconSendVariantClockOutline :size="20" />
-					</template>
-					{{ messageDateTime }}
-				</NcActionText>
-
-				<NcActionButton
-					v-if="!noWritePermissions"
-					key="set-schedule-menu"
-					isMenu
-					@click.stop="submenu = 'schedule'">
-					<template #icon>
-						<IconAlarm :size="20" />
-					</template>
-					{{ t('spreed', 'Reschedule') }}
-				</NcActionButton>
-				<NcActionButton
-					v-if="!noWritePermissions"
-					key="send-message"
-					closeAfterClick
-					@click.stop="handleSubmit">
-					<template #icon>
-						<IconSendOutline :size="20" />
-					</template>
-					{{ t('spreed', 'Send now') }}
-				</NcActionButton>
-
-				<template v-if="isThreadReply">
-					<NcActionSeparator />
-					<NcActionButton
-						closeAfterClick
-						@click="threadId = message.threadId!">
+		<div v-else :style="actionsAnchorStyle">
+			<NcActions
+				forceMenu
+				open
+				:placement="actionsPlacement"
+				:boundariesElement="getMessagesListScroller()"
+				@close="onMenuClose">
+				<template v-if="submenu === null">
+					<!-- Message timestamp -->
+					<NcActionText>
 						<template #icon>
-							<IconForumOutline :size="20" />
+							<IconSendVariantClockOutline :size="20" />
 						</template>
-						{{ t('spreed', 'Go to thread') }}
+						{{ messageDateTime }}
+					</NcActionText>
+
+					<NcActionButton
+						v-if="!noWritePermissions"
+						key="set-schedule-menu"
+						isMenu
+						@click.stop="submenu = 'schedule'">
+						<template #icon>
+							<IconAlarm :size="20" />
+						</template>
+						{{ t('spreed', 'Reschedule') }}
+					</NcActionButton>
+					<NcActionButton
+						v-if="!noWritePermissions"
+						key="send-message"
+						closeAfterClick
+						@click.stop="handleSubmit">
+						<template #icon>
+							<IconSendOutline :size="20" />
+						</template>
+						{{ t('spreed', 'Send now') }}
+					</NcActionButton>
+
+					<template v-if="isThreadReply">
+						<NcActionSeparator />
+						<NcActionButton
+							closeAfterClick
+							@click="threadId = message.threadId!">
+							<template #icon>
+								<IconForumOutline :size="20" />
+							</template>
+							{{ t('spreed', 'Go to thread') }}
+						</NcActionButton>
+					</template>
+
+					<NcActionSeparator />
+
+					<NcActionButton
+						v-if="!isScheduledSendingFailure && !noWritePermissions"
+						key="edit-message"
+						closeAfterClick
+						@click.stop="handleEdit">
+						<template #icon>
+							<IconPencilOutline :size="20" />
+						</template>
+						{{ t('spreed', 'Edit') }}
+					</NcActionButton>
+					<NcActionButton
+						key="delete-message"
+						closeAfterClick
+						@click.stop="handleDelete">
+						<template #icon>
+							<IconTrashCanOutline :size="20" />
+						</template>
+						{{ t('spreed', 'Delete') }}
 					</NcActionButton>
 				</template>
 
-				<NcActionSeparator />
+				<template v-else-if="submenu === 'schedule'">
+					<NcActionButton
+						key="action-back"
+						:aria-label="t('spreed', 'Back')"
+						@click.stop="submenu = null">
+						<template #icon>
+							<IconArrowLeft class="bidirectional-icon" />
+						</template>
+						{{ t('spreed', 'Back') }}
+					</NcActionButton>
 
-				<NcActionButton
-					v-if="!isScheduledSendingFailure && !noWritePermissions"
-					key="edit-message"
-					closeAfterClick
-					@click.stop="handleEdit">
-					<template #icon>
-						<IconPencilOutline :size="20" />
-					</template>
-					{{ t('spreed', 'Edit') }}
-				</NcActionButton>
-				<NcActionButton
-					key="delete-message"
-					closeAfterClick
-					@click.stop="handleDelete">
-					<template #icon>
-						<IconTrashCanOutline :size="20" />
-					</template>
-					{{ t('spreed', 'Delete') }}
-				</NcActionButton>
-			</template>
+					<NcActionSeparator />
 
-			<template v-else-if="submenu === 'schedule'">
-				<NcActionButton
-					key="action-back"
-					:aria-label="t('spreed', 'Back')"
-					@click.stop="submenu = null">
-					<template #icon>
-						<IconArrowLeft class="bidirectional-icon" />
-					</template>
-					{{ t('spreed', 'Back') }}
-				</NcActionButton>
+					<NcActionButton
+						v-for="option in getCustomDateOptions()"
+						:key="option.key"
+						:aria-label="option.ariaLabel"
+						closeAfterClick
+						@click.stop="handleReschedule(option.timestamp)">
+						{{ option.label }}
+					</NcActionButton>
 
-				<NcActionSeparator />
+					<NcActionInput
+						v-model="customScheduleTimestamp"
+						type="datetime-local"
+						:min="new Date()"
+						:label="t('spreed', 'Choose a time')"
+						:step="300"
+						isNativePicker>
+						<template #icon>
+							<IconCalendarClockOutline :size="20" />
+						</template>
+					</NcActionInput>
 
-				<NcActionButton
-					v-for="option in getCustomDateOptions()"
-					:key="option.key"
-					:aria-label="option.ariaLabel"
-					closeAfterClick
-					@click.stop="handleReschedule(option.timestamp)">
-					{{ option.label }}
-				</NcActionButton>
-
-				<NcActionInput
-					v-model="customScheduleTimestamp"
-					type="datetime-local"
-					:min="new Date()"
-					:label="t('spreed', 'Choose a time')"
-					:step="300"
-					isNativePicker>
-					<template #icon>
-						<IconCalendarClockOutline :size="20" />
-					</template>
-				</NcActionInput>
-
-				<NcActionButton
-					key="custom-time-submit"
-					:disabled="!customScheduleTimestamp"
-					closeAfterClick
-					@click.stop="handleReschedule(customScheduleTimestamp.valueOf())">
-					<template #icon>
-						<IconCheck :size="20" />
-					</template>
-					{{ t('spreed', 'Send at custom time') }}
-				</NcActionButton>
-			</template>
-		</NcActions>
+					<NcActionButton
+						key="custom-time-submit"
+						:disabled="!customScheduleTimestamp"
+						closeAfterClick
+						@click.stop="handleReschedule(customScheduleTimestamp.valueOf())">
+						<template #icon>
+							<IconCheck :size="20" />
+						</template>
+						{{ t('spreed', 'Send at custom time') }}
+					</NcActionButton>
+				</template>
+			</NcActions>
+		</div>
 	</div>
 </template>

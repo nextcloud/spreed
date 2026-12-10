@@ -614,6 +614,60 @@ describe('MessageItem.vue', () => {
 		})
 	})
 
+	describe('context menu', () => {
+		beforeEach(() => {
+			store = createStore(testStoreConfig)
+			messageProps.message.sendingFailure = 'timeout'
+		})
+
+		test('opens the actions menu on right-click', async () => {
+			const wrapper = mountMessage(messageProps)
+
+			const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+			wrapper.find('.message').element.dispatchEvent(event)
+			await flushPromises()
+
+			expect(event.defaultPrevented).toBe(true)
+			expect(wrapper.findComponent(NcActions).exists()).toBe(true)
+		})
+
+		test('keeps the native menu when holding Shift', async () => {
+			const wrapper = mountMessage(messageProps)
+
+			const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, shiftKey: true })
+			wrapper.find('.message').element.dispatchEvent(event)
+			await flushPromises()
+
+			expect(event.defaultPrevented).toBe(false)
+			expect(wrapper.findComponent(NcActions).exists()).toBe(false)
+		})
+
+		test('keeps the native menu on links', async () => {
+			const wrapper = mountMessage(messageProps)
+			const link = document.createElement('a')
+			wrapper.find('.message-body').element.appendChild(link)
+
+			const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+			link.dispatchEvent(event)
+			await flushPromises()
+
+			expect(event.defaultPrevented).toBe(false)
+			expect(wrapper.findComponent(NcActions).exists()).toBe(false)
+		})
+
+		test('does not open the menu for deleted messages', async () => {
+			messageProps.message.messageType = MESSAGE.TYPE.COMMENT_DELETED
+			const wrapper = mountMessage(messageProps)
+
+			const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+			wrapper.find('.message').element.dispatchEvent(event)
+			await flushPromises()
+
+			expect(event.defaultPrevented).toBe(false)
+			expect(wrapper.findComponent(NcActions).exists()).toBe(false)
+		})
+	})
+
 	describe('delete action', () => {
 		test('deletes message', async () => {
 			let resolveDeleteMessage
