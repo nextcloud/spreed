@@ -821,7 +821,6 @@
     "Talk configuration values" : "Talk-konfigurationsværdier",
     "Forcing a call duration is only supported with system cron. Please enable system cron or remove the `max_call_duration` configuration." : "At gennemtvinge en maksimal opkaldsvarighed understøttes kun med system-cron. Aktivér system-cron, eller fjern konfigurationen `max_call_duration`.",
     "Small `max_call_duration` values (currently set to %d) are not enforceable due to technical limitations. The background job is only executed every 5 minutes, so use at own risk." : "Små værdier for `max_call_duration` (lige nu %d) kan ikke håndhæves på grund af tekniske begrænsninger. Baggrundsjobbet køres kun hvert 5. minut, så brug det på eget ansvar.",
-    "The `external_call_service_public_key` configuration is not a valid PEM encoded ECDSA P-256 public key. Requests from the external call service can not be verified." : "Konfigurationen `external_call_service_public_key` er ikke en gyldig PEM-kodet offentlig ECDSA P-256-nøgle. Forespørgsler fra den eksterne opkaldstjeneste kan ikke verificeres.",
     "Repair steps" : "Reparationstrin",
     "Talk has repair steps that take a long time on larger instances, so they are not performed automatically during upgrades. Use the command `occ maintenance:repair --include-expensive` to perform them." : "Talk har reparationstrin, der tager lang tid på større instanser, så de udføres ikke automatisk under opgraderinger. Brug kommandoen `occ maintenance:repair --include-expensive` for at udføre dem.",
     "Federation" : "Føderation",
