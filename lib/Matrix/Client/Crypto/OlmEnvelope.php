@@ -95,7 +95,7 @@ final class OlmEnvelope {
 
 	/** The SAS commitment hashes the content of the verification start as sent, see {@see Canonical} */
 	private static function canonicalContent(string $plaintext): ?string {
-		$payload = json_decode($plaintext, false, 512, JSON_THROW_ON_ERROR);
+		$payload = Canonical::decodeObjects($plaintext);
 		$content = $payload instanceof \stdClass ? ($payload->content ?? null) : null;
 		return $content instanceof \stdClass ? Canonical::encode($content) : null;
 	}

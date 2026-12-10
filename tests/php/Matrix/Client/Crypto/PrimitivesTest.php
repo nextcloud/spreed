@@ -52,6 +52,13 @@ class PrimitivesTest extends TestCase {
 		self::assertSame('{"a":[],"b":[{"c":{},"d":[]}]}', Canonical::encode($decoded));
 	}
 
+	public function testDecodeObjectsReplacesNulOnlyWhenPhpRejectsIt(): void {
+		self::assertSame('{"a\\u0000":"\\u0000"}', json_encode(Canonical::decodeObjects('{"a\\u0000":"\\u0000"}')), 'NUL elsewhere is kept');
+		self::assertSame('{"b":"\\\\u0000","' . "\u{fffd}" . '":"\\\\' . "\u{fffd}" . '"}', Canonical::encode(Canonical::decodeObjects('{"\\u0000":"\\\\\\u0000","b":"\\\\u0000"}')), 'Escaped backslashes are not escapes');
+		$this->expectException(\JsonException::class);
+		Canonical::decodeObjects('{"a":');
+	}
+
 	public function testWire(): void {
 		self::assertSame("\x00", Wire::varint(0));
 		self::assertSame("\x7f", Wire::varint(127));

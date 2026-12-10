@@ -31,6 +31,27 @@ final class Canonical {
 	}
 
 	/**
+	 * Decode JSON with objects kept as objects
+	 *
+	 * PHP rejects properties whose name starts with a NUL character, which
+	 * arrays accept. Then the NUL characters are replaced, so others cannot
+	 * make a whole response fail, only signatures over such content.
+	 *
+	 * @throws \JsonException
+	 */
+	public static function decodeObjects(string $json): mixed {
+		try {
+			return json_decode($json, false, 512, JSON_THROW_ON_ERROR);
+		} catch (\JsonException $e) {
+			$replaced = preg_replace('/(?<!\\\\)((?:\\\\\\\\)*)\\\\u0000/', '$1\\\\ufffd', $json);
+			if ($replaced === null || $replaced === $json) {
+				throw $e;
+			}
+			return json_decode($replaced, false, 512, JSON_THROW_ON_ERROR);
+		}
+	}
+
+	/**
 	 * Fields of a JSON object as an array, for reading
 	 *
 	 * @return array<array-key, mixed>
