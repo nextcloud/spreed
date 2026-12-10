@@ -35,19 +35,25 @@ final class SyncBatch {
 	) {
 	}
 
-	/** @param array<string, mixed> $raw */
-	public static function fromArray(array $raw): self {
+	/**
+	 * @param array<string, mixed> $raw
+	 * @param array<array-key, string> $canonicalToDevice Canonical JSON of to-device event contents, indexed by their position
+	 */
+	public static function fromArray(array $raw, array $canonicalToDevice = []): self {
 		$joined = [];
-		foreach ((is_array($raw['rooms']['join'] ?? null) ? $raw['rooms']['join'] : []) as $roomId => $room) {
+		$rooms = is_array($raw['rooms']['join'] ?? null) ? $raw['rooms']['join'] : [];
+		foreach ($rooms as $roomId => $room) {
 			if (is_array($room)) {
 				$joined[(string)$roomId] = JoinedRoom::fromArray((string)$roomId, $room);
 			}
 		}
 		$left = is_array($raw['rooms']['leave'] ?? null) ? array_map('strval', array_keys($raw['rooms']['leave'])) : [];
 		$invited = [];
-		foreach ((is_array($raw['rooms']['invite'] ?? null) ? $raw['rooms']['invite'] : []) as $roomId => $room) {
+		$rooms = is_array($raw['rooms']['invite'] ?? null) ? $raw['rooms']['invite'] : [];
+		foreach ($rooms as $roomId => $room) {
 			$invited[(string)$roomId] = [];
-			foreach (is_array($room['invite_state']['events'] ?? null) ? $room['invite_state']['events'] : [] as $event) {
+			$events = is_array($room['invite_state']['events'] ?? null) ? $room['invite_state']['events'] : [];
+			foreach ($events as $event) {
 				if (is_array($event)) {
 					$invited[(string)$roomId][] = Event::fromArray($event);
 				}
@@ -55,16 +61,18 @@ final class SyncBatch {
 		}
 
 		$accountData = [];
-		foreach (is_array($raw['account_data']['events'] ?? null) ? $raw['account_data']['events'] : [] as $event) {
+		$events = is_array($raw['account_data']['events'] ?? null) ? $raw['account_data']['events'] : [];
+		foreach ($events as $event) {
 			if (is_string($event['type'] ?? null) && is_array($event['content'] ?? null)) {
 				$accountData[$event['type']] = $event['content'];
 			}
 		}
 
 		$toDevice = [];
-		foreach (is_array($raw['to_device']['events'] ?? null) ? $raw['to_device']['events'] : [] as $event) {
+		$events = is_array($raw['to_device']['events'] ?? null) ? $raw['to_device']['events'] : [];
+		foreach ($events as $position => $event) {
 			if (is_array($event)) {
-				$toDevice[] = Event::fromArray($event);
+				$toDevice[] = Event::fromArray($event, $canonicalToDevice[$position] ?? null);
 			}
 		}
 		$changedDevices = self::strings($raw['device_lists']['changed'] ?? []);

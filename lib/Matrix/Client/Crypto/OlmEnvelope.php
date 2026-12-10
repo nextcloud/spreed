@@ -10,6 +10,7 @@ namespace OCA\Talk\Matrix\Client\Crypto;
 
 use OCA\Talk\Matrix\Client\Crypto\Olm\Account;
 use OCA\Talk\Matrix\Client\Crypto\Olm\Session;
+use OCA\Talk\Matrix\Client\Util\Canonical;
 
 /**
  * `m.room.encrypted` with algorithm `m.olm.v1.curve25519-aes-sha2` – the
@@ -62,7 +63,7 @@ final class OlmEnvelope {
 	 * (spec: recipient, recipient_keys, sender must match; keys.ed25519 is the
 	 * claimed sender signing key, to be checked against the sender's device).
 	 *
-	 * @return array{type: string, content: array<string, mixed>, sender: string, senderDevice: string, claimedEd25519: string}
+	 * @return array{type: string, content: array<string, mixed>, canonicalContent: ?string, sender: string, senderDevice: string, claimedEd25519: string}
 	 */
 	public static function validatePayload(string $plaintext, string $eventSender, Account $ourAccount, string $ourUserId): array {
 		$payload = json_decode($plaintext, true);
@@ -85,9 +86,17 @@ final class OlmEnvelope {
 		return [
 			'type' => $payload['type'],
 			'content' => $payload['content'],
+			'canonicalContent' => $payload['type'] === 'm.key.verification.start' ? self::canonicalContent($plaintext) : null,
 			'sender' => $eventSender,
 			'senderDevice' => (string)($payload['sender_device'] ?? ''),
 			'claimedEd25519' => $claimed,
 		];
+	}
+
+	/** The SAS commitment hashes the content of the verification start as sent, see {@see Canonical} */
+	private static function canonicalContent(string $plaintext): ?string {
+		$payload = json_decode($plaintext, false, 512, JSON_THROW_ON_ERROR);
+		$content = $payload instanceof \stdClass ? ($payload->content ?? null) : null;
+		return $content instanceof \stdClass ? Canonical::encode($content) : null;
 	}
 }
