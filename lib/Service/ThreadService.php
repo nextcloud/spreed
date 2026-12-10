@@ -270,6 +270,7 @@ class ThreadService {
 	}
 
 	public function deleteByRoom(Room $room): void {
+		/** @psalm-suppress ExpensiveMethodCall Only called when deleting a room or its history */
 		$this->cache->clear(self::CACHE_PREFIX . $room->getId() . '/');
 		$this->threadMapper->deleteByRoomId($room->getId());
 		$this->threadAttendeeMapper->deleteByRoomId($room->getId());
