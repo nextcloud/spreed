@@ -96,6 +96,35 @@ Feature: integration/create-external-service
       | objectId | not-a-uuid |
     Then user "participant1" is participant of the following rooms (v4)
 
+  Scenario: External call service creates a room with an ES512 signed request
+    Given the following "spreed" app config is set
+      | external_call_service_public_key | PUBLIC_KEY_P521 |
+      | external_call_service_auth_user | nextcloud |
+      | external_call_service_iframe_field | targetUrl |
+    Given external call server is started
+    When external call service creates room "room" with key "valid" with 401 (v4)
+      | roomType | 3 |
+      | roomName | room |
+      | owner | participant1 |
+      | objectType | external_call |
+      | objectId | d4e5f6a7-b8c9-0123-defa-123456789012 |
+    When external call service creates room "room" with key "p521-other" with 401 (v4)
+      | roomType | 3 |
+      | roomName | room |
+      | owner | participant1 |
+      | objectType | external_call |
+      | objectId | d4e5f6a7-b8c9-0123-defa-123456789012 |
+    When external call service creates room "room" with key "p521" with 201 (v4)
+      | roomType | 3 |
+      | roomName | room |
+      | owner | participant1 |
+      | objectType | external_call |
+      | objectId | d4e5f6a7-b8c9-0123-defa-123456789012 |
+    And external call service replays the last request with 401
+    Then user "participant1" is participant of the following rooms (v4)
+      | id   | name | type | participantType | objectType    | objectId                             |
+      | room | room | 3    | 1               | external_call | d4e5f6a7-b8c9-0123-defa-123456789012 |
+
   Scenario: Unauthenticated user without external service header is rejected
     Given the following "spreed" app config is set
       | external_call_service               | https://external-service.example.org/ |

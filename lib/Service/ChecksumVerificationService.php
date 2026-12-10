@@ -76,7 +76,7 @@ class ChecksumVerificationService {
 	 * Check if the current request is coming from the configured external call service
 	 *
 	 * The service sends the header "x-nextcloud-talk-external-service-jwt",
-	 * an ES256 (P-256 key) or ES384 (P-384 key) JWT signed with the private key matching the configured public key, with the claims:
+	 * an ES256 (P-256 key), ES384 (P-384 key) or ES512 (P-521 key) JWT signed with the private key matching the configured public key, with the claims:
 	 * iat, exp (at most 60 seconds after iat), jti (at least 32 characters, never reused),
 	 * method, uri (request URI with query string) and body (SHA256 hex of the raw body).
 	 *
@@ -101,9 +101,13 @@ class ChecksumVerificationService {
 		$key = openssl_pkey_get_public($publicKey);
 		$details = $key !== false ? openssl_pkey_get_details($key) : false;
 		// The algorithm is pinned by the configured key, so tokens can not pick it
-		$algorithm = $details !== false && ($details['ec']['curve_name'] ?? '') === 'prime256v1' ? 'ES256' : 'ES384';
+		$curve = $details !== false ? ($details['ec']['curve_name'] ?? '') : '';
 		try {
-			$claims = JWT::decode($jwt, new Key($publicKey, $algorithm));
+			$claims = match ($curve) {
+				'prime256v1' => JWT::decode($jwt, new Key($publicKey, 'ES256')),
+				'secp521r1' => $this->decodeEs512($jwt, $publicKey),
+				default => JWT::decode($jwt, new Key($publicKey, 'ES384')),
+			};
 		} catch (\Throwable) {
 			return false;
 		} finally {
@@ -132,6 +136,46 @@ class ChecksumVerificationService {
 		/** @var IMemcache $cache */
 		$cache = $this->cacheFactory->createDistributed(CachePrefix::EXTERNAL_CALL_SERVICE_NONCE);
 		return $cache->add(hash('sha256', $jti), true, 2 * self::EXTERNAL_CALL_SERVICE_MAX_AGE);
+	}
+
+	/**
+	 * The vendored php-jwt does not support ES512, so the signature is verified here.
+	 * Time claims are checked by the caller.
+	 *
+	 * @throws \UnexpectedValueException
+	 */
+	protected function decodeEs512(string $jwt, string $publicKey): \stdClass {
+		$parts = explode('.', $jwt);
+		if (count($parts) !== 3) {
+			throw new \UnexpectedValueException('Wrong number of segments');
+		}
+		[$header64, $claims64, $signature64] = $parts;
+		$header = JWT::jsonDecode(JWT::urlsafeB64Decode($header64));
+		$signature = JWT::urlsafeB64Decode($signature64);
+		if (!$header instanceof \stdClass || ($header->alg ?? null) !== 'ES512' || strlen($signature) !== 132) {
+			throw new \UnexpectedValueException('Invalid header or signature');
+		}
+
+		// JWS has the raw r||s, OpenSSL expects a DER sequence of two integers
+		$derInteger = static function (string $int): string {
+			$int = ltrim($int, "\0");
+			if ($int === '' || ord($int[0]) > 0x7f) {
+				$int = "\0" . $int;
+			}
+			return "\x02" . chr(strlen($int)) . $int;
+		};
+		$sequence = $derInteger(substr($signature, 0, 66)) . $derInteger(substr($signature, 66));
+		$der = "\x30" . (strlen($sequence) > 0x7f ? "\x81" : '') . chr(strlen($sequence)) . $sequence;
+
+		if (openssl_verify($header64 . '.' . $claims64, $der, $publicKey, OPENSSL_ALGO_SHA512) !== 1) {
+			throw new \UnexpectedValueException('Signature verification failed');
+		}
+
+		$claims = JWT::jsonDecode(JWT::urlsafeB64Decode($claims64));
+		if (!$claims instanceof \stdClass) {
+			throw new \UnexpectedValueException('Payload must be a JSON object');
+		}
+		return $claims;
 	}
 
 	/**

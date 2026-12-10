@@ -88,7 +88,11 @@ class ChecksumVerificationServiceTest extends TestCase {
 	 */
 	private static function keyPair(string $name): array {
 		if (!isset(self::$keys[$name])) {
-			$key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => $name === 'p256' ? 'prime256v1' : 'secp384r1']);
+			$key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => match ($name) {
+				'p256' => 'prime256v1',
+				'p521' => 'secp521r1',
+				default => 'secp384r1',
+			}]);
 			openssl_pkey_export($key, $private);
 			self::$keys[$name] = ['private' => $private, 'public' => openssl_pkey_get_details($key)['key']];
 		}
@@ -97,6 +101,28 @@ class ChecksumVerificationServiceTest extends TestCase {
 
 	private static function jwt(array $overrides = [], string $key = 'valid'): string {
 		return JWT::encode(self::claims($overrides), self::keyPair($key)['private'], 'ES384');
+	}
+
+	/**
+	 * php-jwt can not sign ES512, so build the token by hand.
+	 * $signedClaims allows signing other claims than the ones in the token.
+	 */
+	private static function es512(array $claims, string $key, ?array $signedClaims = null): string {
+		$base64Url = static fn (string $data): string => rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
+		$header = $base64Url('{"typ":"JWT","alg":"ES512"}');
+		$sign = static function (array $claims) use ($base64Url, $header, $key): string {
+			openssl_sign($header . '.' . $base64Url(json_encode($claims, JSON_THROW_ON_ERROR)), $der, self::keyPair($key)['private'], OPENSSL_ALGO_SHA512);
+			// DER sequence of r and s to raw 66 byte r||s
+			$offset = ord($der[1]) & 0x80 ? 3 : 2;
+			$raw = '';
+			for ($i = 0; $i < 2; $i++) {
+				$length = ord($der[$offset + 1]);
+				$raw .= str_pad(ltrim(substr($der, $offset + 2, $length), "\0"), 66, "\0", STR_PAD_LEFT);
+				$offset += 2 + $length;
+			}
+			return $raw;
+		};
+		return $header . '.' . $base64Url(json_encode($claims, JSON_THROW_ON_ERROR)) . '.' . $base64Url($sign($signedClaims ?? $claims));
 	}
 
 	public static function dataValidateExternalCallServiceRequest(): array {
@@ -117,6 +143,12 @@ class ChecksumVerificationServiceTest extends TestCase {
 			'valid ES256 with configured P-256 key' => [true, JWT::encode(self::claims(), self::keyPair('p256')['private'], 'ES256'), 'PUT', self::PATH, self::BODY, true, 'p256'],
 			'ES384 with configured P-256 key' => [true, self::jwt(), 'PUT', self::PATH, self::BODY, false, 'p256'],
 			'HMAC with configured P-256 key as secret' => [true, JWT::encode(self::claims(), self::keyPair('p256')['public'], 'HS256'), 'PUT', self::PATH, self::BODY, false, 'p256'],
+			'valid ES512 with configured P-521 key' => [true, self::es512(self::claims(), 'p521'), 'PUT', self::PATH, self::BODY, true, 'p521'],
+			'ES512 with other P-521 key' => [true, self::es512(self::claims(), 'p521other'), 'PUT', self::PATH, self::BODY, false, 'p521'],
+			'ES512 with tampered claims' => [true, self::es512(self::claims(), 'p521', self::claims(['method' => 'POST'])), 'PUT', self::PATH, self::BODY, false, 'p521'],
+			'ES512 expired' => [true, self::es512(self::claims(['iat' => self::NOW - 61, 'exp' => self::NOW - 1]), 'p521'), 'PUT', self::PATH, self::BODY, false, 'p521'],
+			'ES384 with configured P-521 key' => [true, self::jwt(), 'PUT', self::PATH, self::BODY, false, 'p521'],
+			'unsigned token with configured P-521 key' => [true, str_replace('"none"', '"ES512"', $unsigned), 'PUT', self::PATH, self::BODY, false, 'p521'],
 			'HMAC with the public key as secret' => [true, JWT::encode(self::claims(), self::keyPair('valid')['public'], 'HS256'), 'PUT', self::PATH, self::BODY, false],
 			'unsigned token' => [true, $unsigned, 'PUT', self::PATH, self::BODY, false],
 			'expired' => [true, self::jwt(['iat' => self::NOW - 61, 'exp' => self::NOW - 1]), 'PUT', self::PATH, self::BODY, false],

@@ -1218,12 +1218,13 @@ class FeatureContext implements Context, SnippetAcceptingContext {
 	/**
 	 * Key pairs of the external call service: "valid" matches the configured
 	 * public key (config value PUBLIC_KEY), "invalid" does not.
+	 * Names starting with "p521" are P-521 keys signing ES512, "p521" matches PUBLIC_KEY_P521.
 	 *
 	 * @return array{private: string, public: string}
 	 */
 	private static function externalCallServiceKeyPair(string $name): array {
 		if (!isset(self::$externalCallServiceKeys[$name])) {
-			$key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'secp384r1']);
+			$key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => str_starts_with($name, 'p521') ? 'secp521r1' : 'secp384r1']);
 			openssl_pkey_export($key, $private);
 			self::$externalCallServiceKeys[$name] = ['private' => $private, 'public' => openssl_pkey_get_details($key)['key']];
 		}
@@ -1234,7 +1235,8 @@ class FeatureContext implements Context, SnippetAcceptingContext {
 		$json = json_encode($body, JSON_THROW_ON_ERROR);
 		$now = time();
 		$base64Url = static fn (string $data): string => rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
-		$unsigned = $base64Url('{"typ":"JWT","alg":"ES384"}') . '.' . $base64Url(json_encode([
+		[$alg, $hashAlgo, $intLength] = str_starts_with($key, 'p521') ? ['ES512', OPENSSL_ALGO_SHA512, 66] : ['ES384', OPENSSL_ALGO_SHA384, 48];
+		$unsigned = $base64Url('{"typ":"JWT","alg":"' . $alg . '"}') . '.' . $base64Url(json_encode([
 			'iat' => $now,
 			'exp' => $now + 60,
 			'jti' => bin2hex(random_bytes(32)),
@@ -1243,12 +1245,14 @@ class FeatureContext implements Context, SnippetAcceptingContext {
 			'body' => hash('sha256', $json),
 		], JSON_THROW_ON_ERROR));
 
-		openssl_sign($unsigned, $der, self::externalCallServiceKeyPair($key)['private'], OPENSSL_ALGO_SHA384);
-		// Convert the DER signature SEQUENCE { INTEGER r, INTEGER s } to the 96 byte r || s JWS format
-		$rLength = ord($der[3]);
-		$r = substr($der, 4, $rLength);
-		$s = substr($der, 6 + $rLength, ord($der[5 + $rLength]));
-		$signature = str_pad(ltrim($r, "\0"), 48, "\0", STR_PAD_LEFT) . str_pad(ltrim($s, "\0"), 48, "\0", STR_PAD_LEFT);
+		openssl_sign($unsigned, $der, self::externalCallServiceKeyPair($key)['private'], $hashAlgo);
+		// Convert the DER signature SEQUENCE { INTEGER r, INTEGER s } to the r || s JWS format
+		// (P-521 signatures are long enough for the sequence to use the long length form)
+		$offset = ord($der[1]) & 0x80 ? 3 : 2;
+		$rLength = ord($der[$offset + 1]);
+		$r = substr($der, $offset + 2, $rLength);
+		$s = substr($der, $offset + 4 + $rLength, ord($der[$offset + 3 + $rLength]));
+		$signature = str_pad(ltrim($r, "\0"), $intLength, "\0", STR_PAD_LEFT) . str_pad(ltrim($s, "\0"), $intLength, "\0", STR_PAD_LEFT);
 
 		$headers = [
 			'Content-Type' => 'application/json',
@@ -3793,6 +3797,8 @@ class FeatureContext implements Context, SnippetAcceptingContext {
 		foreach ($formData->getRows() as $row) {
 			if ($row[0] === 'external_call_service_public_key' && $row[1] === 'PUBLIC_KEY') {
 				$row[1] = self::externalCallServiceKeyPair('valid')['public'];
+			} elseif ($row[0] === 'external_call_service_public_key' && $row[1] === 'PUBLIC_KEY_P521') {
+				$row[1] = self::externalCallServiceKeyPair('p521')['public'];
 			}
 
 			$this->sendRequest('POST', '/apps/provisioning_api/api/v1/config/apps/' . $appId . '/' . $row[0], [

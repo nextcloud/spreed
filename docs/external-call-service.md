@@ -19,7 +19,7 @@ All settings are set with `occ config:app:set spreed`:
 | `start_calls`                         | `3`                                                              | Disables Nextcloud Talk's built-in calls so the external service button is shown instead                                                                                                                                |
 | `external_call_service`               | `https://pcs.example.tld/nextcloud/meeting/{meetingId}`          | URL of the external service endpoint. `{meetingId}` is replaced with the conversation's `objectId` when Talk makes the request                                                                                          |
 | `external_call_service_frame_origins` | `["https://service.example.tld","https://service2.example.tld"]` | JSON array of scheme+host(+port) origins that may be loaded in the iframe. Added to `Content-Security-Policy: frame-src` and the `Permissions-Policy` for camera/microphone                                             |
-| `external_call_service_public_key`    | *PEM encoded public key*                                         | ECDSA P-384 public key of the external service, used to verify the ES384 JWT the external service sends to Talk                                                                                                         |
+| `external_call_service_public_key`    | *PEM encoded public key*                                         | ECDSA P-256, P-384 or P-521 public key of the external service, used to verify the JWT the external service sends to Talk                                                                                                    |
 | `external_call_service_auth_user`     | `nextcloud`                                                      | HTTP Basic Auth username used when Talk calls the external service                                                                                                                                                      |
 | `external_call_service_auth_password` | *random string*                                                  | HTTP Basic Auth password used when Talk calls the external service                                                                                                                                                      |
 | `external_call_service_iframe_field`  | `iframeUrl`                                                      | JSON field name in the external service response that contains the iframe URL                                                                                                                                           |
@@ -59,7 +59,7 @@ Example response (when `external_call_service_iframe_field = iframeUrl`):
 
 ## External service → Talk: request authentication
 
-Requests from the external service to Talk are authenticated with an ES384 JWT. The external service signs it with its ECDSA P-384 private key, Talk verifies it with the public key configured in `external_call_service_public_key`. A key pair can be created with:
+Requests from the external service to Talk are authenticated with an ES384 JWT (ES256 with a P-256 key and ES512 with a P-521 key are accepted as well). The external service signs it with its ECDSA private key, Talk verifies it with the public key configured in `external_call_service_public_key`. A key pair can be created with:
 
 ```bash
 openssl ecparam -name secp384r1 -genkey -noout -out external-call-service-private.pem
@@ -74,7 +74,7 @@ Each request must carry the following headers (no `Authorization` header):
 | `OCS-APIRequest`                        | `true`                                    |
 | `Content-Type`                          | `application/json`                        |
 
-The JWT must be signed with `ES384` (other algorithms are rejected) and contain the following claims:
+The JWT must be signed with the algorithm matching the configured key (`ES256` for P-256, `ES384` for P-384, `ES512` for P-521; other algorithms are rejected) and contain the following claims:
 
 | Claim    | Value                                                                                                                                                                       |
 |----------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
