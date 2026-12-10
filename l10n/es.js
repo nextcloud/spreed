@@ -1595,6 +1595,7 @@ OC.L10N.register(
     "Error while importing poll" : "Error al importar encuesta",
     "Question" : "Pregunta",
     "Import draft from file" : "Importar un borrador desde un archivo",
+    "Answers" : "Respuestas",
     "Answer {option}" : "Respuesta {option}",
     "Delete poll option" : "Borrar opción de la encuesta",
     "Settings" : "Ajustes",
