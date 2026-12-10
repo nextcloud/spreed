@@ -2989,11 +2989,11 @@ export type components = {
             message?: string;
             /** @description ID of the language of the text, only for `final` entries */
             langId?: string;
-            /** @description Actor type of the speaker, if known by the provider */
+            /** @description Actor type of the speaker or of the participant that joined, always given together with `actorId`. Both are missing when the provider does not know the actor */
             actorType?: string;
-            /** @description Actor ID of the speaker, if known by the provider */
+            /** @description Actor ID of the speaker or of the participant that joined, always given together with `actorType`. Unlike the session ID it stays the same when the participant rejoins the call */
             actorId?: string;
-            /** @description Display name of the speaker, if known by the provider */
+            /** @description Display name the actor had at the time of the entry, can be given without `actorType` and `actorId`. Only meant to name actors the client has no data for */
             actorDisplayName?: string;
         };
         LiveTranscriptionLanguage: {

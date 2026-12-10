@@ -465,6 +465,11 @@ Sent by the live transcription service. Fields are top level, not in `payload`.
 | `langId`           | string  | Language of the text                             |
 | `final`            | boolean | Optional, `false` while the text may change. Default `true` |
 | `seq`              | integer | Optional, position of the text in the history of the call. Only sent with final texts by services that provide a history, see `config => call => live-transcription-history` in the [capabilities](capabilities.md) |
+| `actorType`        | string  | Optional, actor type of the speaker as Talk reports it for the session of the speaker. Always sent together with `actorId` |
+| `actorId`          | string  | Optional, actor id of the speaker as Talk reports it for the session of the speaker. Always sent together with `actorType` |
+| `actorDisplayName` | string  | Optional, display name the speaker had when the text was transcribed. Can be sent without `actorType` and `actorId` |
+
+`actorType` and `actorId` identify the speaker across sessions, for example after rejoining the call, while `speakerSessionId` only identifies a single connection. A service sends both when it knows the actor of the speaker and none otherwise. Clients name the speaker with the data they have for that actor, and use `actorDisplayName` only when they have none, for example after the speaker left the conversation. The entries of the history of the call carry the same fields with the same meaning.
 
 ```json
 {
@@ -473,7 +478,10 @@ Sent by the live transcription service. Fields are top level, not in `payload`.
     "message": "Hello everyone",
     "langId": "en",
     "final": true,
-    "seq": 23
+    "seq": 23,
+    "actorType": "users",
+    "actorId": "alice",
+    "actorDisplayName": "Alice"
 }
 ```
 
