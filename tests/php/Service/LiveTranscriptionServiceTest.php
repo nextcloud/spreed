@@ -137,13 +137,21 @@ class LiveTranscriptionServiceTest extends TestCase {
 					['seq' => 3, 'speakerSessionId' => 'session3', 't' => 1700000000002, 'type' => 'join', 'actorType' => 'users', 'actorId' => 'user3', 'actorDisplayName' => 'User 3'],
 				], 'head' => 3],
 			],
-			'fields outside of the contract and non-string actor fields are dropped' => [
+			'display name without actor' => [
 				['entries' => [
-					['seq' => 4, 'type' => 'join', 'speakerSessionId' => 'session4', 't' => 1700000000003, 'actorId' => 42, 'extra' => 'value'],
-				], 'head' => 4, 'extra' => 'value'],
-				['entries' => [
-					['seq' => 4, 'speakerSessionId' => 'session4', 't' => 1700000000003, 'type' => 'join'],
+					['seq' => 4, 'type' => 'final', 'speakerSessionId' => 'session4', 't' => 1700000000003, 'message' => 'Hello', 'langId' => 'en', 'actorDisplayName' => 'Guest 4'],
 				], 'head' => 4],
+				['entries' => [
+					['seq' => 4, 'speakerSessionId' => 'session4', 't' => 1700000000003, 'type' => 'final', 'message' => 'Hello', 'langId' => 'en', 'actorDisplayName' => 'Guest 4'],
+				], 'head' => 4],
+			],
+			'fields outside of the contract are dropped' => [
+				['entries' => [
+					['seq' => 5, 'type' => 'join', 'speakerSessionId' => 'session5', 't' => 1700000000004, 'extra' => 'value'],
+				], 'head' => 5, 'extra' => 'value'],
+				['entries' => [
+					['seq' => 5, 'speakerSessionId' => 'session5', 't' => 1700000000004, 'type' => 'join'],
+				], 'head' => 5],
 			],
 		];
 	}
@@ -204,6 +212,11 @@ class LiveTranscriptionServiceTest extends TestCase {
 			'unknown type' => [['type' => 'partial'] + $final],
 			'final without message' => [array_diff_key($final, ['message' => true])],
 			'final without language' => [array_diff_key($final, ['langId' => true])],
+			'actor type without actor id' => [['actorType' => 'users'] + $final],
+			'actor id without actor type' => [['actorId' => 'user1'] + $final],
+			'actor type not a string' => [['actorType' => 1, 'actorId' => 'user1'] + $final],
+			'actor id not a string' => [['actorType' => 'users', 'actorId' => 42] + $final],
+			'display name not a string' => [['actorDisplayName' => 42] + $final],
 		];
 	}
 

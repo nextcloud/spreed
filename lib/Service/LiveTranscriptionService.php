@@ -212,10 +212,21 @@ class LiveTranscriptionService {
 			return null;
 		}
 
+		// The actor is only usable with both its type and its id.
+		if (isset($entry['actorType']) !== isset($entry['actorId'])) {
+			return null;
+		}
+
 		foreach (['actorType', 'actorId', 'actorDisplayName'] as $actorField) {
-			if (is_string($entry[$actorField] ?? null)) {
-				$formattedEntry[$actorField] = $entry[$actorField];
+			if (!isset($entry[$actorField])) {
+				continue;
 			}
+
+			if (!is_string($entry[$actorField])) {
+				return null;
+			}
+
+			$formattedEntry[$actorField] = $entry[$actorField];
 		}
 
 		return $formattedEntry;
