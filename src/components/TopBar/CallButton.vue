@@ -417,11 +417,10 @@ export default {
 			}
 
 			if (this.isPhoneRoom) {
-				const attendeeId = this.$store.getters.participantsList(this.token)
+				const phoneParticipant = this.$store.getters.participantsList(this.token)
 					.find((participant) => participant.actorType === ATTENDEE.ACTOR_TYPE.PHONES)
-					?.attendeeId
-				if (attendeeId) {
-					this.dialOutPhoneNumber(attendeeId)
+				if (phoneParticipant && !(phoneParticipant.inCall & PARTICIPANT.CALL_FLAG.IN_CALL)) {
+					this.dialOutPhoneNumber(phoneParticipant.attendeeId)
 				}
 			}
 		},
