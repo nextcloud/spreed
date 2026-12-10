@@ -30,7 +30,8 @@ class ConfigurationTest extends TestCase {
 		return [
 			'not configured' => ['', SetupResult::SUCCESS],
 			'P-384 public key' => [$p384, SetupResult::SUCCESS],
-			'P-256 public key' => [self::publicKey(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']), SetupResult::ERROR],
+			'P-256 public key' => [self::publicKey(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']), SetupResult::SUCCESS],
+			'P-521 public key' => [self::publicKey(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'secp521r1']), SetupResult::ERROR],
 			'RSA public key' => [self::publicKey(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]), SetupResult::ERROR],
 			'private key' => [$privateKey, SetupResult::ERROR],
 			'without PEM armor' => [implode('', array_slice(explode("\n", trim($p384)), 1, -1)), SetupResult::ERROR],
