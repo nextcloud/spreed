@@ -335,6 +335,10 @@ PROMPT;
 				new Entry(Config::MOBILE_PRELOAD_CHAT, ValueType::BOOL, true, definition: 'Whether mobile clients should preload the chat messages of conversations'),
 				hash: true,
 			),
+			new AppConfigEntry(
+				new Entry(Config::MODERATORS_EDIT_MESSAGES, ValueType::BOOL, true, definition: 'Whether moderators can edit chat messages of other participants'),
+				hash: true,
+			),
 			new AppConfigEntry(new Entry(Config::AI_UNREAD_SUMMARY_BATCH_SIZE, ValueType::INT, 500, definition: 'Maximum number of unread messages that are summarized with AI in one request')),
 			new AppConfigEntry(
 				new Entry(Config::ALLOWED_START_CALLS, ValueType::INT, Room::START_CALL_EVERYONE, definition: 'Who can start a call, see https://github.com/nextcloud/spreed/blob/main/docs/constants.md#start-call'),

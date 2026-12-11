@@ -15,13 +15,15 @@ import { useConversationInfo } from '../useConversationInfo.ts'
 import { useMessageInfo } from '../useMessageInfo.ts'
 
 // Test messages with 'edit-messages' and without 'delete-messages-unlimited' feature
+const mockCapabilities = vi.hoisted(() => ({
+	spreed: {
+		features: ['edit-messages', 'edit-messages-note-to-self'],
+		'features-local': [],
+		config: { chat: {} },
+	},
+}))
 vi.mock('@nextcloud/capabilities', () => ({
-	getCapabilities: vi.fn(() => ({
-		spreed: {
-			features: ['edit-messages', 'edit-messages-note-to-self'],
-			'features-local': [],
-		},
-	})),
+	getCapabilities: vi.fn(() => mockCapabilities),
 }))
 vi.mock('vuex')
 vi.mock('../useConversationInfo.ts')
@@ -199,6 +201,25 @@ describe('message actions', () => {
 		// Assert
 		expect(result.isCurrentUserOwnMessage.value).toBe(false)
 		expect(result.isEditable.value).toBe(true)
+	})
+
+	test('moderator can not edit other people messages when disabled by admin', () => {
+		// Arrange
+		mockCapabilities.spreed.config.chat['moderators-edit-messages'] = false
+		message.value.actorId = 'another-user'
+		useStore.mockReturnValue({
+			getters: {
+				conversation: () => conversationProps,
+				isModerator: true,
+			},
+		})
+		// Act
+		const result = useMessageInfo(message)
+		// Assert
+		expect(result.isEditable.value).toBe(false)
+		message.value.actorId = 'user-id-1'
+		expect(result.isEditable.value).toBe(true)
+		delete mockCapabilities.spreed.config.chat['moderators-edit-messages']
 	})
 
 	test('user can not edit other people messages', () => {

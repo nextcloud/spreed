@@ -334,6 +334,7 @@ class Capabilities implements IPublicCapability {
 					'style' => $this->talkConfig->getChatStyle($user?->getUID()),
 					'matterbridge-enabled' => $user instanceof IUser && $this->appConfig->getAppValueBool(Config::MATTERBRIDGE_ENABLED),
 					'mobile-preload-chat' => $this->appConfig->getAppValueBool(Config::MOBILE_PRELOAD_CHAT),
+					'moderators-edit-messages' => $this->appConfig->getAppValueBool(Config::MODERATORS_EDIT_MESSAGES),
 				],
 				'conversations' => [
 					'can-create' => $user instanceof IUser && !$this->talkConfig->isNotAllowedToCreateConversations($user),
