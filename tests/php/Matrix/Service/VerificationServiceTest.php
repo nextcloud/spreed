@@ -21,6 +21,7 @@ use OCP\Lock\ILockingProvider;
 use OCP\Security\ICrypto;
 use OCP\Security\ISecureRandom;
 use PHPUnit\Framework\MockObject\MockObject;
+use Psr\Log\LoggerInterface;
 use Test\TestCase;
 
 class VerificationServiceTest extends TestCase {
@@ -66,6 +67,7 @@ class VerificationServiceTest extends TestCase {
 			new ExclusiveLock($this->createMock(ILockingProvider::class)),
 			$this->timeFactory,
 			$secureRandom,
+			$this->createMock(LoggerInterface::class),
 		);
 	}
 
@@ -113,6 +115,30 @@ class VerificationServiceTest extends TestCase {
 		self::assertSame(SasVerification::STATE_DONE, $phone->state);
 	}
 
+	public function testOtherDevicesAreCancelledWhenOneAnswers(): void {
+		$this->timeFactory->method('getTime')->willReturn(1000);
+		$this->service->start($this->account, $this->client, $this->ourKey);
+
+		$this->service->handle($this->account, $this->client, 'm.key.verification.ready', ['from_device' => 'PHONE', 'methods' => ['m.sas.v1'], 'transaction_id' => 'txn'],
+			fn (string $deviceId): ?string => $deviceId === 'PHONE' ? $this->theirKey : null,
+			static fn (): array => ['TALK', 'PHONE', 'LAPTOP', 'TABLET'],
+		);
+
+		$last = end($this->sent);
+		self::assertSame('m.key.verification.cancel', $last['type']);
+		self::assertSame(['LAPTOP', 'TABLET'], array_keys($last['messages']['@alice:hs']));
+		self::assertSame(['transaction_id' => 'txn', 'code' => 'm.accepted', 'reason' => 'Verification was accepted by another device'], $last['messages']['@alice:hs']['LAPTOP']);
+		self::assertSame(SasVerification::STATE_STARTED, $this->service->get($this->account)?->state, 'The verification goes on with the phone');
+
+		// Later events of the phone cancel no device again
+		$count = count($this->sent);
+		$this->service->handle($this->account, $this->client, 'm.key.verification.ready', ['from_device' => 'PHONE', 'methods' => ['m.sas.v1'], 'transaction_id' => 'txn'],
+			fn (string $deviceId): ?string => $deviceId === 'PHONE' ? $this->theirKey : null,
+			static fn (): array => ['TALK', 'PHONE', 'LAPTOP'],
+		);
+		self::assertCount($count, $this->sent);
+	}
+
 	public function testEventsOfOtherTransactionsAreIgnored(): void {
 		$this->timeFactory->method('getTime')->willReturn(1000);
 		$this->service->start($this->account, $this->client, $this->ourKey);
@@ -130,6 +156,27 @@ class VerificationServiceTest extends TestCase {
 		$verification = $this->service->get($this->account);
 		self::assertSame(SasVerification::STATE_CANCELLED, $verification?->state);
 		self::assertSame('Timed out', $verification->cancelReason);
+	}
+
+	public function testTimeoutIsSentOnce(): void {
+		$now = 1000;
+		$this->timeFactory->method('getTime')->willReturnCallback(static function () use (&$now): int {
+			return $now;
+		});
+		$this->service->start($this->account, $this->client, $this->ourKey);
+		$this->handle('m.key.verification.ready', ['from_device' => 'PHONE', 'methods' => ['m.sas.v1'], 'transaction_id' => 'txn']);
+
+		$this->service->sendTimeout($this->account, $this->client);
+		self::assertSame('m.key.verification.start', end($this->sent)['type'], 'Nothing is sent before the timeout');
+
+		$now += VerificationService::TIMEOUT + 1;
+		$this->service->sendTimeout($this->account, $this->client);
+		self::assertSame(['transaction_id' => 'txn', 'code' => 'm.timeout', 'reason' => 'Timed out'], $this->lastSentTo('PHONE', 'm.key.verification.cancel'));
+
+		$count = count($this->sent);
+		$this->service->sendTimeout($this->account, $this->client);
+		self::assertCount($count, $this->sent, 'The timeout is sent once');
+		self::assertSame('Timed out', $this->service->get($this->account)?->cancelReason);
 	}
 
 	public function testCancel(): void {

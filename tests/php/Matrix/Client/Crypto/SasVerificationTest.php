@@ -77,6 +77,51 @@ class SasVerificationTest extends TestCase {
 		self::assertSame(SasVerification::STATE_DONE, SasVerification::unpickle($a->pickle())->state);
 	}
 
+	/**
+	 * Device B also includes the master key in its MAC, like Element does
+	 *
+	 * @return array{0: SasVerification, 1: array<string, mixed>} Device A and the MAC of B
+	 */
+	private static function macWithMasterKey(string $masterKey, string $macOfMasterKey): array {
+		$keyA = Base64::encode(Keys::ed25519KeyPair()['public']);
+		$keyB = Base64::encode(Keys::ed25519KeyPair()['public']);
+		[$a, $b] = self::exchangeKeys($keyA, $keyB, static fn (string $device): ?string => $device === 'DEVB' ? $keyB : null);
+		$a->confirm();
+		$a->takeOutgoing();
+		$b->confirm();
+		$mac = $b->takeOutgoing()[0]['content'];
+
+		$sas = self::invokePrivate($b, 'sas');
+		$masterKeyId = 'ed25519:' . $masterKey;
+		$mac['mac'][$masterKeyId] = $sas->mac($macOfMasterKey, '@alice:hs', 'DEVB', '@alice:hs', 'DEVA', 't', $masterKeyId);
+		$keyIds = array_keys($mac['mac']);
+		sort($keyIds);
+		$mac['keys'] = $sas->mac(implode(',', $keyIds), '@alice:hs', 'DEVB', '@alice:hs', 'DEVA', 't', 'KEY_IDS');
+		return [$a, $mac];
+	}
+
+	public function testMasterKeyInTheMacIsVerified(): void {
+		$masterKey = Base64::encode(Keys::ed25519KeyPair()['public']);
+		[$a, $mac] = self::macWithMasterKey($masterKey, $masterKey);
+		self::assertSame([], $a->getVerifiedKeys(), 'Nothing before the verification is done');
+
+		$a->handle('m.key.verification.mac', $mac, static fn (): ?string => null);
+
+		self::assertSame(SasVerification::STATE_DONE, $a->state);
+		self::assertSame([$masterKey], $a->getVerifiedKeys());
+		self::assertSame([$masterKey], SasVerification::unpickle($a->pickle())->getVerifiedKeys());
+	}
+
+	public function testMasterKeyWithWrongMacCancels(): void {
+		$masterKey = Base64::encode(Keys::ed25519KeyPair()['public']);
+		[$a, $mac] = self::macWithMasterKey($masterKey, Base64::encode(Keys::ed25519KeyPair()['public']));
+
+		$a->handle('m.key.verification.mac', $mac, static fn (): ?string => null);
+
+		self::assertSame(SasVerification::STATE_CANCELLED, $a->state);
+		self::assertSame([], $a->getVerifiedKeys());
+	}
+
 	public function testTamperedMacCancels(): void {
 		$user = '@alice:hs';
 		$keyA = Base64::encode(Keys::ed25519KeyPair()['public']);

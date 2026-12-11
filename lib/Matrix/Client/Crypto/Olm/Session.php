@@ -12,6 +12,7 @@ use OCA\Talk\Matrix\Client\Crypto\Base64;
 use OCA\Talk\Matrix\Client\Crypto\CryptoException;
 use OCA\Talk\Matrix\Client\Crypto\Kdf;
 use OCA\Talk\Matrix\Client\Crypto\Keys;
+use OCA\Talk\Matrix\Client\Crypto\ReplayedMessageException;
 use SensitiveParameter;
 
 /**
@@ -199,7 +200,7 @@ final class Session {
 
 		$chain = $this->receiverChains[$chainIndex];
 		if ($message['chainIndex'] < $chain['index']) {
-			throw new CryptoException('Message key already used (index ' . $message['chainIndex'] . ' < ' . $chain['index'] . ')');
+			throw new ReplayedMessageException('Message key already used (index ' . $message['chainIndex'] . ' < ' . $chain['index'] . ')');
 		}
 		if ($message['chainIndex'] - $chain['index'] > self::MAX_MESSAGE_GAP) {
 			throw new CryptoException('Too many skipped messages');

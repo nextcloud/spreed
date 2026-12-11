@@ -23,8 +23,10 @@ use OCA\Talk\Matrix\Client\Crypto\Olm\Account as OlmAccount;
 use OCA\Talk\Matrix\Client\Crypto\Olm\Message;
 use OCA\Talk\Matrix\Client\Crypto\Olm\Session;
 use OCA\Talk\Matrix\Client\Crypto\OlmEnvelope;
+use OCA\Talk\Matrix\Client\Crypto\ReplayedMessageException;
 use OCA\Talk\Matrix\Client\Crypto\Verification\SasVerification;
 use OCA\Talk\Matrix\Client\Exception\MatrixException;
+use OCA\Talk\Matrix\Client\Exception\UnknownTokenException;
 use OCA\Talk\Matrix\Client\Model\Event;
 use OCA\Talk\Matrix\Client\Model\SyncBatch;
 use OCA\Talk\Matrix\Model\Account;
@@ -66,9 +68,15 @@ class CryptoService {
 	public const UNWEDGE_INTERVAL = 3600;
 	/** Seconds a one-time key of a rejected message is kept for the next message of the device */
 	public const ONE_TIME_KEY_HOLD = 3600;
+	/** Seconds a room key request is pending, no other request is sent for the session meanwhile */
+	public const KEY_REQUEST_TTL = 24 * 3600;
+	/** Seconds a device is remembered as told that no Olm session could be started, it is not told again meanwhile */
+	public const NO_OLM_TTL = 30 * 24 * 3600;
 
 	private ICache $verifiedCache;
 	private ICache $unwedgeCache;
+	private ICache $keyRequestCache;
+	private ICache $noOlmCache;
 
 	public function __construct(
 		private readonly AccountMapper $accountMapper,
@@ -86,6 +94,8 @@ class CryptoService {
 	) {
 		$this->verifiedCache = $cacheFactory->createDistributed(CachePrefix::MATRIX_VERIFIED);
 		$this->unwedgeCache = $cacheFactory->createDistributed(CachePrefix::MATRIX_UNWEDGE);
+		$this->keyRequestCache = $cacheFactory->createDistributed(CachePrefix::MATRIX_KEY_REQUEST);
+		$this->noOlmCache = $cacheFactory->createDistributed(CachePrefix::MATRIX_NO_OLM);
 	}
 
 	/**
@@ -100,7 +110,7 @@ class CryptoService {
 	 * applied: changed devices, room keys and the keys of the device
 	 *
 	 * @return list<array{0: string, 1: string}> Matrix room id and session id of new room keys
-	 * @throws MatrixException when the keys could not be published, so the batch is synced again
+	 * @throws UnknownTokenException
 	 */
 	public function processSync(Account $account, Client $client, SyncBatch $batch): array {
 		if (!$this->isAvailable()) {
@@ -111,7 +121,7 @@ class CryptoService {
 
 	/**
 	 * @return list<array{0: string, 1: string}>
-	 * @throws MatrixException
+	 * @throws UnknownTokenException
 	 */
 	protected function processSyncLocked(Account $account, Client $client, SyncBatch $batch): array {
 		$isNew = $account->getOlmAccount() === null;
@@ -121,10 +131,20 @@ class CryptoService {
 			$this->deviceMapper->markOutdated((string)$account->getId(), $mxid);
 		}
 
+		try {
+			$this->verificationService->sendTimeout($account, $client);
+		} catch (MatrixException $e) {
+			$this->logger->info('The timeout of the verification could not be sent for ' . $account->getMxid(), ['exception' => $e]);
+		}
+
 		$roomKeys = [];
 		foreach ($batch->toDevice as $event) {
 			if (self::isVerification($event->type)) {
 				$this->handleVerification($account, $client, $event->sender, $event->type, $event->content);
+				continue;
+			}
+			if ($event->type === 'm.room_key.withheld') {
+				$this->receiveWithheld($account, $client, $olm, $event);
 				continue;
 			}
 			if ($event->type !== 'm.room.encrypted') {
@@ -140,11 +160,19 @@ class CryptoService {
 				$roomKeys[] = $roomKey;
 			}
 		}
+		$this->cancelKeyRequests($account, $client, $roomKeys);
 		$olm->removeHeldOneTimeKeys($this->timeFactory->getTime() - self::ONE_TIME_KEY_HOLD);
 		// Used one-time keys are saved before anything else can fail
 		$this->saveOlmAccount($account, $olm);
 
-		$this->publishKeys($account, $client, $olm, $batch, $isNew);
+		try {
+			$this->publishKeys($account, $client, $olm, $batch, $isNew);
+		} catch (UnknownTokenException $e) {
+			throw $e;
+		} catch (MatrixException $e) {
+			// The keys stay unpublished and are uploaded with the next batch, the room keys of this one are kept
+			$this->logger->warning('Keys of the device could not be published for ' . $account->getMxid(), ['exception' => $e]);
+		}
 		$this->saveOlmAccount($account, $olm);
 		return $roomKeys;
 	}
@@ -320,38 +348,81 @@ class CryptoService {
 	}
 
 	/**
-	 * Checks only that the device's keys carry a valid signature of the user's
-	 * self-signing key; the self-signing key itself is trusted as published, its
-	 * own signature by the master key is not verified
+	 * Whether the device of the server is cross-signed by the user
 	 */
 	protected function checkVerified(Account $account, Client $client): bool {
-		try {
-			$keys = $client->getVerificationKeys($account->getMxid(), $account->getDeviceId());
-		} catch (MatrixException $e) {
-			$this->logger->info('Verification status of ' . $account->getMxid() . ' could not be checked', ['exception' => $e]);
-			return false;
-		}
-		$device = $keys['device'];
-		$selfSigningKey = $keys['selfSigningKey'];
-		if ($device === null || $selfSigningKey === null
-			|| ($selfSigningKey['user_id'] ?? null) !== $account->getMxid()
-			|| !in_array('self_signing', is_array($selfSigningKey['usage'] ?? null) ? $selfSigningKey['usage'] : [], true)) {
-			return false;
-		}
+		$ownKey = $this->getSigningKey($account);
+		return $ownKey !== null && $this->isCrossSigned($account, $client, $account->getDeviceId(), $ownKey);
+	}
 
-		foreach (is_array($selfSigningKey['keys'] ?? null) ? $selfSigningKey['keys'] : [] as $keyId => $publicKey) {
-			if (!str_starts_with((string)$keyId, 'ed25519:') || !is_string($publicKey)) {
-				continue;
-			}
-			try {
-				if (Keys::verifyJson($device, $account->getMxid(), (string)$keyId, Base64::decode($publicKey))) {
-					return true;
-				}
-			} catch (CryptoException) {
-				// Malformed key, keep looking at the others
-			}
+	/**
+	 * Whether a device of the user is cross-signed. The chain starts at the
+	 * master key that another device of the user verified with SAS, the
+	 * homeserver could publish its own cross-signing keys otherwise.
+	 *
+	 * @param string $ed25519 Signing key the device is known with, an earlier cross-signed key of the same device id does not count
+	 */
+	protected function isCrossSigned(Account $account, Client $client, string $deviceId, string $ed25519): bool {
+		$pinned = $account->getMasterKey();
+		if ($pinned === null) {
+			return false;
 		}
-		return false;
+		try {
+			$keys = $client->getVerificationKeys($account->getMxid(), $deviceId);
+		} catch (MatrixException $e) {
+			$this->logger->info('Cross-signing of ' . $account->getMxid() . ' could not be checked', ['exception' => $e]);
+			return false;
+		}
+		$mxid = $account->getMxid();
+		$masterKey = self::crossSigningKey($keys['masterKey'], $mxid, 'master');
+		$selfSigningKey = self::crossSigningKey($keys['selfSigningKey'], $mxid, 'self_signing');
+		if ($keys['device'] === null || $keys['selfSigningKey'] === null || $masterKey === null || $selfSigningKey === null || !hash_equals($pinned, $masterKey)) {
+			return false;
+		}
+		$deviceKey = $keys['device']['keys']['ed25519:' . $deviceId] ?? null;
+		if (!is_string($deviceKey) || !hash_equals($ed25519, $deviceKey)) {
+			return false;
+		}
+		try {
+			return Keys::verifyJson($keys['selfSigningKey'], $mxid, 'ed25519:' . $masterKey, Base64::decode($masterKey))
+				&& Keys::verifyJson($keys['device'], $mxid, 'ed25519:' . $selfSigningKey, Base64::decode($selfSigningKey));
+		} catch (CryptoException) {
+			return false;
+		}
+	}
+
+	/**
+	 * Public key of a cross-signing key of the user, which has exactly one
+	 * ed25519 key whose id is the public key
+	 *
+	 * @param ?array<string, mixed> $key
+	 */
+	protected static function crossSigningKey(?array $key, string $mxid, string $usage): ?string {
+		$publicKeys = is_array($key['keys'] ?? null) ? $key['keys'] : [];
+		if (($key['user_id'] ?? null) !== $mxid
+			|| !in_array($usage, is_array($key['usage'] ?? null) ? $key['usage'] : [], true)
+			|| count($publicKeys) !== 1) {
+			return null;
+		}
+		$publicKey = reset($publicKeys);
+		return is_string($publicKey) && array_key_first($publicKeys) === 'ed25519:' . $publicKey ? $publicKey : null;
+	}
+
+	/**
+	 * Pin the master key of the user when the device verified with SAS
+	 * included it in its MAC
+	 */
+	protected function pinMasterKey(Account $account, Client $client, SasVerification $verification): void {
+		$verifiedKeys = $verification->getVerifiedKeys();
+		if ($verifiedKeys === []) {
+			return;
+		}
+		$keys = $client->getVerificationKeys($account->getMxid(), $account->getDeviceId());
+		$masterKey = self::crossSigningKey($keys['masterKey'], $account->getMxid(), 'master');
+		if ($masterKey !== null && in_array($masterKey, $verifiedKeys, true) && $masterKey !== $account->getMasterKey()) {
+			$account->setMasterKey($masterKey);
+			$this->accountMapper->update($account);
+		}
 	}
 
 	/**
@@ -366,6 +437,7 @@ class CryptoService {
 		$this->verifiedCache->remove((string)$account->getId());
 		$account->setOlmAccount(null);
 		$account->setBackupKey(null);
+		$account->setMasterKey(null);
 	}
 
 	/**
@@ -384,6 +456,9 @@ class CryptoService {
 
 		try {
 			['plaintext' => $plaintext, 'newSession' => $newSession, 'oneTimeKeyId' => $oneTimeKeyId] = $this->decryptOlm($account, $olm, $event->sender, $senderKey, $ciphertext['type'], $ciphertext['body']);
+		} catch (ReplayedMessageException $e) {
+			// The session works, the batch was only delivered again
+			throw $e;
 		} catch (CryptoException $e) {
 			$this->unwedge($account, $client, $olm, $event->sender, $senderKey);
 			throw $e;
@@ -400,6 +475,7 @@ class CryptoService {
 			// Only stored for the user once the message is known to come from them, until then the one-time key
 			// stays for the next message of the device, which starts the same session as long as it got no reply
 			$this->olmSessionMapper->insert($newSession);
+			$this->noOlmCache->remove($this->noOlmCacheKey($account, $event->sender, $senderKey));
 			if ($oneTimeKeyId !== null) {
 				$olm->removeOneTimeKey($oneTimeKeyId);
 			}
@@ -420,8 +496,9 @@ class CryptoService {
 		if ($payload['type'] === 'm.room_key') {
 			return $this->storeRoomKey($account, $event->sender, $senderKey, $device->getEd25519(), $payload['content']);
 		}
-		// Other devices of the user answer key requests, the device has to be verified with emoji
-		if ($event->sender !== $account->getMxid() || !$device->getVerified()) {
+		// Other devices of the user answer key requests, the device has to be verified with emoji or cross-signed
+		if ($event->sender !== $account->getMxid()
+			|| (!$device->getVerified() && !$this->isCrossSigned($account, $client, $device->getDeviceId(), $device->getEd25519()))) {
 			throw new CryptoException('Forwarded room key from a device that is not verified');
 		}
 		return $this->importRoomKey($account, $payload['content']);
@@ -504,6 +581,11 @@ class CryptoService {
 					continue;
 				}
 			}
+			$cacheKey = $this->keyRequestCacheKey($account, $roomId, $sessionId);
+			if ($this->keyRequestCache->get($cacheKey) !== null) {
+				// Asked already, the other devices answer when they get the key
+				continue;
+			}
 			$requestId = $this->secureRandom->generate(24, ISecureRandom::CHAR_ALPHANUMERIC);
 			$body = ['algorithm' => MegolmEnvelope::ALGORITHM, 'room_id' => $roomId, 'session_id' => $sessionId];
 			if (is_string($senderKey)) {
@@ -515,8 +597,50 @@ class CryptoService {
 				'request_id' => $requestId,
 				'requesting_device_id' => $account->getDeviceId(),
 			]]], $requestId);
+			$this->keyRequestCache->set($cacheKey, json_encode([
+				'id' => $requestId,
+				'sender' => $event->sender,
+				'senderKey' => is_string($senderKey) ? $senderKey : null,
+				'index' => self::messageIndex($event->content['ciphertext'] ?? null),
+			], JSON_THROW_ON_ERROR), self::KEY_REQUEST_TTL);
 		}
+		$this->cancelKeyRequests($account, $client, $roomKeys);
 		return $roomKeys;
+	}
+
+	/**
+	 * Tell the other devices of the user that the room keys arrived, so they
+	 * do not answer the requests for them anymore. A later state of the
+	 * session or a copy of another device does not answer the request.
+	 *
+	 * @param list<array{0: string, 1: string}> $roomKeys Matrix room id and session id of new room keys
+	 */
+	protected function cancelKeyRequests(Account $account, Client $client, array $roomKeys): void {
+		foreach ($roomKeys as [$roomId, $sessionId]) {
+			$cacheKey = $this->keyRequestCacheKey($account, $roomId, $sessionId);
+			$cached = $this->keyRequestCache->get($cacheKey);
+			$request = is_string($cached) ? json_decode($cached, true) : null;
+			if (!is_array($request) || !is_string($request['id'] ?? null)
+				|| !$this->hasSession($account, $roomId, $sessionId, (string)$request['sender'], $request['senderKey'] ?? null, $request['index'] ?? null)) {
+				continue;
+			}
+			$requestId = $request['id'];
+			try {
+				$client->sendToDevice('m.room_key_request', [$account->getMxid() => ['*' => [
+					'action' => 'request_cancellation',
+					'request_id' => $requestId,
+					'requesting_device_id' => $account->getDeviceId(),
+				]]], $this->secureRandom->generate(24, ISecureRandom::CHAR_ALPHANUMERIC));
+				$this->keyRequestCache->remove($cacheKey);
+			} catch (MatrixException $e) {
+				$this->logger->info('Room key request ' . $requestId . ' could not be cancelled', ['exception' => $e]);
+			}
+		}
+	}
+
+	/** The session is not readable from the cache key, salted with the secret of the instance */
+	protected function keyRequestCacheKey(Account $account, string $roomId, string $sessionId): string {
+		return $account->getId() . '/' . bin2hex($this->crypto->calculateHMAC($roomId . '/' . $sessionId));
 	}
 
 	/**
@@ -606,7 +730,7 @@ class CryptoService {
 		$this->accountMapper->update($account);
 
 		$sessions = $client->getRoomKeys($version['version']);
-		return $this->lock->run('crypto/' . $account->getId(), function () use ($account, $backupKey, $sessions): array {
+		return $this->lock->run('crypto/' . $account->getId(), function () use ($account, $client, $backupKey, $sessions): array {
 			$roomKeys = [];
 			foreach ($sessions as $roomId => $roomSessions) {
 				foreach ($roomSessions as $sessionId => $data) {
@@ -616,6 +740,7 @@ class CryptoService {
 					}
 				}
 			}
+			$this->cancelKeyRequests($account, $client, $roomKeys);
 			return $roomKeys;
 		});
 	}
@@ -672,19 +797,24 @@ class CryptoService {
 				?? null;
 		};
 		try {
-			$verification = $this->verificationService->handle($account, $client, $type, $content, fn (string $deviceId): ?string => $findDevice($deviceId)?->getEd25519());
+			$verification = $this->verificationService->handle(
+				$account, $client, $type, $content,
+				fn (string $deviceId): ?string => $findDevice($deviceId)?->getEd25519(),
+				fn (): array => array_map('strval', array_keys($this->getDevices($account, $client, [$account->getMxid()])[$account->getMxid()])),
+			);
 			if ($verification?->state !== SasVerification::STATE_DONE) {
 				return;
 			}
-			// The other device just cross-signed us, the cached verified status is stale
-			$this->forgetVerified($account);
-
 			// The other device proved it has the key, so the room keys it forwards are trusted
 			$device = $verification->theirDeviceId !== null ? $findDevice($verification->theirDeviceId) : null;
 			if ($device !== null && !$device->getVerified() && hash_equals($device->getEd25519(), (string)$verification->getTheirEd25519())) {
 				$device->setVerified(true);
 				$this->deviceMapper->update($device);
 			}
+
+			$this->pinMasterKey($account, $client, $verification);
+			// The other device just cross-signed us, the cached verified status is stale
+			$this->forgetVerified($account);
 		} catch (\Throwable $e) {
 			$this->logger->warning('Matrix verification event ' . $type . ' was ignored for ' . $account->getMxid(), ['exception' => $e]);
 		}
@@ -845,7 +975,64 @@ class CryptoService {
 
 		$sessions += $this->createOlmSessions($account, $client, $olm, $withoutSession);
 		$this->sendOlm($account, $client, $olm, $devices, $sessions, 'm.room_key', MegolmEnvelope::roomKeyContent($session, $roomId));
+		$this->sendNoOlm($account, $client, $olm, array_diff_key($devices, $sessions));
 		return array_keys($sessions);
+	}
+
+	/**
+	 * Tell devices that no Olm session could be started with them, so they do
+	 * not get room keys. A device is told once, until an Olm session with it
+	 * was started again.
+	 *
+	 * @param array<string, MatrixDevice> $devices
+	 */
+	protected function sendNoOlm(Account $account, Client $client, OlmAccount $olm, array $devices): void {
+		$messages = [];
+		$cacheKeys = [];
+		foreach ($devices as $device) {
+			$cacheKey = $this->noOlmCacheKey($account, $device->getMxid(), $device->getCurve25519());
+			if ($this->noOlmCache->get($cacheKey) !== null) {
+				continue;
+			}
+			$messages[$device->getMxid()][$device->getDeviceId()] = [
+				'algorithm' => MegolmEnvelope::ALGORITHM,
+				'code' => 'm.no_olm',
+				'reason' => 'Unable to establish a secure channel',
+				'sender_key' => $olm->getIdentityKeyBase64(),
+			];
+			$cacheKeys[] = $cacheKey;
+		}
+		if ($messages === []) {
+			return;
+		}
+		try {
+			$client->sendToDevice('m.room_key.withheld', $messages, $this->secureRandom->generate(24, ISecureRandom::CHAR_ALPHANUMERIC));
+		} catch (MatrixException $e) {
+			$this->logger->info('Devices without Olm session could not be told about it', ['exception' => $e]);
+			return;
+		}
+		foreach ($cacheKeys as $cacheKey) {
+			$this->noOlmCache->set($cacheKey, true, self::NO_OLM_TTL);
+		}
+	}
+
+	/**
+	 * A device did not send a room key. With m.no_olm it could not start an
+	 * Olm session with the device, so a new one is started from this side.
+	 * The event is not encrypted and may come from anyone, it starts at most
+	 * one session per UNWEDGE_INTERVAL.
+	 */
+	protected function receiveWithheld(Account $account, Client $client, OlmAccount $olm, Event $event): void {
+		$senderKey = $event->content['sender_key'] ?? null;
+		if (($event->content['code'] ?? null) !== 'm.no_olm' || !is_string($senderKey)) {
+			return;
+		}
+		$this->unwedge($account, $client, $olm, $event->sender, $senderKey);
+	}
+
+	/** The device is not readable from the cache key, salted with the secret of the instance */
+	protected function noOlmCacheKey(Account $account, string $mxid, string $curve25519): string {
+		return $account->getId() . '/' . bin2hex($this->crypto->calculateHMAC($mxid . '/' . $curve25519));
 	}
 
 	/**
@@ -879,6 +1066,7 @@ class CryptoService {
 			$stored->setSessionId($olmSession->getId());
 			$stored->setPickle($this->crypto->encrypt($olmSession->pickle()));
 			$sessions[$key] = $this->olmSessionMapper->insert($stored);
+			$this->noOlmCache->remove($this->noOlmCacheKey($account, $device->getMxid(), $device->getCurve25519()));
 		}
 		return $sessions;
 	}
@@ -1023,10 +1211,11 @@ class CryptoService {
 	protected function publishKeys(Account $account, Client $client, OlmAccount $olm, SyncBatch $batch, bool $isNew): void {
 		$needsOneTimeKeys = $isNew || ($batch->oneTimeKeyCount !== null && $batch->oneTimeKeyCount < self::ONE_TIME_KEYS / 2);
 		$needsFallbackKey = $isNew || ($batch->unusedFallbackKeyTypes !== null && !in_array('signed_curve25519', $batch->unusedFallbackKeyTypes, true));
-		if ($needsOneTimeKeys) {
+		// Keys of a failed upload are uploaded again instead of new ones, the server may have stored them already
+		if ($needsOneTimeKeys && $olm->getUnpublishedOneTimeKeys() === []) {
 			$olm->generateOneTimeKeys(self::ONE_TIME_KEYS - ($batch->oneTimeKeyCount ?? 0));
 		}
-		if ($needsFallbackKey) {
+		if ($needsFallbackKey && $olm->getUnpublishedFallbackKey() === null) {
 			$olm->generateFallbackKey();
 		}
 
@@ -1034,6 +1223,8 @@ class CryptoService {
 		if ($keys['one_time_keys'] === [] && $keys['fallback_keys'] === []) {
 			return;
 		}
+		// Saved before the upload, otherwise the next attempt generates other keys with the same ids, which the server rejects
+		$this->saveOlmAccount($account, $olm);
 		$client->uploadKeys($olm->deviceKeys($account->getMxid(), $account->getDeviceId()), $keys['one_time_keys'], $keys['fallback_keys']);
 		$olm->markKeysAsPublished();
 	}

@@ -23,6 +23,8 @@ final class RoomState {
 	/** @var list<string> Creators with the creator level, since room version 12 */
 	public array $creators = [];
 	public bool $encrypted = false;
+	/** Algorithm of m.room.encryption, empty when it is missing */
+	public string $encryptionAlgorithm = '';
 	/** Room key rotation of m.room.encryption, null for the default */
 	public ?int $rotationPeriodMs = null;
 	public ?int $rotationPeriodMsgs = null;
@@ -61,7 +63,9 @@ final class RoomState {
 				}
 				break;
 			case 'm.room.encryption':
+				// Encryption can not be turned off again, an unknown algorithm only stops sending
 				$this->encrypted = true;
+				$this->encryptionAlgorithm = is_string($content['algorithm'] ?? null) ? mb_substr($content['algorithm'], 0, 255) : '';
 				$this->rotationPeriodMs = is_int($content['rotation_period_ms'] ?? null) && $content['rotation_period_ms'] > 0 ? $content['rotation_period_ms'] : null;
 				$this->rotationPeriodMsgs = is_int($content['rotation_period_msgs'] ?? null) && $content['rotation_period_msgs'] > 0 ? $content['rotation_period_msgs'] : null;
 				break;
