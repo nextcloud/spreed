@@ -88,6 +88,7 @@ describe('fileUploadStore', () => {
 
 	describe('uploading', () => {
 		const uploadMock = vi.fn()
+		const uploaderQueue = []
 		const client = {
 			createDirectory: vi.fn().mockResolvedValue(undefined),
 			exists: vi.fn(),
@@ -95,7 +96,8 @@ describe('fileUploadStore', () => {
 
 		beforeEach(() => {
 			getDavClient.mockReturnValue(client)
-			getUploader.mockReturnValue({ upload: uploadMock })
+			uploaderQueue.length = 0
+			getUploader.mockReturnValue({ upload: uploadMock, queue: uploaderQueue })
 			console.error = vi.fn()
 			// Default: ONE_TO_ONE room — no conversation folder used
 			conversationGetter.mockReturnValue({ type: 1, displayName: 'Direct message' })
@@ -274,10 +276,9 @@ describe('fileUploadStore', () => {
 
 			findUniquePath
 				.mockResolvedValueOnce({ uniquePath: '/Talk/' + files[0].name + 'uniq', suffix: 1 })
-			uploadMock.mockRejectedValueOnce({
-				response: {
-					status: 403,
-				},
+			uploadMock.mockImplementationOnce(() => {
+				uploaderQueue.push({ response: { status: 403 } })
+				return Promise.reject('Failed to upload the file')
 			})
 			await uploadStore.uploadFiles({ token: 'XXTOKENXX', uploadId: 'upload-id1', options: { silent: false } })
 
@@ -292,7 +293,7 @@ describe('fileUploadStore', () => {
 				uploadId: 'upload-id1',
 				reason: 'failed-upload',
 			})
-			expect(showError).toHaveBeenCalled()
+			expect(showError).toHaveBeenCalledWith('You are not allowed to upload file "pngimage.png"')
 			expect(console.error).toHaveBeenCalled()
 		})
 
