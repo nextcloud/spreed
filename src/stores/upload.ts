@@ -770,7 +770,12 @@ export const useUploadStore = defineStore('upload', () => {
 				} else {
 					const uploader = getUploader()
 					// @ts-expect-error: UploadFile.file is a custom type, not a File
-					await uploader.upload(uploadedFile.sharePath!, currentFile)
+					const promise = uploader.upload(uploadedFile.sharePath!, currentFile)
+					// The uploader rejects with a plain string, the failed response is only kept on its queue entry
+					const upload = uploader.queue.at(-1)
+					await promise.catch((error) => {
+						throw upload?.response ? { response: upload.response } : error
+					})
 				}
 				markFileAsSuccessUpload({ uploadId, index })
 			} catch (exception) {
@@ -780,6 +785,8 @@ export const useUploadStore = defineStore('upload', () => {
 					if (exception.response.status === 507) {
 						reason = 'quota'
 						showError(t('spreed', 'Not enough free space to upload file "{fileName}"', { fileName }))
+					} else if (exception.response.status === 403) {
+						showError(t('spreed', 'You are not allowed to upload file "{fileName}"', { fileName }))
 					} else {
 						showError(t('spreed', 'Error while uploading file "{fileName}"', { fileName }))
 					}
