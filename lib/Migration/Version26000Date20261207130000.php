@@ -22,6 +22,12 @@ use Override;
  * sent to rooms with an algorithm that Talk does not support
  */
 #[AddColumn(table: 'talk_matrix_rooms', name: 'encryption_algorithm', type: ColumnType::STRING, description: 'Algorithm of m.room.encryption')]
+/**
+ * The master cross-signing key of a linked account is pinned when another
+ * device of the user verified it, the verification status trusts no other
+ * master key
+ */
+#[AddColumn(table: 'talk_matrix_accounts', name: 'master_key', type: ColumnType::STRING, description: 'Public master cross-signing key, verified with another device of the user')]
 class Version26000Date20261207130000 extends SimpleMigrationStep {
 	/**
 	 * @param IOutput $output
@@ -35,10 +41,15 @@ class Version26000Date20261207130000 extends SimpleMigrationStep {
 		$schema = $schemaClosure();
 
 		$table = $schema->getTable('talk_matrix_rooms');
-		if ($table->hasColumn('encryption_algorithm')) {
-			return null;
+		if (!$table->hasColumn('encryption_algorithm')) {
+			$table->addColumn('encryption_algorithm', Types::STRING, ['notnull' => false, 'length' => 255]);
 		}
-		$table->addColumn('encryption_algorithm', Types::STRING, ['notnull' => false, 'length' => 255]);
+
+		$table = $schema->getTable('talk_matrix_accounts');
+		if (!$table->hasColumn('master_key')) {
+			$table->addColumn('master_key', Types::STRING, ['notnull' => false, 'length' => 64]);
+		}
+
 		return $schema;
 	}
 }
