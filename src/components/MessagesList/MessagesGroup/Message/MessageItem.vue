@@ -19,7 +19,8 @@
 		}"
 		tabindex="0"
 		@mouseover="handleMouseover"
-		@mouseleave="handleMouseleave">
+		@mouseleave="handleMouseleave"
+		@contextmenu="handleContextmenu">
 		<div class="message-body">
 			<MessageBody
 				:richParameters
@@ -52,6 +53,7 @@
 				<ScheduledMessageActions
 					v-if="showScheduledMessages"
 					v-model:isActionMenuOpen="isActionMenuOpen"
+					:actionMenuPosition
 					:message
 					class="message-buttons-bar"
 					:class="{ outlined: buttonsBarOutlined }"
@@ -62,6 +64,7 @@
 					v-model:isEmojiPickerOpen="isEmojiPickerOpen"
 					v-model:isReactionsMenuOpen="isReactionsMenuOpen"
 					v-model:isForwarderOpen="isForwarderOpen"
+					:actionMenuPosition
 					class="message-buttons-bar"
 					:class="{ outlined: buttonsBarOutlined }"
 					:canReact
@@ -166,6 +169,8 @@ export default {
 			isHovered: false,
 			isDeleting: false,
 			isActionMenuOpen: false,
+			// Viewport coordinates of the right-click that opened the actions menu
+			actionMenuPosition: null,
 			// Right side bottom bar
 			isEmojiPickerOpen: false,
 			// Left side follow-up reaction
@@ -286,6 +291,14 @@ export default {
 		},
 	},
 
+	watch: {
+		isActionMenuOpen(value) {
+			if (!value) {
+				this.actionMenuPosition = null
+			}
+		},
+	},
+
 	methods: {
 		t,
 
@@ -299,6 +312,33 @@ export default {
 			if (this.isHovered) {
 				this.isHovered = false
 			}
+		},
+
+		/**
+		 * Open the message actions menu on right-click.
+		 * Keep the native menu for Shift+right-click, links, media, inputs and selected text.
+		 *
+		 * @param {MouseEvent} event native contextmenu event
+		 */
+		handleContextmenu(event) {
+			if (event.shiftKey || this.isDeletedMessage || this.isTemporary) {
+				return
+			}
+
+			const target = event.target
+			if (target instanceof Element && target.closest('a, img, video, audio, input, textarea, [contenteditable]')) {
+				return
+			}
+
+			const selection = window.getSelection()
+			if (selection && !selection.isCollapsed && target instanceof Node && selection.containsNode(target, true)) {
+				return
+			}
+
+			event.preventDefault()
+			this.isHovered = true
+			this.actionMenuPosition = { x: event.clientX, y: event.clientY }
+			this.isActionMenuOpen = true
 		},
 
 		handleReply() {
