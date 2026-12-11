@@ -8,6 +8,8 @@ declare(strict_types=1);
 
 namespace OCA\Talk\Matrix\Client\Crypto;
 
+use OCA\Talk\Matrix\Client\Util\Canonical;
+
 /** Another device's published keys (one entry of /keys/query `device_keys`). */
 final class DeviceKeys {
 	/**
@@ -30,9 +32,10 @@ final class DeviceKeys {
 	 * with the ed25519 key it claims, and belong to the user/device it is
 	 * listed under.
 	 *
-	 * @param array<string, mixed> $raw
+	 * @param array<string, mixed>|\stdClass $signed Decoded as object when published by others, see {@see Keys::verifyJson()}
 	 */
-	public static function fromArray(string $userId, string $deviceId, array $raw): self {
+	public static function fromArray(string $userId, string $deviceId, array|\stdClass $signed): self {
+		$raw = Canonical::toArray($signed);
 		if (($raw['user_id'] ?? null) !== $userId || ($raw['device_id'] ?? null) !== $deviceId) {
 			throw new CryptoException('Device keys belong to a different user/device');
 		}
@@ -42,7 +45,7 @@ final class DeviceKeys {
 		if (!is_string($curve) || !is_string($ed) || strlen(Base64::decode($curve)) !== 32 || strlen(Base64::decode($ed)) !== 32) {
 			throw new CryptoException('Device keys incomplete');
 		}
-		if (!Keys::verifyJson($raw, $userId, 'ed25519:' . $deviceId, Base64::decode($ed))) {
+		if (!Keys::verifyJson($signed, $userId, 'ed25519:' . $deviceId, Base64::decode($ed))) {
 			throw new CryptoException('Device keys self-signature invalid');
 		}
 		$algorithms = [];

@@ -108,17 +108,18 @@ class VerificationService {
 	 * @param array<string, mixed> $content
 	 * @param \Closure(string): ?string $deviceEd25519 Signing key of a device of the user
 	 * @param ?\Closure(): list<string> $deviceIds Device ids of the user, the request went to all of them
+	 * @param ?string $canonicalContent Canonical JSON of the content as sent, for the SAS commitment
 	 * @return ?SasVerification The state after the event was applied, for the caller to react on STATE_DONE
 	 * @throws MatrixException
 	 */
-	public function handle(Account $account, Client $client, string $type, array $content, \Closure $deviceEd25519, ?\Closure $deviceIds = null): ?SasVerification {
-		return $this->change($account, function () use ($account, $client, $type, $content, $deviceEd25519, $deviceIds): ?SasVerification {
+	public function handle(Account $account, Client $client, string $type, array $content, \Closure $deviceEd25519, ?\Closure $deviceIds = null, ?string $canonicalContent = null): ?SasVerification {
+		return $this->change($account, function () use ($account, $client, $type, $content, $deviceEd25519, $deviceIds, $canonicalContent): ?SasVerification {
 			$verification = $this->load($account);
 			if ($verification === null || ($content['transaction_id'] ?? null) !== $verification->transactionId) {
 				return $verification;
 			}
 			$wasRequested = $verification->state === SasVerification::STATE_REQUESTED;
-			$verification->handle($type, $content, $deviceEd25519);
+			$verification->handle($type, $content, $deviceEd25519, $canonicalContent);
 			$this->send($account, $client, $verification);
 			if ($wasRequested && $verification->theirDeviceId !== null && !$verification->isFinished() && $deviceIds !== null) {
 				$this->cancelOthers($account, $client, $verification, $deviceIds());

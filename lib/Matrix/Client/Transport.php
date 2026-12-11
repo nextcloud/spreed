@@ -13,6 +13,7 @@ use OCA\Talk\Matrix\Client\Exception\MatrixException;
 use OCA\Talk\Matrix\Client\Exception\RateLimitedException;
 use OCA\Talk\Matrix\Client\Exception\TransportException;
 use OCA\Talk\Matrix\Client\Exception\UnknownTokenException;
+use OCA\Talk\Matrix\Client\Util\Canonical;
 use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
@@ -63,11 +64,7 @@ final class Transport {
 	 * @throws MatrixException
 	 */
 	public function get(string $path, array $query = []): array {
-		$query = array_filter($query, static fn (string|int|null $value): bool => $value !== null);
-		if ($query !== []) {
-			$path .= '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
-		}
-		return $this->request('GET', $path, null);
+		return $this->request('GET', self::withQuery($path, $query), null);
 	}
 
 	/**
@@ -77,6 +74,48 @@ final class Transport {
 	 */
 	public function post(string $path, array $body = []): array {
 		return $this->request('POST', $path, $body);
+	}
+
+	/**
+	 * Response decoded as objects, for signed JSON, see {@see Util\Canonical}
+	 *
+	 * @param array<string, mixed> $body
+	 * @throws MatrixException
+	 */
+	public function postForObject(string $path, array $body = []): \stdClass {
+		$decoded = $this->decode($this->send('POST', $path, $body), false);
+		return $decoded instanceof \stdClass ? $decoded : new \stdClass();
+	}
+
+	/**
+	 * Undecoded response, for callers that decode parts of it again as objects
+	 *
+	 * @param array<string, string|int|null> $query
+	 * @throws MatrixException
+	 */
+	public function getBody(string $path, array $query = []): string {
+		return (string)$this->send('GET', self::withQuery($path, $query), null)->getBody();
+	}
+
+	/** @param array<string, string|int|null> $query Parameters with null values are left out */
+	private static function withQuery(string $path, array $query): string {
+		$query = array_filter($query, static fn (string|int|null $value): bool => $value !== null);
+		return $query !== [] ? $path . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986) : $path;
+	}
+
+	/**
+	 * @param bool $associative False to keep JSON objects as objects
+	 * @throws TransportException
+	 */
+	public static function decodeBody(string $content, bool $associative = true, int $status = 0): mixed {
+		if ($content === '') {
+			return $associative ? [] : new \stdClass();
+		}
+		try {
+			return $associative ? json_decode($content, true, 512, JSON_THROW_ON_ERROR) : Canonical::decodeObjects($content);
+		} catch (\JsonException $e) {
+			throw new TransportException('Homeserver returned invalid JSON', $status, '', [], $e);
+		}
 	}
 
 	/**
@@ -182,20 +221,12 @@ final class Transport {
 	}
 
 	/**
-	 * @return array<string, mixed>
+	 * @return ($associative is true ? array<string, mixed> : mixed)
 	 * @throws TransportException
 	 */
-	private function decode(ResponseInterface $response): array {
-		$content = (string)$response->getBody();
-		if ($content === '') {
-			return [];
-		}
-		try {
-			$decoded = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
-		} catch (\JsonException $e) {
-			throw new TransportException('Homeserver returned invalid JSON', $response->getStatusCode(), '', [], $e);
-		}
-		return is_array($decoded) ? $decoded : [];
+	private function decode(ResponseInterface $response, bool $associative = true): mixed {
+		$decoded = self::decodeBody((string)$response->getBody(), $associative, $response->getStatusCode());
+		return !$associative || is_array($decoded) ? $decoded : [];
 	}
 
 	private function toException(ResponseInterface $response): MatrixException {

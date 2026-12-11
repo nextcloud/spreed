@@ -9,10 +9,12 @@ declare(strict_types=1);
 namespace OCA\Talk\Matrix\Client;
 
 use OCA\Talk\Matrix\Client\Exception\MatrixException;
+use OCA\Talk\Matrix\Client\Exception\TransportException;
 use OCA\Talk\Matrix\Client\Model\Event;
 use OCA\Talk\Matrix\Client\Model\LoginResult;
 use OCA\Talk\Matrix\Client\Model\Member;
 use OCA\Talk\Matrix\Client\Model\SyncBatch;
+use OCA\Talk\Matrix\Client\Util\Canonical;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamInterface;
 
@@ -139,12 +141,47 @@ class Client {
 	 * @throws MatrixException
 	 */
 	public function sync(string $since, string $filterId, int $timeoutMs = 0): SyncBatch {
-		return SyncBatch::fromArray($this->transport->get(self::PREFIX . '/sync', [
+		$body = $this->transport->getBody(self::PREFIX . '/sync', [
 			'since' => $since !== '' ? $since : null,
 			'filter' => $filterId !== '' ? $filterId : null,
 			'timeout' => $timeoutMs,
 			'set_presence' => 'offline',
-		]));
+		]);
+		$raw = Transport::decodeBody($body);
+		$raw = is_array($raw) ? $raw : [];
+		return SyncBatch::fromArray($raw, self::canonicalVerificationStarts($raw, $body));
+	}
+
+	/**
+	 * The SAS commitment hashes the content of the verification start as
+	 * sent, so it is decoded again as object, only when there is one
+	 *
+	 * @param array<string, mixed> $raw
+	 * @return array<array-key, string> Canonical JSON of the contents, indexed by the position of the to-device event
+	 * @throws TransportException
+	 */
+	private static function canonicalVerificationStarts(array $raw, string $body): array {
+		$positions = [];
+		$events = is_array($raw['to_device']['events'] ?? null) ? $raw['to_device']['events'] : [];
+		foreach ($events as $position => $event) {
+			if (is_array($event) && ($event['type'] ?? null) === 'm.key.verification.start') {
+				$positions[] = $position;
+			}
+		}
+		if ($positions === []) {
+			return [];
+		}
+		$decoded = Transport::decodeBody($body, false);
+		$toDevice = $decoded instanceof \stdClass && ($decoded->to_device ?? null) instanceof \stdClass ? $decoded->to_device : null;
+		$events = $toDevice !== null && is_array($toDevice->events ?? null) ? $toDevice->events : [];
+		$canonical = [];
+		foreach ($positions as $position) {
+			$content = $events[$position]->content ?? null;
+			if ($content instanceof \stdClass) {
+				$canonical[$position] = Canonical::encode($content);
+			}
+		}
+		return $canonical;
 	}
 
 	/**
@@ -183,17 +220,17 @@ class Client {
 	 * Take one-time keys of devices to start Olm sessions with them
 	 *
 	 * @param array<string, array<string, string>> $devices Key algorithm indexed by user id and device id
-	 * @return array<string, array<string, array<string, mixed>>> Signed keys indexed by user id, device id and key id
+	 * @return array<string, array<string, array<string, \stdClass>>> Signed keys as objects (see {@see Util\Canonical}) indexed by user id, device id and key id
 	 * @throws MatrixException
 	 */
 	public function claimKeys(array $devices): array {
-		$response = $this->transport->post(self::PREFIX . '/keys/claim', ['one_time_keys' => $devices]);
+		$response = $this->transport->postForObject(self::PREFIX . '/keys/claim', ['one_time_keys' => $devices]);
 		$claimed = [];
-		foreach (is_array($response['one_time_keys'] ?? null) ? $response['one_time_keys'] : [] as $userId => $userDevices) {
-			foreach (is_array($userDevices) ? $userDevices : [] as $deviceId => $keys) {
-				if (is_array($keys)) {
-					$claimed[(string)$userId][(string)$deviceId] = $keys;
-				}
+		$oneTimeKeys = Canonical::objects($response->one_time_keys ?? null);
+		foreach ($oneTimeKeys as $userId => $userDevices) {
+			$userDeviceKeys = Canonical::objects($userDevices);
+			foreach ($userDeviceKeys as $deviceId => $keys) {
+				$claimed[$userId][$deviceId] = Canonical::objects($keys);
 			}
 		}
 		return $claimed;
@@ -203,20 +240,16 @@ class Client {
 	 * Device keys of users
 	 *
 	 * @param list<string> $userIds
-	 * @return array<string, array<string, array<string, mixed>>> Raw signed device keys indexed by user id and device id
+	 * @return array<string, array<string, \stdClass>> Signed device keys as objects (see {@see Util\Canonical}) indexed by user id and device id
 	 * @throws MatrixException
 	 */
 	public function queryKeys(array $userIds): array {
-		$response = $this->transport->post(self::PREFIX . '/keys/query', ['device_keys' => array_fill_keys($userIds, [])]);
+		$response = $this->transport->postForObject(self::PREFIX . '/keys/query', ['device_keys' => array_fill_keys($userIds, [])]);
 		$devices = [];
-		foreach (is_array($response['device_keys'] ?? null) ? $response['device_keys'] : [] as $userId => $userDevices) {
+		$deviceKeys = Canonical::objects($response->device_keys ?? null);
+		foreach ($deviceKeys as $userId => $userDevices) {
 			// Users without devices are included, users the homeserver could not query are not
-			$devices[(string)$userId] ??= [];
-			foreach (is_array($userDevices) ? $userDevices : [] as $deviceId => $keys) {
-				if (is_array($keys)) {
-					$devices[(string)$userId][(string)$deviceId] = $keys;
-				}
-			}
+			$devices[$userId] = Canonical::objects($userDevices);
 		}
 		return $devices;
 	}
@@ -224,18 +257,15 @@ class Client {
 	/**
 	 * A device and the master and self-signing keys of its user, to check whether the device is cross-signed
 	 *
-	 * @return array{device: ?array<string, mixed>, masterKey: ?array<string, mixed>, selfSigningKey: ?array<string, mixed>}
+	 * @return array{device: ?\stdClass, masterKey: ?\stdClass, selfSigningKey: ?\stdClass} Signed keys as objects, see {@see Util\Canonical}
 	 * @throws MatrixException
 	 */
 	public function getVerificationKeys(string $userId, string $deviceId): array {
-		$response = $this->transport->post(self::PREFIX . '/keys/query', ['device_keys' => [$userId => []]]);
-		$device = $response['device_keys'][$userId][$deviceId] ?? null;
-		$masterKey = $response['master_keys'][$userId] ?? null;
-		$selfSigningKey = $response['self_signing_keys'][$userId] ?? null;
+		$response = $this->transport->postForObject(self::PREFIX . '/keys/query', ['device_keys' => [$userId => []]]);
 		return [
-			'device' => is_array($device) ? $device : null,
-			'masterKey' => is_array($masterKey) ? $masterKey : null,
-			'selfSigningKey' => is_array($selfSigningKey) ? $selfSigningKey : null,
+			'device' => Canonical::objects(Canonical::objects($response->device_keys ?? null)[$userId] ?? null)[$deviceId] ?? null,
+			'masterKey' => Canonical::objects($response->master_keys ?? null)[$userId] ?? null,
+			'selfSigningKey' => Canonical::objects($response->self_signing_keys ?? null)[$userId] ?? null,
 		];
 	}
 

@@ -11,7 +11,9 @@ namespace OCA\Talk\Tests\php\Matrix\Client\Crypto;
 use OCA\Talk\Matrix\Client\Crypto\Base64;
 use OCA\Talk\Matrix\Client\Crypto\Keys;
 use OCA\Talk\Matrix\Client\Crypto\Verification\Emoji;
+use OCA\Talk\Matrix\Client\Crypto\Verification\Sas;
 use OCA\Talk\Matrix\Client\Crypto\Verification\SasVerification;
+use OCA\Talk\Matrix\Client\Util\Canonical;
 use Test\TestCase;
 
 class SasVerificationTest extends TestCase {
@@ -163,6 +165,30 @@ class SasVerificationTest extends TestCase {
 		$keyOfB = $b->takeOutgoing()[0]['content'];
 		$a->handle('m.key.verification.key', $tamperKeyOfB !== null ? $tamperKeyOfB($keyOfB) : $keyOfB, $lookupOfA);
 		return [$a, $b];
+	}
+
+	public function testCommitmentHashesTheStartAsSent(): void {
+		$keyA = Base64::encode(Keys::ed25519KeyPair()['public']);
+		$keyB = Base64::encode(Keys::ed25519KeyPair()['public']);
+		$lookup = static fn (string $device) => $device === 'DEVA' ? $keyA : ($device === 'DEVB' ? $keyB : null);
+		$a = SasVerification::request('txn1', '@alice:hs', 'DEVA', $keyA, 1000);
+		$a->takeOutgoing();
+		$a->handle('m.key.verification.ready', ['from_device' => 'DEVB', 'methods' => ['m.sas.v1'], 'transaction_id' => 'txn1'], $lookup);
+		// Another client adds a field the arrays cannot keep apart from an empty map
+		$content = $a->takeOutgoing()[0]['content'] + ['org.example.extra' => []];
+		$canonical = Canonical::encode(json_decode(json_encode($content, JSON_THROW_ON_ERROR), false, 512, JSON_THROW_ON_ERROR));
+		self::assertStringContainsString('"org.example.extra":[]', $canonical);
+
+		$b = new SasVerification('txn1', '@alice:hs', 'DEVB', $keyB, 1000);
+		$b->state = SasVerification::STATE_READY;
+		$b->handle('m.key.verification.start', $content, $lookup, $canonical);
+		$commitment = $b->takeOutgoing()[0]['content']['commitment'];
+		$a->handle('m.key.verification.accept', ['transaction_id' => 'txn1', 'key_agreement_protocol' => 'curve25519-hkdf-sha256', 'hash' => 'sha256', 'message_authentication_code' => 'hkdf-hmac-sha256.v2', 'short_authentication_string' => ['emoji'], 'commitment' => 'x'], $lookup);
+		$b->handle('m.key.verification.key', $a->takeOutgoing()[0]['content'], $lookup);
+		$publicKeyOfB = $b->takeOutgoing()[0]['content']['key'];
+
+		self::assertSame(Sas::commitment($publicKeyOfB, $canonical), $commitment);
+		self::assertNotSame(Sas::commitment($publicKeyOfB, Canonical::encode($content)), $commitment);
 	}
 
 	public function testKeyNotMatchingTheCommitmentCancels(): void {

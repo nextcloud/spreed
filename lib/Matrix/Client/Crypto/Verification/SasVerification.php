@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace OCA\Talk\Matrix\Client\Crypto\Verification;
 
 use OCA\Talk\Matrix\Client\Crypto\CryptoException;
+use OCA\Talk\Matrix\Client\Util\Canonical;
 use SensitiveParameter;
 
 /**
@@ -36,8 +37,8 @@ final class SasVerification {
 	private array $outgoing = [];
 	private Sas $sas;
 	private bool $weStarted = false;
-	/** @var array<string, mixed>|null */
-	private ?array $startContent = null;
+	/** Canonical JSON of the content of the start event, as the other device hashes it for the commitment */
+	private ?string $startContent = null;
 	private ?string $theirCommitment = null;
 	private ?string $theirPublicKey = null;
 	private bool $theirMacVerified = false;
@@ -82,8 +83,9 @@ final class SasVerification {
 	 * Feed an incoming to-device verification event of this transaction.
 	 * @param array<string, mixed> $content
 	 * @param callable(string $deviceId): ?string $deviceEd25519 resolves the other device's Ed25519 key (base64)
+	 * @param ?string $canonicalContent Canonical JSON of the content as sent, decoded as object, see {@see \OCA\Talk\Matrix\Client\Util\Canonical}
 	 */
-	public function handle(string $type, array $content, callable $deviceEd25519): void {
+	public function handle(string $type, array $content, callable $deviceEd25519, ?string $canonicalContent = null): void {
 		if ($this->state === self::STATE_DONE || $this->state === self::STATE_CANCELLED) {
 			return;
 		}
@@ -130,7 +132,7 @@ final class SasVerification {
 					$this->cancel('m.unknown_method', 'Unsupported MAC method');
 					return;
 				}
-				$this->startContent = $content;
+				$this->startContent = $canonicalContent ?? Canonical::encode($content);
 				$this->state = self::STATE_ACCEPTED;
 				$this->outgoing[] = ['type' => 'm.key.verification.accept', 'content' => [
 					'transaction_id' => $this->transactionId,
@@ -138,7 +140,7 @@ final class SasVerification {
 					'hash' => Sas::HASH,
 					'message_authentication_code' => Sas::MAC,
 					'short_authentication_string' => [Sas::SAS_EMOJI],
-					'commitment' => Sas::commitment($this->sas->getPublicKey(), $content),
+					'commitment' => Sas::commitment($this->sas->getPublicKey(), $this->startContent),
 				]];
 				break;
 
@@ -163,7 +165,7 @@ final class SasVerification {
 				$theirKey = (string)($content['key'] ?? '');
 				if ($this->weStarted) {
 					// Verify their commitment
-					if ($this->theirCommitment === null || !hash_equals(rtrim($this->theirCommitment, '='), rtrim(Sas::commitment($theirKey, (array)$this->startContent), '='))) {
+					if ($this->theirCommitment === null || !hash_equals(mb_rtrim($this->theirCommitment, '='), mb_rtrim(Sas::commitment($theirKey, (string)$this->startContent), '='))) {
 						$this->cancel('m.mismatched_commitment', 'Commitment mismatch');
 						return;
 					}
@@ -263,7 +265,7 @@ final class SasVerification {
 
 	private function sendStart(): void {
 		$this->weStarted = true;
-		$this->startContent = [
+		$content = [
 			'from_device' => $this->ourDeviceId,
 			'method' => 'm.sas.v1',
 			'transaction_id' => $this->transactionId,
@@ -272,8 +274,9 @@ final class SasVerification {
 			'message_authentication_codes' => [Sas::MAC],
 			'short_authentication_string' => [Sas::SAS_EMOJI],
 		];
+		$this->startContent = Canonical::encode($content);
 		$this->state = self::STATE_STARTED;
-		$this->outgoing[] = ['type' => 'm.key.verification.start', 'content' => $this->startContent];
+		$this->outgoing[] = ['type' => 'm.key.verification.start', 'content' => $content];
 	}
 
 	private function sasBytes(): string {
@@ -361,7 +364,7 @@ final class SasVerification {
 		$v->theirEd25519 = $d['theirEd'];
 		$v->cancelReason = $d['reason'];
 		$v->weStarted = (bool)$d['weStarted'];
-		$v->startContent = $d['start'];
+		$v->startContent = is_string($d['start'] ?? null) ? $d['start'] : null;
 		$v->theirCommitment = $d['commit'];
 		$v->theirPublicKey = $d['theirKey'];
 		$v->theirMacVerified = (bool)$d['theirMac'];
