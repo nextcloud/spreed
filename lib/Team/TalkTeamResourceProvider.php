@@ -8,25 +8,34 @@ declare(strict_types=1);
 
 namespace OCA\Talk\Team;
 
+use OCA\Talk\Config;
 use OCA\Talk\Exceptions\RoomNotFoundException;
 use OCA\Talk\Manager;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Participant;
 use OCA\Talk\Room;
 use OCA\Talk\Service\AvatarService;
+use OCA\Talk\Service\InvitationService;
 use OCA\Talk\Service\ParticipantService;
+use OCA\Talk\Service\RoomService;
 use OCP\IL10N;
 use OCP\IURLGenerator;
-use OCP\Teams\ITeamResourceProvider;
+use OCP\IUserManager;
+use OCP\Teams\ITeamOwnedResourceProvider;
+use OCP\Teams\TeamFolder;
 use OCP\Teams\TeamResource;
 
-class TalkTeamResourceProvider implements ITeamResourceProvider {
+class TalkTeamResourceProvider implements ITeamOwnedResourceProvider {
 	public function __construct(
 		private readonly ParticipantService $participantService,
 		private readonly Manager $manager,
+		private readonly Config $config,
 		private readonly AvatarService $avatarService,
+		private readonly InvitationService $invitationService,
+		private readonly RoomService $roomService,
 		private readonly IL10N $l10n,
 		private readonly IURLGenerator $urlGenerator,
+		private readonly IUserManager $userManager,
 	) {
 	}
 
@@ -96,5 +105,66 @@ class TalkTeamResourceProvider implements ITeamResourceProvider {
 		}
 
 		return [];
+	}
+
+	#[\Override]
+	public function getOwnedByTeam(string $teamId, string $userId, bool $isAdmin, ?TeamFolder $folder): array {
+		$rooms = $this->manager->getMultipleRoomsByObject(
+			Room::OBJECT_TYPE_TEAM,
+			$teamId,
+		);
+
+		$resources = [];
+		foreach ($rooms as $room) {
+			$url = $this->urlGenerator->linkToRouteAbsolute(
+				'spreed.page.showCall',
+				['token' => $room->getToken()]
+			);
+
+			$resources[] = new TeamResource(
+				$this,
+				$room->getToken(),
+				$room->getDisplayName($userId),
+				$url,
+				iconURL: $this->urlGenerator->linkToRouteAbsolute(
+					'spreed.avatar.getAvatar',
+					['apiVersion' => 'v1', 'token' => $room->getToken()]
+				),
+				referenceUrl: $url,
+			);
+		}
+
+		return $resources;
+	}
+
+	#[\Override]
+	public function canCreateResource(string $teamId, string $userId, bool $isAdmin, ?TeamFolder $folder): bool {
+		if (!$isAdmin) {
+			return false;
+		}
+
+		$user = $this->userManager->get($userId);
+		return !$this->config->isNotAllowedToCreateConversations($user);
+	}
+
+	#[\Override]
+	public function createResource(string $teamId, string $teamName, string $userId, bool $isAdmin, ?TeamFolder $folder): string {
+		$participants = ['teams' => [$teamId]];
+		$user = $this->userManager->get($userId);
+
+		$room = $this->roomService->createConversation(
+			Room::TYPE_GROUP,
+			$teamName,
+			$user,
+			Room::OBJECT_TYPE_TEAM,
+			$teamId,
+		);
+
+		$invitationList = $this->invitationService->validateInvitations($participants, $user, $room);
+		if ($invitationList->hasValidInvitations()) {
+			$this->participantService->addInvitationList($room, $invitationList, $user);
+		}
+
+		return $room->getToken();
 	}
 }
