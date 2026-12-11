@@ -23,51 +23,68 @@ namespace OCA\Talk\Matrix\Client\Util;
  * validations.
  */
 final class Canonical {
-	/** Stands in for NUL characters while JSON is decoded as objects, random so others cannot send it */
-	private static ?string $nul = null;
+	private const JSON_FLAGS = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_LINE_TERMINATORS | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR;
+
+	/**
+	 * Put in front of property names starting with NUL, which PHP objects
+	 * cannot have, and of those starting with itself, so it can be removed
+	 * again without guessing
+	 */
+	private const BYTE_STUFFING_PREFIX = "\x01";
 
 	/**
 	 * @throws \JsonException
 	 */
 	public static function encode(mixed $value): string {
-		return self::restoreNul(json_encode(self::sort($value), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_LINE_TERMINATORS | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR));
+		return self::write($value, false);
 	}
 
 	/**
 	 * Decode JSON with objects kept as objects
 	 *
-	 * PHP rejects properties whose name starts with a NUL character, which
-	 * arrays accept. Then NUL characters are decoded as a marker, which
-	 * {@see self::encode()}, {@see self::toArray()} and {@see self::objects()}
-	 * turn back into NUL, so signatures over such content stay valid.
+	 * Property names starting with NUL or {@see self::BYTE_STUFFING_PREFIX} get the
+	 * byte stuffing prefix in front; {@see self::encode()}, {@see self::toArray()},
+	 * and {@see self::objects()} remove it, so signatures over such content stay
+	 * valid. Read properties of the decoded objects only through them.
 	 *
 	 * @throws \JsonException
 	 */
 	public static function decodeObjects(string $json): mixed {
-		try {
-			return json_decode($json, false, 512, JSON_THROW_ON_ERROR);
-		} catch (\JsonException $e) {
-			self::$nul ??= 'nul' . bin2hex(random_bytes(16));
-			$replaced = preg_replace('/(?<!\\\\)((?:\\\\\\\\)*)\\\\u0000/', '$1' . self::$nul, $json);
-			if ($replaced === null || $replaced === $json) {
-				throw $e;
-			}
-			return json_decode($replaced, false, 512, JSON_THROW_ON_ERROR);
+		// Both can only appear escaped, JSON does not allow raw control characters
+		if (str_contains($json, '"\u0000') || str_contains($json, '"\u0001')) {
+			// Every string is matched in order, so a quote inside a string never starts one
+			// Regex: group all quoted strings from starting to closing " symbol: "(?:...")
+			// Regex: ignore all quotes and backslashes inside the quotes: [^"\\\\]
+			// Regex: match escaped values: \\\\. - double backslashes are necessary for PHP -> PCRE
+			// Regex: check if a colon follows: the : before )?/s
+			// JSON key / values are separated by colons. If a colon follows, the string
+			// inside the "" quotes is a field name and needs to be checked whether it has
+			// NULL values at the beginning, as these would be invalid PHP object fields.
+			// Values starting with NULL get byte stuffing in front, JSON methods would already fail
+			$json = preg_replace_callback('/"(?:[^"\\\\]|\\\\.)*+"(\s*:)?/s', static function (array $match): string {
+				$isName = ($match[1] ?? '') !== '';
+				$startsWithPrefixed = str_starts_with($match[0], '"\u0000') || str_starts_with($match[0], '"\u0001');
+				return $isName && $startsWithPrefixed ? '"\u0001' . mb_substr($match[0], 1) : $match[0];
+			}, $json) ?? throw new \JsonException('Property names could not be prepared: ' . preg_last_error_msg());
 		}
+		return json_decode($json, false, 512, JSON_THROW_ON_ERROR);
 	}
 
 	/**
 	 * Fields of a JSON object as an array, for reading
 	 *
 	 * @return array<array-key, mixed>
-	 * @throws \JsonException
 	 */
 	public static function toArray(array|\stdClass $value): array {
 		if (is_array($value)) {
 			return $value;
 		}
-		$decoded = json_decode(self::restoreNul(json_encode($value, JSON_THROW_ON_ERROR)), true, 512, JSON_THROW_ON_ERROR);
-		return is_array($decoded) ? $decoded : [];
+		$array = [];
+		$objects = get_object_vars($value);
+		foreach ($objects as $name => $field) {
+			$array[self::name($name)] = self::fieldToArray($field);
+		}
+		return $array;
 	}
 
 	/**
@@ -81,58 +98,83 @@ final class Canonical {
 			$values = get_object_vars($value);
 			foreach ($values as $name => $field) {
 				if ($field instanceof \stdClass) {
-					$objects[self::restoreNul((string)$name, "\0")] = $field;
+					$objects[self::name($name)] = $field;
 				}
 			}
 		}
 		return $objects;
 	}
 
-	/**
-	 * @param string $nul NUL as it should appear, escaped in JSON by default
-	 */
-	private static function restoreNul(string $value, string $nul = '\u0000'): string {
-		return self::$nul !== null ? str_replace(self::$nul, $nul, $value) : $value;
+	/** Property name as sent, without the prefix of {@see self::decodeObjects()} */
+	private static function name(int|string $name): string {
+		$name = (string)$name;
+		return str_starts_with($name, self::BYTE_STUFFING_PREFIX) ? mb_substr($name, mb_strlen(self::BYTE_STUFFING_PREFIX)) : $name;
+	}
+
+	private static function fieldToArray(mixed $field): mixed {
+		if ($field instanceof \stdClass) {
+			return self::toArray($field);
+		}
+		if (is_array($field)) {
+			return array_map(self::fieldToArray(...), $field);
+		}
+		return $field;
 	}
 
 	/**
 	 * @param bool $decodedAsObject Whether the value is part of JSON decoded as objects, then arrays are lists
+	 * @throws \JsonException
 	 */
-	private static function sort(mixed $value, bool $decodedAsObject = false): mixed {
+	private static function write(mixed $value, bool $decodedAsObject): string {
 		if ($value instanceof \JsonSerializable) {
 			$value = $value->jsonSerialize();
 		}
 		if ($value instanceof \stdClass) {
-			// Numeric keys would make the properties a list
-			$properties = get_object_vars($value);
-			uksort($properties, static fn (int|string $a, int|string $b): int => strcmp(self::restoreNul((string)$a, "\0"), self::restoreNul((string)$b, "\0")));
-			$map = new \stdClass();
-			foreach ($properties as $k => $v) {
-				$map->{$k} = self::sort($v, true);
+			$properties = [];
+			$values = get_object_vars($value);
+			foreach ($values as $name => $field) {
+				$properties[self::name($name)] = $field;
 			}
-			return $map;
+			return self::writeMap($properties, true);
 		}
 		if ($decodedAsObject && is_array($value)) {
-			return array_map(static fn (mixed $item): mixed => self::sort($item, true), array_values($value));
+			return '['
+				. implode(',', array_map(static fn (mixed $item): string => self::write($item, true), array_values($value)))
+				. ']';
 		}
-		if (!is_array($value)) {
-			if (is_float($value) && floor($value) === $value && abs($value) < PHP_INT_MAX) {
-				// Matrix canonical JSON forbids floats in signed content; integral floats are emitted as ints
-				return (int)$value;
+		if (is_array($value)) {
+			if ($value === []) {
+				// PHP cannot tell an empty list from an empty map; empty maps dominate in signed content
+				return '{}';
 			}
-			return $value;
+			if (array_is_list($value)) {
+				return '['
+					. implode(',', array_map(static fn (mixed $item): string => self::write($item, false), $value))
+					. ']';
+			}
+			return self::writeMap($value, false);
 		}
-		if ($value === []) {
-			// PHP cannot tell an empty list from an empty map; empty maps dominate in signed content
-			return new \stdClass();
+		if (is_float($value) && floor($value) === $value && abs($value) < PHP_INT_MAX) {
+			// Matrix canonical JSON forbids floats in signed content; integral floats are emitted as ints
+			$value = (int)$value;
 		}
-		if (array_is_list($value)) {
-			return array_map(self::sort(...), $value);
+		return json_encode($value, self::JSON_FLAGS);
+	}
+
+	/**
+	 * @param array<array-key, mixed> $map
+	 * @throws \JsonException
+	 */
+	private static function writeMap(array $map, bool $decodedAsObject): string {
+		ksort($map, SORT_STRING);
+		$members = [];
+		foreach ($map as $name => $field) {
+			$members[] = json_encode((string)$name, self::JSON_FLAGS)
+				. ':'
+				. self::write($field, $decodedAsObject);
 		}
-		ksort($value, SORT_STRING);
-		foreach ($value as $k => $v) {
-			$value[$k] = self::sort($v);
-		}
-		return $value;
+		return '{'
+			. implode(',', $members)
+			. '}';
 	}
 }

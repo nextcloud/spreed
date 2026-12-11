@@ -393,6 +393,16 @@ class PrimitivesTest extends TestCase {
 		self::assertSame("\0", Canonical::toArray($decoded)["\0x"]);
 	}
 
+	public function testDecodeObjectsKeepsPropertyNamesStartingWithThePrefix(): void {
+		$json = '{"\\u0000":1,"\\u0001":"\\u0001","\\u0001\\u0000":{"\\u0001x":[{"\\u0000y":"\\u0000"}]},"a\\"\\u0001":"\\u0001\\":"}';
+		$decoded = Canonical::decodeObjects($json);
+
+		self::assertSame($json, Canonical::encode($decoded), 'Only property names get the prefix, it is removed again and does not change the order');
+		self::assertSame(["\0" => 1, "\x01" => "\x01", "\x01\0" => ["\x01x" => [["\0y" => "\0"]]], "a\"\x01" => "\x01\":"], Canonical::toArray($decoded));
+		self::assertSame(["\x01\0"], array_keys(Canonical::objects($decoded)));
+		self::assertSame('{"\\u0000":1}', Canonical::encode(Canonical::decodeObjects("{ \"\\u0000\" \n : 1 }")), 'Whitespace before the colon');
+	}
+
 	public function testDeviceKeysAsObject(): void {
 		$account = Account::create();
 		$signed = json_decode(json_encode($account->deviceKeys('@u:hs', 'DEV'), JSON_THROW_ON_ERROR), false, 512, JSON_THROW_ON_ERROR);
