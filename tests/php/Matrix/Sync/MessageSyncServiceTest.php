@@ -20,6 +20,7 @@ use OCA\Talk\Matrix\Model\MatrixRoom;
 use OCA\Talk\Matrix\Service\MediaService;
 use OCA\Talk\Matrix\Sync\MessageSyncService;
 use OCA\Talk\Model\Attendee;
+use OCA\Talk\Model\Message;
 use OCA\Talk\Participant;
 use OCA\Talk\Room;
 use OCA\Talk\Service\AttachmentService;
@@ -242,15 +243,93 @@ class MessageSyncServiceTest extends TestCase {
 		self::assertNull($this->eventMaps['$emote']->getCiphertext());
 	}
 
-	public function testEncryptedReactionWithoutKeyIsSkipped(): void {
+	public function testEncryptedReactionWithoutKeyWaitsWithoutPlaceholder(): void {
 		$this->chatManager->expects(self::never())->method('sendMessage');
 
 		self::assertSame(0, $this->apply([self::event('$reaction', 'm.room.encrypted', [
 			'algorithm' => 'm.megolm.v1.aes-sha2',
 			'ciphertext' => 'abc',
+			'session_id' => 'session',
 			'm.relates_to' => ['rel_type' => 'm.annotation', 'event_id' => '$parent'],
 		])]));
-		self::assertArrayNotHasKey('$reaction', $this->eventMaps);
+		self::assertNotNull($this->eventMaps['$reaction']->getCiphertext());
+		self::assertNull($this->eventMaps['$reaction']->getCommentId());
+	}
+
+	public function testReactionIsAppliedOnceDecrypted(): void {
+		$this->comment(11);
+		$this->mapped('$parent', 11);
+		$this->mapped('$reaction', 0);
+		$eventMap = $this->eventMaps['$reaction'];
+		$eventMap->setCommentId(null);
+		$eventMap->setCiphertext('{}');
+		$this->reactionManager->expects(self::once())
+			->method('addReactionMessage')
+			->with($this->room, Attendee::ACTOR_MATRIX, '@bob:example.org', 'Bob', 11, '👍')
+			->willReturn($this->comment(12, ChatManager::VERB_REACTION));
+		$event = self::event('$reaction', 'm.room.encrypted', ['m.relates_to' => ['rel_type' => 'm.annotation', 'event_id' => '$parent', 'key' => '👍']])
+			->withDecryptedContent('m.reaction', [], 'session', 7, 'senderkey', true);
+
+		$this->service->applyDecrypted($this->room, $this->matrixRoom, $eventMap, $event, [], []);
+
+		self::assertNull($eventMap->getCiphertext());
+		self::assertSame(12, $eventMap->getCommentId(), 'A later redaction removes the reaction');
+	}
+
+	public function testEditIsAppliedOnceDecrypted(): void {
+		$original = $this->comment(11);
+		$this->mapped('$original', 11);
+		$this->mapped('$edit', 0);
+		$eventMap = $this->eventMaps['$edit'];
+		$eventMap->setCommentId(null);
+		$eventMap->setCiphertext('{}');
+		$this->chatManager->expects(self::once())
+			->method('editMessage')
+			->with($this->room, $original, self::anything(), self::anything(), 'Fixed typo')
+			->willReturn($this->comment(12, ChatManager::VERB_SYSTEM));
+		$this->chatManager->expects(self::never())->method('sendMessage');
+		$event = self::event('$edit', 'm.room.encrypted', ['m.relates_to' => ['rel_type' => 'm.replace', 'event_id' => '$original']])
+			->withDecryptedContent('m.room.message', [
+				'msgtype' => 'm.text',
+				'body' => '* Fixed typo',
+				'm.new_content' => ['msgtype' => 'm.text', 'body' => 'Fixed typo'],
+			], 'session', 7, 'senderkey', true);
+
+		$this->service->applyDecrypted($this->room, $this->matrixRoom, $eventMap, $event, [], []);
+	}
+
+	public function testDecryptedEditIsNoNewMessage(): void {
+		$original = $this->comment(11);
+		$this->mapped('$original', 11);
+		$this->chatManager->expects(self::never())->method('sendMessage');
+		$this->chatManager->expects(self::once())
+			->method('editMessage')
+			->with($this->room, $original, self::anything(), self::anything(), 'Fixed typo')
+			->willReturn($this->comment(12, ChatManager::VERB_SYSTEM));
+		$event = self::event('$edit', 'm.room.encrypted', ['m.relates_to' => ['rel_type' => 'm.replace', 'event_id' => '$original']])
+			->withDecryptedContent('m.room.message', [
+				'msgtype' => 'm.text',
+				'body' => '* Fixed typo',
+				'm.new_content' => ['msgtype' => 'm.text', 'body' => 'Fixed typo'],
+			], 'session', 7, 'senderkey', true);
+
+		self::assertSame(0, $this->apply([$event]));
+	}
+
+	public function testRelationInsideEncryptedPayloadIsIgnored(): void {
+		$this->comment(11);
+		$this->mapped('$original', 11);
+		$this->chatManager->expects(self::never())->method('editMessage');
+		$this->chatManager->expects(self::once())->method('sendMessage')->willReturn($this->comment(12));
+		$event = self::event('$message', 'm.room.encrypted', [])
+			->withDecryptedContent('m.room.message', [
+				'msgtype' => 'm.text',
+				'body' => 'Hidden edit',
+				'm.new_content' => ['msgtype' => 'm.text', 'body' => 'Hidden edit'],
+				'm.relates_to' => ['rel_type' => 'm.replace', 'event_id' => '$original'],
+			], 'session', 7, 'senderkey', true);
+
+		self::assertSame(1, $this->apply([$event]));
 	}
 
 	public function testDecryptedMessage(): void {
@@ -313,6 +392,21 @@ class MessageSyncServiceTest extends TestCase {
 		self::assertFalse($eventMap->getAuthenticated(), 'Decrypted with a forwarded or backed up key');
 	}
 
+	public function testEditedPlaceholderIsNotReplacedByDecryptedOriginal(): void {
+		$placeholder = $this->comment(11);
+		$placeholder->method('getMetaData')->willReturn([Message::METADATA_LAST_EDITED_TIME => 1791460800]);
+		$this->mapped('$secret', 11);
+		$eventMap = $this->eventMaps['$secret'];
+		$eventMap->setCiphertext('{}');
+		$this->chatManager->expects(self::never())->method('editMessage');
+		$this->commentsManager->expects(self::never())->method('save');
+		$event = self::event('$secret', 'm.room.encrypted', [])->withDecryptedContent('m.room.message', ['msgtype' => 'm.text', 'body' => 'Typo'], 'session', 7, 'senderkey', true);
+
+		$this->service->applyDecrypted($this->room, $this->matrixRoom, $eventMap, $event, [], []);
+
+		self::assertNull($eventMap->getCiphertext());
+	}
+
 	public function testPlaceholderIsReplacedByDecryptedAttachment(): void {
 		$placeholder = $this->comment(11);
 		$this->mapped('$secret', 11);
@@ -356,6 +450,45 @@ class MessageSyncServiceTest extends TestCase {
 		])]));
 	}
 
+	public function testCaptionEditOfAttachment(): void {
+		$original = $this->comment(11, ChatManager::VERB_OBJECT_SHARED, message: json_encode(['message' => 'file_shared', 'parameters' => ['fileId' => '42']]));
+		$this->mapped('$original', 11);
+		$this->chatManager->expects(self::once())
+			->method('editMessage')
+			->with($this->room, $original, self::anything(), self::anything(), 'A cat')
+			->willReturn($this->comment(12, ChatManager::VERB_SYSTEM));
+
+		$this->apply([self::event('$edit', 'm.room.message', [
+			'msgtype' => 'm.text',
+			'body' => '* A cat',
+			'm.new_content' => ['msgtype' => 'm.image', 'body' => 'A cat', 'filename' => 'cat.jpg', 'url' => 'mxc://example.org/abc'],
+			'm.relates_to' => ['rel_type' => 'm.replace', 'event_id' => '$original'],
+		])]);
+	}
+
+	public function testRemovedCaptionAndEditOfLocationAreIgnored(): void {
+		$this->comment(11, ChatManager::VERB_OBJECT_SHARED, message: json_encode(['message' => 'file_shared', 'parameters' => ['fileId' => '42']]));
+		$this->mapped('$file', 11);
+		$this->comment(12, ChatManager::VERB_OBJECT_SHARED, message: json_encode(['message' => 'object_shared', 'parameters' => ['objectType' => 'geo-location']]));
+		$this->mapped('$location', 12);
+		$this->chatManager->expects(self::never())->method('editMessage');
+
+		$this->apply([
+			self::event('$edit1', 'm.room.message', [
+				'msgtype' => 'm.text',
+				'body' => '* cat.jpg',
+				'm.new_content' => ['msgtype' => 'm.image', 'body' => 'cat.jpg', 'filename' => 'cat.jpg', 'url' => 'mxc://example.org/abc'],
+				'm.relates_to' => ['rel_type' => 'm.replace', 'event_id' => '$file'],
+			]),
+			self::event('$edit2', 'm.room.message', [
+				'msgtype' => 'm.text',
+				'body' => '* Home',
+				'm.new_content' => ['msgtype' => 'm.location', 'body' => 'Home', 'geo_uri' => 'geo:1,2'],
+				'm.relates_to' => ['rel_type' => 'm.replace', 'event_id' => '$location'],
+			]),
+		]);
+	}
+
 	public function testEditOfOtherSenderIsIgnored(): void {
 		$this->comment(11);
 		$this->mapped('$original', 11, '@alice:example.org');
@@ -393,6 +526,38 @@ class MessageSyncServiceTest extends TestCase {
 			->willReturn($this->comment(12, ChatManager::VERB_SYSTEM));
 
 		$this->apply([self::event('$redaction', 'm.room.redaction', [], '@bob:example.org', '$original')]);
+	}
+
+	public function testRedactionOfEncryptedMessageDropsCiphertext(): void {
+		$this->comment(11);
+		$this->mapped('$secret', 11);
+		$eventMap = $this->eventMaps['$secret'];
+		$eventMap->setCiphertext('{}');
+		$updated = [];
+		$this->eventMapMapper->method('update')->willReturnCallback(static function (EventMap $entity) use (&$updated): EventMap {
+			$updated[] = $entity;
+			return $entity;
+		});
+		$this->chatManager->method('deleteMessage')->willReturn($this->comment(12, ChatManager::VERB_SYSTEM));
+
+		$this->apply([self::event('$redaction', 'm.room.redaction', [], '@bob:example.org', '$secret')]);
+
+		self::assertNull($eventMap->getCiphertext());
+		self::assertContains($eventMap, $updated, 'The cleared ciphertext is stored');
+	}
+
+	public function testDeletedPlaceholderIsNotReplacedByDecryptedMessage(): void {
+		$this->comment(11, ChatManager::VERB_MESSAGE_DELETED);
+		$this->mapped('$secret', 11);
+		$eventMap = $this->eventMaps['$secret'];
+		$eventMap->setCiphertext('{}');
+		$this->chatManager->expects(self::never())->method('editMessage');
+		$this->commentsManager->expects(self::never())->method('save');
+		$event = self::event('$secret', 'm.room.encrypted', [])->withDecryptedContent('m.room.message', ['msgtype' => 'm.text', 'body' => 'Secret'], 'session', 7, 'senderkey', true);
+
+		$this->service->applyDecrypted($this->room, $this->matrixRoom, $eventMap, $event, [], []);
+
+		self::assertNull($eventMap->getCiphertext());
 	}
 
 	public function testRedactionOfReaction(): void {

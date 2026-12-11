@@ -23,6 +23,7 @@ use OCA\Talk\Matrix\Model\MatrixMember;
 use OCA\Talk\Matrix\Model\MatrixRoom;
 use OCA\Talk\Matrix\Service\MediaService;
 use OCA\Talk\Model\Attendee;
+use OCA\Talk\Model\Message;
 use OCA\Talk\Model\Thread;
 use OCA\Talk\Participant;
 use OCA\Talk\Room;
@@ -73,10 +74,6 @@ class MessageSyncService {
 			}
 
 			$isEncrypted = $event->type === 'm.room.encrypted';
-			if ($isEncrypted && in_array($event->getRelationType(), ['m.annotation', 'm.replace'], true)) {
-				// ponytail: reactions and edits are skipped until their key is there, they are not applied later
-				continue;
-			}
 			if ($this->isReplay($matrixRoom, $event)) {
 				continue;
 			}
@@ -98,6 +95,10 @@ class MessageSyncService {
 				$eventMap->setAuthenticated($event->authenticated);
 			}
 			if (!$this->eventMapMapper->insertIfNew($eventMap)) {
+				continue;
+			}
+			if ($isEncrypted && in_array($event->getRelationType(), ['m.annotation', 'm.replace'], true)) {
+				// Reactions and edits get no placeholder, they are applied once the key arrives
 				continue;
 			}
 
@@ -200,8 +201,13 @@ class MessageSyncService {
 		$eventMap->setCiphertext(null);
 		$this->eventMapMapper->update($eventMap);
 
+		if ($eventMap->getCommentId() === null) {
+			$this->applyDecryptedRelation($room, $matrixRoom, $eventMap, $event, $accounts);
+			return;
+		}
+
 		$comment = $this->getComment($eventMap);
-		if ($comment === null || !in_array($event->type, ['m.room.message', 'm.sticker'], true)) {
+		if ($comment === null || $comment->getVerb() !== ChatManager::VERB_MESSAGE || !in_array($event->type, ['m.room.message', 'm.sticker'], true)) {
 			return;
 		}
 
@@ -215,6 +221,10 @@ class MessageSyncService {
 			return;
 		}
 
+		if (isset(($comment->getMetaData() ?? [])[Message::METADATA_LAST_EDITED_TIME])) {
+			// An edit was decrypted first and already replaced the placeholder with newer text
+			return;
+		}
 		$message = mb_substr($this->convertMessage($event, $members, $accounts), 0, ChatManager::MAX_CHAT_LENGTH);
 		if (trim($message) === '') {
 			return;
@@ -230,6 +240,32 @@ class MessageSyncService {
 		}
 		// An edit, so open chats update the message and mentions notify
 		$this->chatManager->editMessage($room, $comment, $participant, $this->timeFactory->getDateTime(), $message);
+	}
+
+	/**
+	 * Apply a reaction or edit that had no placeholder while it waited for its key
+	 *
+	 * @param array<string, Account> $accounts
+	 */
+	protected function applyDecryptedRelation(Room $room, MatrixRoom $matrixRoom, EventMap $eventMap, Event $event, array $accounts): void {
+		[$actorType, $actorId] = isset($accounts[$event->sender])
+			? [Attendee::ACTOR_USERS, $accounts[$event->sender]->getUserId()]
+			: [Attendee::ACTOR_MATRIX, $event->sender];
+		try {
+			$comment = match (true) {
+				$event->type === 'm.reaction' => $this->applyReaction($room, $matrixRoom, $event, $actorType, $actorId),
+				$event->type === 'm.room.message' && $event->getRelationType() === 'm.replace' => $this->applyEdit($room, $matrixRoom, $event, $actorType, $actorId),
+				default => null,
+			};
+		} catch (\Throwable $e) {
+			$this->logger->warning('Matrix event ' . $event->eventId . ' could not be mirrored', ['exception' => $e]);
+			return;
+		}
+		if ($comment !== null) {
+			// Kept so a later redaction can remove the reaction
+			$eventMap->setCommentId((int)$comment->getId());
+			$this->eventMapMapper->update($eventMap);
+		}
 	}
 
 	/**
@@ -287,9 +323,8 @@ class MessageSyncService {
 			}
 		}
 
-		// With a file name the body is the caption
 		$fileName = is_string($event->content['filename'] ?? null) ? mb_trim($event->content['filename']) : '';
-		$caption = $fileName !== '' && $fileName !== $body ? $body : '';
+		$caption = $this->getCaption($event);
 		$name = $fileName !== '' ? $fileName : $body;
 		$name = $name !== '' ? mb_substr($name, 0, 127) : $this->l->t('Attachment');
 
@@ -306,6 +341,15 @@ class MessageSyncService {
 		return json_encode(['message' => 'file_shared', 'parameters' => ['fileId' => (string)$node->getId(), 'metaData' => $metaData]], JSON_THROW_ON_ERROR);
 	}
 
+	/**
+	 * With a file name the body of an attachment is the caption
+	 */
+	protected function getCaption(Event $event): string {
+		$body = mb_trim($event->getBody());
+		$fileName = is_string($event->content['filename'] ?? null) ? mb_trim($event->content['filename']) : '';
+		return $fileName !== '' && $fileName !== $body ? $body : '';
+	}
+
 	protected function applyEdit(Room $room, MatrixRoom $matrixRoom, Event $event, string $actorType, string $actorId): ?IComment {
 		$target = $this->getEventMap($matrixRoom, $event->getRelatedEventId());
 		$newContent = is_array($event->content['m.new_content'] ?? null) ? $event->content['m.new_content'] : null;
@@ -316,11 +360,20 @@ class MessageSyncService {
 
 		$comment = $this->getComment($target);
 		$participant = $this->getParticipant($room, $actorType, $actorId);
-		if ($comment === null || $participant === null || $comment->getVerb() !== ChatManager::VERB_MESSAGE) {
+		if ($comment === null || $participant === null || !in_array($comment->getVerb(), [ChatManager::VERB_MESSAGE, ChatManager::VERB_OBJECT_SHARED], true)) {
 			return null;
 		}
 
 		$replacement = new Event($event->eventId, 'm.room.message', $event->sender, $newContent);
+		if ($comment->getVerb() === ChatManager::VERB_OBJECT_SHARED) {
+			// Only the caption of a shared file can be edited, removing it is not supported in Talk
+			$caption = $this->getCaption($replacement);
+			$shared = json_decode($comment->getMessage(), true);
+			if ($caption === '' || !is_array($shared) || ($shared['message'] ?? null) !== 'file_shared') {
+				return null;
+			}
+			return $this->chatManager->editMessage($room, $comment, $participant, $this->getDateTime($event), mb_substr($caption, 0, ChatManager::MAX_CHAT_LENGTH));
+		}
 		$message = $this->convertMessage($replacement, [], []);
 		if (trim($message) === '') {
 			return null;
@@ -351,6 +404,11 @@ class MessageSyncService {
 		if ($target->getSender() !== $event->sender && !$matrixRoom->getPowerLevelsModel()->canRedact($event->sender)) {
 			// The homeserver also delivers redactions of other users' events that clients must not apply without the redact power level
 			return null;
+		}
+		if ($target->getCiphertext() !== null) {
+			// A key that arrives later must not bring the deleted message back
+			$target->setCiphertext(null);
+			$this->eventMapMapper->update($target);
 		}
 		$comment = $this->getComment($target);
 		if ($comment === null) {

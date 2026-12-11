@@ -40,6 +40,11 @@ final class Event {
 	 * @param array<string, mixed> $content
 	 */
 	public function withDecryptedContent(string $type, array $content, string $megolmSession, int $megolmIndex, string $megolmSenderKey, bool $authenticated): self {
+		// The relation stays unencrypted so servers can aggregate it, a relation inside the encrypted payload is ignored
+		unset($content['m.relates_to']);
+		if (isset($this->content['m.relates_to'])) {
+			$content['m.relates_to'] = $this->content['m.relates_to'];
+		}
 		return new self($this->eventId, $type, $this->sender, $content, $this->stateKey, $this->originServerTs, $this->redacts, $megolmSession, $megolmIndex, $megolmSenderKey, $authenticated);
 	}
 
