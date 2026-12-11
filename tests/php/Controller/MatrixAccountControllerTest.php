@@ -10,7 +10,10 @@ namespace OCA\Talk\Tests\php\Controller;
 
 use OCA\Talk\Controller\MatrixAccountController;
 use OCA\Talk\Matrix\Client\Client;
+use OCA\Talk\Matrix\Client\Crypto\Base64;
 use OCA\Talk\Matrix\Client\Crypto\CryptoException;
+use OCA\Talk\Matrix\Client\Crypto\Keys;
+use OCA\Talk\Matrix\Client\Crypto\Verification\Emoji;
 use OCA\Talk\Matrix\Client\Crypto\Verification\SasVerification;
 use OCA\Talk\Matrix\Client\Exception\RateLimitedException;
 use OCA\Talk\Matrix\Model\Account;
@@ -22,6 +25,7 @@ use OCA\Talk\Matrix\Sync\SyncService;
 use OCP\AppFramework\Http;
 use OCP\IUser;
 use OCP\IUserSession;
+use OCP\L10N\IFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use Test\TestCase;
@@ -49,6 +53,8 @@ class MatrixAccountControllerTest extends TestCase {
 		$this->verificationService = $this->createMock(VerificationService::class);
 		$this->syncService = $this->createMock(SyncService::class);
 		$this->roomSyncService = $this->createMock(RoomSyncService::class);
+		$l10nFactory = $this->createMock(IFactory::class);
+		$l10nFactory->method('getUserLanguage')->with($user)->willReturn('de');
 
 		$arguments = [];
 		foreach ((new \ReflectionClass(MatrixAccountController::class))->getConstructor()->getParameters() as $parameter) {
@@ -60,6 +66,7 @@ class MatrixAccountControllerTest extends TestCase {
 				VerificationService::class => $this->verificationService,
 				SyncService::class => $this->syncService,
 				RoomSyncService::class => $this->roomSyncService,
+				IFactory::class => $l10nFactory,
 				default => $this->createMock((string)$parameter->getType()),
 			};
 		}
@@ -130,6 +137,25 @@ class MatrixAccountControllerTest extends TestCase {
 		$this->syncService->expects(self::never())->method('syncAccount');
 
 		self::assertSame(['state' => SasVerification::STATE_CANCELLED, 'emoji' => [], 'reason' => 'Cancelled by the user'], $this->controller->getVerification()->getData());
+	}
+
+	public function testVerificationEmojiInTheLanguageOfTheUser(): void {
+		$keyA = Base64::encode(Keys::ed25519KeyPair()['public']);
+		$keyB = Base64::encode(Keys::ed25519KeyPair()['public']);
+		$lookup = static fn (string $device): ?string => $device === 'DEVA' ? $keyA : ($device === 'DEVB' ? $keyB : null);
+		$talk = SasVerification::request('t', '@alice:hs', 'DEVA', $keyA, 1);
+		$talk->takeOutgoing();
+		$other = new SasVerification('t', '@alice:hs', 'DEVB', $keyB, 1);
+		$other->state = SasVerification::STATE_READY;
+		$talk->handle('m.key.verification.ready', ['from_device' => 'DEVB', 'methods' => ['m.sas.v1']], $lookup);
+		$other->handle('m.key.verification.start', $talk->takeOutgoing()[0]['content'], $lookup);
+		$talk->handle('m.key.verification.accept', $other->takeOutgoing()[0]['content'], $lookup);
+		$other->handle('m.key.verification.key', $talk->takeOutgoing()[0]['content'], $lookup);
+		$talk->handle('m.key.verification.key', $other->takeOutgoing()[0]['content'], $lookup);
+		self::assertSame(SasVerification::STATE_KEYS_EXCHANGED, $talk->state);
+		$this->verificationService->method('get')->willReturn($talk);
+
+		self::assertSame(Emoji::translate($talk->emoji(), 'de'), $this->controller->getVerification()->getData()['emoji']);
 	}
 
 	public function testGetWithoutVerification(): void {
