@@ -293,7 +293,8 @@
                                     "summary-threshold",
                                     "style",
                                     "matterbridge-enabled",
-                                    "mobile-preload-chat"
+                                    "mobile-preload-chat",
+                                    "moderators-edit-messages"
                                 ],
                                 "properties": {
                                     "max-length": {
@@ -340,6 +341,10 @@
                                     "mobile-preload-chat": {
                                         "type": "boolean",
                                         "description": "Whether mobile clients should preload the chat messages of conversations"
+                                    },
+                                    "moderators-edit-messages": {
+                                        "type": "boolean",
+                                        "description": "Whether moderators can edit chat messages of other participants"
                                     }
                                 }
                             },
