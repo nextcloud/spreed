@@ -10,6 +10,7 @@ namespace OCA\Talk\Controller;
 
 use OCA\Talk\Config;
 use OCA\Talk\Matrix\Client\Crypto\CryptoException;
+use OCA\Talk\Matrix\Client\Crypto\Verification\Emoji;
 use OCA\Talk\Matrix\Client\Crypto\Verification\SasVerification;
 use OCA\Talk\Matrix\Client\Exception\ForbiddenException;
 use OCA\Talk\Matrix\Client\Exception\MatrixException;
@@ -34,6 +35,7 @@ use OCP\AppFramework\OCSController;
 use OCP\IRequest;
 use OCP\IUser;
 use OCP\IUserSession;
+use OCP\L10N\IFactory;
 
 /**
  * @psalm-import-type TalkMatrixAccount from \OCA\Talk\ResponseDefinitions
@@ -57,6 +59,7 @@ class MatrixAccountController extends OCSController {
 		private readonly VerificationService $verificationService,
 		private readonly SyncService $syncService,
 		private readonly RoomSyncService $roomSyncService,
+		private readonly IFactory $l10nFactory,
 	) {
 		parent::__construct($appName, $request);
 	}
@@ -428,7 +431,7 @@ class MatrixAccountController extends OCSController {
 		$showEmoji = in_array($verification->state, [SasVerification::STATE_KEYS_EXCHANGED, SasVerification::STATE_MAC_SENT], true);
 		return [
 			'state' => $verification->state,
-			'emoji' => $showEmoji ? $verification->emoji() : [],
+			'emoji' => $showEmoji ? Emoji::translate($verification->emoji(), $this->l10nFactory->getUserLanguage($this->userSession->getUser())) : [],
 			'reason' => $verification->cancelReason,
 		];
 	}
