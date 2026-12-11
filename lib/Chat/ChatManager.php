@@ -704,6 +704,7 @@ class ChatManager {
 
 		$this->referenceManager->invalidateCache($chat->getToken());
 
+		/** @psalm-suppress ExpensiveMethodCall Deleting a message is a rare user action */
 		$this->unreadCountCache->clear($chat->getId() . '-');
 
 		if ($chat->getLastPinnedId() === $messageId) {
