@@ -7,7 +7,7 @@ import { encodePath } from '@nextcloud/paths'
 import { generateRemoteUrl, getBaseUrl, imagePath } from '@nextcloud/router'
 import { getUploader } from '@nextcloud/upload'
 import { canView, getViewer } from '@nextcloud/viewer'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import NcButton from '@nextcloud/vue/components/NcButton'
@@ -589,6 +589,7 @@ describe('FilePreview.vue', () => {
 		beforeEach(() => {
 			props.isUploadEditor = true
 		})
+
 		test('emits event when clicking remove button when inside upload editor', async () => {
 			const wrapper = mountFilePreview()
 
@@ -607,6 +608,55 @@ describe('FilePreview.vue', () => {
 			await wrapper.trigger('keydown.enter')
 
 			expect(wrapper.emitted().removeFile).toBeUndefined()
+		})
+
+		test('opens the staged files in the Viewer when clicking the preview', async () => {
+			const stagedFile = new File(['content'], 'test.jpg', { type: 'image/jpeg' })
+			props.file.uploadId = 'upload-id'
+			props.referenceId = 'reference-id'
+			canView.mockReturnValue(true)
+			window.URL.createObjectURL.mockReturnValue('blob:https://localhost/staged')
+			vi.spyOn(uploadStore, 'getInitialisedUploads').mockReturnValue([
+				['0', { file: stagedFile, status: 'initialised', temporaryMessage: { referenceId: 'reference-id' } }],
+			])
+
+			const wrapper = mountFilePreview()
+
+			await wrapper.find('img').trigger('load')
+			await wrapper.trigger('click')
+
+			expect(uploadStore.getInitialisedUploads).toHaveBeenCalledWith('upload-id')
+			const [nodes, node] = getViewer().open.mock.calls[0]
+			expect(nodes).toHaveLength(1)
+			expect(node).toBe(nodes[0])
+			expect(node.displayname).toBe('test.jpg')
+			expect(node.source).toBe('blob:https://localhost/staged')
+		})
+
+		test('revokes on close only the object URLs it created', async () => {
+			props.file.uploadId = 'upload-id'
+			props.referenceId = 'reference-id'
+			canView.mockReturnValue(true)
+			window.URL.createObjectURL.mockReturnValue('blob:https://localhost/created')
+			vi.spyOn(uploadStore, 'getLocalUrl').mockImplementation((referenceId) => {
+				return referenceId === 'reference-id' ? 'blob:https://localhost/store' : undefined
+			})
+			vi.spyOn(uploadStore, 'getInitialisedUploads').mockReturnValue([
+				['0', { file: new File(['a'], 'a.jpg', { type: 'image/jpeg' }), status: 'initialised', temporaryMessage: { referenceId: 'reference-id' } }],
+				['1', { file: new File(['b'], 'b.jpg', { type: 'image/jpeg' }), status: 'initialised', temporaryMessage: { referenceId: 'other-reference-id' } }],
+			])
+
+			const wrapper = mountFilePreview()
+			await wrapper.trigger('click')
+			await flushPromises()
+
+			const session = await getViewer().open.mock.results[0].value
+			const [event, onClose] = session.addEventListener.mock.calls[0]
+			expect(event).toBe('close')
+			onClose()
+
+			expect(window.URL.revokeObjectURL).toHaveBeenCalledTimes(1)
+			expect(window.URL.revokeObjectURL).toHaveBeenCalledWith('blob:https://localhost/created')
 		})
 	})
 })

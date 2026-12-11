@@ -17,7 +17,7 @@
 		}"
 		v-bind="filePreviewBinding"
 		@click.exact="handleClick"
-		@keydown.enter="handleClick">
+		@keydown.enter.self="handleClick">
 		<span
 			:title="sanitizedFileName"
 			class="image-container"
@@ -63,6 +63,9 @@
 						:class="{ 'file-preview__progress--pending': !uploadProgress }"
 						type="circular"
 						:value="uploadProgress || 30" />
+					<span v-if="canViewStaged" class="staged-preview-button">
+						<IconEyeOutline :size="20" fillColor="#ffffff" />
+					</span>
 					<span
 						v-if="fileSizeLabel"
 						class="file-preview__size"
@@ -119,6 +122,7 @@ import IconEyeOutline from 'vue-material-design-icons/EyeOutline.vue'
 import IconPlayCircleOutline from 'vue-material-design-icons/PlayCircleOutline.vue'
 import TransitionWrapper from '../../../../UIShared/TransitionWrapper.vue'
 import AudioPlayer from './AudioPlayer.vue'
+import { canViewStagedFile, useStagedFileViewer } from '../../../../../composables/useStagedFileViewer.ts'
 import { getFileEtag, useViewer } from '../../../../../composables/useViewer.ts'
 import { SHARED_ITEM } from '../../../../../constants.ts'
 import { getTalkConfig } from '../../../../../services/CapabilitiesManager.ts'
@@ -214,11 +218,13 @@ export default {
 
 	setup() {
 		const { openViewer, canOpenInViewer } = useViewer('talk')
+		const { openStagedFileViewer } = useStagedFileViewer()
 		const sharedItemsStore = useSharedItemsStore()
 
 		return {
 			openViewer,
 			canOpenInViewer,
+			openStagedFileViewer,
 			sharedItemsStore,
 			actorStore: useActorStore(),
 			uploadStore: useUploadStore(),
@@ -270,7 +276,8 @@ export default {
 		},
 
 		fileMetaLabel() {
-			const size = parseInt(this.file.size, 10)
+			// Uploading files carry no size parameter, take it from the File object
+			const size = parseInt(this.file.size, 10) || this.file.file?.size
 			const sizeLabel = size ? formatFileSize(size, true) : ''
 			return [this.fileExtension.slice(1).toUpperCase(), sizeLabel].filter(Boolean).join(' · ')
 		},
@@ -531,6 +538,10 @@ export default {
 			return !!this.uploadStore.uploads[this.file.uploadId]?.uploadLink
 		},
 
+		canViewStaged() {
+			return this.isUploadEditor && !!this.uploadFile && canViewStagedFile(this.uploadFile.file)
+		},
+
 		upload() {
 			return this.uploadManager?.queue.find((item) => item._source.includes(this.uploadFile?.sharePath))
 		},
@@ -621,6 +632,7 @@ export default {
 
 		handleClick(event) {
 			if (this.isUploadEditor) {
+				this.openStagedFileViewer(this.file.uploadId, this.referenceId)
 				return
 			}
 
@@ -679,6 +691,10 @@ export default {
 
 		.remove-file {
 			visibility: visible;
+		}
+
+		.image-container .staged-preview-button {
+			opacity: 1;
 		}
 
 		.image-container:has(.file-preview__image.media) {
@@ -768,7 +784,8 @@ export default {
 		border-radius: var(--border-radius);
 
 		// Classified: signal that the hidden preview is clickable (not failed)
-		.classified-preview-button {
+		.classified-preview-button,
+		.staged-preview-button {
 			position: absolute;
 			top: 50%;
 			inset-inline-start: 50%;
@@ -783,6 +800,15 @@ export default {
 			opacity: 0.9;
 			z-index: 1;
 			transition: opacity 250ms ease-in-out;
+		}
+
+		// Staged: shown on hover (always on touch), a click opens the preview
+		.staged-preview-button {
+			opacity: 0;
+
+			@media (hover: none) {
+				opacity: 1;
+			}
 		}
 
 		&:has(.classified-preview-button) {
