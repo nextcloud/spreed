@@ -2561,6 +2561,8 @@ export type components = {
                     "matterbridge-enabled": boolean;
                     /** @description Whether mobile clients should preload the chat messages of conversations */
                     "mobile-preload-chat": boolean;
+                    /** @description Whether moderators can edit chat messages of other participants */
+                    "moderators-edit-messages": boolean;
                 };
                 conversations: {
                     /** @description Whether the user can create conversations */

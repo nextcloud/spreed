@@ -1593,6 +1593,7 @@ class ChatController extends AEnvironmentAwareOCSController {
 				|| $this->room->getType() === Room::TYPE_ONE_TO_ONE_FORMER);
 		if (!($isOwnMessage || $isBotInOneToOne)
 			&& (!$this->participant->hasModeratorPermissions(false)
+				|| !$this->appConfig->getAppValueBool(Config::MODERATORS_EDIT_MESSAGES)
 				|| $this->room->getType() === Room::TYPE_ONE_TO_ONE
 				|| $this->room->getType() === Room::TYPE_ONE_TO_ONE_FORMER)) {
 			// Actor is not a moderator or not the owner of the message

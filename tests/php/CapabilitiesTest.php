@@ -158,6 +158,7 @@ class CapabilitiesTest extends TestCase {
 				['default_attachments_allow_edit', false],
 				['default_attachments_original_quality', false],
 				['mobile_preload_chat', true],
+				['moderators_edit_messages', true],
 				['sip_bridge_dialout', false],
 				['sip_bridge_dialout_anonymous', false],
 				['federation_enabled', false],
@@ -254,6 +255,7 @@ class CapabilitiesTest extends TestCase {
 						'style' => 'split',
 						'matterbridge-enabled' => false,
 						'mobile-preload-chat' => true,
+						'moderators-edit-messages' => true,
 					],
 					'conversations' => [
 						'can-create' => false,
@@ -411,6 +413,7 @@ class CapabilitiesTest extends TestCase {
 				['sip_bridge_dialout_anonymous', false],
 				['enable_matterbridge', false],
 				['mobile_preload_chat', true],
+				['moderators_edit_messages', true],
 				['federation_enabled', false],
 				['federation_incoming_enabled', true],
 				['federation_outgoing_enabled', true],
@@ -512,6 +515,7 @@ class CapabilitiesTest extends TestCase {
 						'style' => 'split',
 						'matterbridge-enabled' => false,
 						'mobile-preload-chat' => true,
+						'moderators-edit-messages' => true,
 					],
 					'conversations' => [
 						'can-create' => $canCreate,

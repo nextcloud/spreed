@@ -928,6 +928,8 @@ namespace OCA\Talk;
  *             matterbridge-enabled: bool,
  *             // Whether mobile clients should preload the chat messages of conversations
  *             mobile-preload-chat: bool,
+ *             // Whether moderators can edit chat messages of other participants
+ *             moderators-edit-messages: bool,
  *         },
  *         conversations: array{
  *             // Whether the user can create conversations
