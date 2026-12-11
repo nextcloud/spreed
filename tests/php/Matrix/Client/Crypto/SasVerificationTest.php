@@ -14,6 +14,7 @@ use OCA\Talk\Matrix\Client\Crypto\Verification\Emoji;
 use OCA\Talk\Matrix\Client\Crypto\Verification\Sas;
 use OCA\Talk\Matrix\Client\Crypto\Verification\SasVerification;
 use OCA\Talk\Matrix\Client\Util\Canonical;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Test\TestCase;
 
 class SasVerificationTest extends TestCase {
@@ -21,7 +22,49 @@ class SasVerificationTest extends TestCase {
 		// 6 bytes are 7 six-bit indices: 0b000000 000001 000010 000011 000100 000101 000110
 		$emoji = Emoji::fromSasBytes("\x00\x10\x83\x10\x51\x87");
 		self::assertSame(['Dog', 'Cat', 'Lion', 'Horse', 'Unicorn', 'Pig', 'Elephant'], array_column($emoji, 'name'));
-		self::assertCount(64, Emoji::TABLE);
+		self::assertSame([0, 1, 2, 3, 4, 5, 6], array_column($emoji, 'number'));
+		self::assertSame('🐶', $emoji[0]['emoji']);
+	}
+
+	public function testEmojiTableOfTheSpecification(): void {
+		$table = Emoji::table();
+		self::assertCount(64, $table);
+		self::assertSame(range(0, 63), array_column($table, 'number'), 'Positions are the numbers');
+		self::assertSame(['🐶', 'Dog'], [$table[0]['emoji'], $table[0]['description']]);
+		self::assertSame(['📌', 'Pin'], [$table[63]['emoji'], $table[63]['description']]);
+	}
+
+	public static function dataEmojiName(): array {
+		return [
+			'exact' => ['de', 'Hund'],
+			'exact with region' => ['pt_BR', 'Cachorro'],
+			'region falls back to the language' => ['de_DE', 'Hund'],
+			'Portugal' => ['pt_PT', 'Cão'],
+			'Norwegian' => ['nb', 'Hund'],
+			'simplified Chinese' => ['zh_CN', '狗'],
+			'traditional Chinese' => ['zh_TW', '狗'],
+			'missing translation' => ['szl', 'Dog'],
+			'unknown language' => ['xx', 'Dog'],
+			'variant without match' => ['sr@latin', 'Dog'],
+			'English' => ['en_GB', 'Dog'],
+			'empty' => ['', 'Dog'],
+		];
+	}
+
+	#[DataProvider('dataEmojiName')]
+	public function testEmojiName(string $language, string $expected): void {
+		self::assertSame([['emoji' => '🐶', 'name' => $expected]], Emoji::translate([['number' => 0, 'emoji' => '🐶', 'name' => 'Dog']], $language));
+	}
+
+	public function testEmojiNamesOfTheSas(): void {
+		$emoji = Emoji::fromSasBytes("\x00\x10\x83\x10\x51\x87");
+		self::assertSame(['Hund', 'Katze', 'Löwe', 'Pferd', 'Einhorn', 'Schwein', 'Elefant'], array_column(Emoji::translate($emoji, 'de'), 'name'));
+		self::assertSame(array_column($emoji, 'emoji'), array_column(Emoji::translate($emoji, 'de'), 'emoji'));
+	}
+
+	public function testUnknownEmojiName(): void {
+		$this->expectException(\InvalidArgumentException::class);
+		Emoji::translate([['number' => 64, 'emoji' => '?', 'name' => '?']], 'de');
 	}
 
 	public function testFullFlowBetweenTwoDevices(): void {

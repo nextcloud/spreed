@@ -211,9 +211,11 @@ final class SasVerification {
 	}
 
 	/**
-	 * Emoji to compare once the keys were exchanged
+	 * Emoji to compare once the keys were exchanged, with their English names
+	 * For the frontend, the user's language is used to get the translated names
+	 * from the official matrix translation, with a fallback to English.
 	 *
-	 * @return list<array{emoji: string, name: string}>
+	 * @return list<array{number: int, emoji: string, name: string}>
 	 */
 	public function emoji(): array {
 		return Emoji::fromSasBytes($this->sasBytes());

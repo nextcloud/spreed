@@ -93,9 +93,8 @@ switch ($request['cmd']) {
 		$out = ['ok' => true];
 		break;
 	case 'sas_emoji':
-		$names = array_column(Emoji::TABLE, 1);
 		$emoji = Emoji::fromSasBytes(Sas::unpickle($sessions['sas'])->rawBytes($request['info']));
-		$out = ['indices' => array_map(static fn (array $e) => array_search($e['name'], $names, true), $emoji)];
+		$out = ['indices' => array_column($emoji, 'number')];
 		break;
 	case 'sas_mac':
 		$out = ['mac' => Sas::unpickle($sessions['sas'])->rawMac($request['value'], $request['info'])];

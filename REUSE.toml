@@ -53,6 +53,13 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "none"
 SPDX-License-Identifier = "CC0-1.0"
 
+# Source: https://github.com/matrix-org/matrix-spec/blob/main/data-definitions/sas-emoji.json
+[[annotations]]
+path = "lib/Matrix/Client/Crypto/Verification/sas-emoji.json"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "The Matrix.org Foundation C.I.C."
+SPDX-License-Identifier = "Apache-2.0"
+
 [[annotations]]
 path = ["src/utils/media/effects/virtual-background/vendor/models/selfie_segmenter_landscape.tflite", "src/utils/media/effects/virtual-background/vendor/models/Model Card MediaPipe Selfie Segmentation.pdf", "src/utils/media/effects/virtual-background/vendor/README.md"]
 precedence = "aggregate"
