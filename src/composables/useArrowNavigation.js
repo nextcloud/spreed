@@ -54,6 +54,12 @@ export function useArrowNavigation(listElementRef, defaultElementRef, options = 
 		}
 	}
 
+	// Enter is handled only from the default input or from navigation items
+	const isNavigationTarget = (element) => {
+		const defaultElement = defaultRef.value?.$el ?? defaultRef.value
+		return (element.matches('input') && defaultElement?.contains(element)) || lookupNavId(element) !== undefined
+	}
+
 	// Set focused index according to selected element
 	const handleFocusEvent = (event) => {
 		const newIndex = itemElementsIdMap.value.indexOf(lookupNavId(event.target))
@@ -86,7 +92,7 @@ export function useArrowNavigation(listElementRef, defaultElementRef, options = 
 					focusNextElement(event)
 				} else if (event.key === 'ArrowUp') {
 					focusPrevElement(event)
-				} else if (event.key === 'Enter') {
+				} else if (event.key === 'Enter' && isNavigationTarget(event.target)) {
 					focusFirstElementIfNotFocused(event)
 				} else if (event.key === 'Escape' || event.key === 'Backspace') {
 					focusDefaultElement(event)

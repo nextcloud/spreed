@@ -17,8 +17,9 @@
 								v-model:value="searchText"
 								v-model:isFocused="isFocused"
 								:placeholderText="t('spreed', 'Search in app')"
-								:listRef="[scroller, searchResultsPossibleConversations]"
+								:listRef="[scroller, searchResults, searchResultsPossibleConversations]"
 								@input="debounceFetchSearchResults"
+								@focus="handleSearchFocus"
 								@abortSearch="abortSearch" />
 						</div>
 
@@ -324,7 +325,7 @@
 
 		<template #list>
 			<!-- Conversations List -->
-			<template v-if="!isSearching">
+			<template v-if="!isSearching && !showRecentConversations">
 				<NcEmptyContent
 					v-if="showEmptyContent"
 					:name="emptyContentLabel"
@@ -391,13 +392,15 @@
 				v-else
 				ref="searchResults"
 				class="scroller"
+				tabindex="-1"
 				:searchText
 				:searchResultsLoading
 				:searchFilters
-				:conversationsList
+				:conversationsList="isSearching ? conversationsList : filteredConversationsList"
 				:searchResults="searchResultsPossibleConversations"
 				:searchResultsMessages
 				:searchResultsListedConversations
+				@focusout="handleSearchResultsFocusOut"
 				@abortSearch="abortSearch"
 				@createNewConversation="createConversation"
 				@createAndJoinConversation="createAndJoinConversation" />
@@ -611,6 +614,7 @@ export default {
 		const leftSidebar = ref(null)
 		const searchBox = ref(null)
 		const scroller = ref(null)
+		const searchResults = ref(null)
 
 		const showArchived = ref(false)
 		const showThreadsList = ref(false)
@@ -644,6 +648,7 @@ export default {
 			filters,
 			searchBox,
 			scroller,
+			searchResults,
 			federationStore,
 			talkHashStore,
 			isMobile,
@@ -759,8 +764,12 @@ export default {
 				.some((conversation) => hasUnreadMentions(conversation) || hasCall(conversation))
 		},
 
+		showRecentConversations() {
+			return this.isFocused && !this.showArchived && !this.showThreadsList
+		},
+
 		filteredConversationsList() {
-			if (this.isFocused) {
+			if (this.showRecentConversations) {
 				return this.conversationsList.filter((conversation) => shouldIncludeArchived(conversation, this.showArchived))
 			}
 
@@ -917,6 +926,7 @@ export default {
 		EventBus.off('new-conversation-dialog:show', this.showModalNewConversation)
 		EventBus.off('open-conversations-list:show', this.showModalListConversations)
 		EventBus.off('call-phone-dialog:show', this.showModalCallPhoneDialog)
+		document.removeEventListener('click', this.handleClickAfterFocusOut, { capture: true })
 
 		if (this.refreshTimer) {
 			clearInterval(this.refreshTimer)
@@ -1074,6 +1084,35 @@ export default {
 			this.searchText = ''
 			this.isFocused = false
 			this.abortSearchRequests()
+		},
+
+		handleSearchFocus() {
+			if (!this.showRecentConversations) {
+				return
+			}
+			this.tokenStore.refreshRecentTokens()
+			this.$nextTick(() => this.initializeNavigation())
+		},
+
+		handleSearchResultsFocusOut(event) {
+			if (event.relatedTarget) {
+				this.leaveRecentConversations(event.relatedTarget)
+			} else {
+				// Non-focusable element was clicked, check its target after the click
+				document.addEventListener('click', this.handleClickAfterFocusOut, { capture: true, once: true })
+			}
+		},
+
+		handleClickAfterFocusOut(event) {
+			this.leaveRecentConversations(event.target)
+		},
+
+		leaveRecentConversations(target) {
+			// Ignore popovers and dialogs, which are rendered outside the app root
+			if (!this.isSearching && this.$root.$el.contains(target)
+				&& !this.searchBox.$el.contains(target) && !this.searchResults.$el.contains(target)) {
+				this.isFocused = false
+			}
 		},
 
 		showSettings() {
