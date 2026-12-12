@@ -252,3 +252,4 @@
 * `config => attachments => guest-uploads` (local) - Whether moderators can let guests, email guests and users with a quota of 0 upload files into their Guests folder. Only `true` when conversation subfolders and public upload links are enabled
 * `federation-signaling-auth` (local) - Whether federated signaling is sending the join auth params to the clients and the HPB should not allow joining without
 * `shared-items-link` - Whether chat messages containing links are listed as `link` shared items
+* `config => call => live-transcription-history` - Whether the history of the live transcription of a call can be read, which depends on the configured live transcription app
