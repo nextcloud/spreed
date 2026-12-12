@@ -9,6 +9,7 @@ import { cloneDeep } from 'es-toolkit'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { createStore } from 'vuex'
+import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import LeftSidebar from './LeftSidebar.vue'
 import router from '../../__mocks__/router.js'
 import { localCapabilities } from '../../services/CapabilitiesManager.ts'
@@ -604,17 +605,29 @@ describe('LeftSidebar.vue', () => {
 			conversationsListMock.mockReturnValue([])
 			fetchConversationsAction.mockResolvedValueOnce()
 		})
-		test('shows new conversation button if user can start conversations', () => {
+		test('shows new conversation buttons if user can start conversations', () => {
 			const wrapper = mountComponent()
-			const newConversationbutton = findNcActionButton(wrapper, 'Create a new conversation')
-			expect(newConversationbutton.exists()).toBeTruthy()
+			expect(findNcActionButton(wrapper, 'New conversation').exists()).toBeTruthy()
+			expect(findNcActionButton(wrapper, 'New group conversation').exists()).toBeTruthy()
 		})
-		test('does not show new conversation button if user cannot start conversations', () => {
+		test('only shows the one-to-one conversation button if user cannot start conversations', () => {
 			localCapabilities.spreed.config.conversations['can-create'] = false
 
 			const wrapper = mountComponent()
-			const newConversationbutton = findNcActionButton(wrapper, 'Create a new conversation')
-			expect(newConversationbutton.exists()).toBeFalsy()
+			expect(findNcActionButton(wrapper, 'New conversation').exists()).toBeTruthy()
+			expect(findNcActionButton(wrapper, 'New group conversation').exists()).toBeFalsy()
+		})
+		test('lists the Matrix entry below the entries for this Nextcloud', () => {
+			localCapabilities.spreed.config.matrix.enabled = true
+
+			try {
+				const wrapper = mountComponent()
+				const labels = wrapper.findAllComponents(NcActionButton).map((actionButton) => actionButton.text())
+				expect(labels.indexOf('Create or join a Matrix room')).toBeGreaterThan(labels.indexOf('Join open conversations'))
+				expect(labels.indexOf('Join open conversations')).toBeGreaterThan(labels.indexOf('New group conversation'))
+			} finally {
+				localCapabilities.spreed.config.matrix.enabled = false
+			}
 		})
 	})
 

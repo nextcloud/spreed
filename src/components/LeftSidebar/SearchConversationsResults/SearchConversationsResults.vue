@@ -106,7 +106,7 @@ const searchResultsVirtual = computed<VirtualListItem[]>(() => {
 
 	// Add "New Conversation" option if allowed
 	if (canStartConversations && showConversations) {
-		virtualList.push({ type: 'action', id: 'new_conversation', name: props.searchText, subname: t('spreed', 'New private conversation') })
+		virtualList.push({ type: 'action', id: 'new_conversation', name: props.searchText, subname: t('spreed', 'New group conversation') })
 	}
 
 	// Add open conversations section if any
@@ -387,7 +387,7 @@ const iconSize = computed(() => isCompact.value ? AVATAR.SIZE.COMPACT : AVATAR.S
 							v-bind="item.data.icon" />
 					</template>
 					<template v-if="!isCompact" #subname>
-						{{ t('spreed', 'New private conversation') }}
+						{{ t('spreed', 'New conversation') }}
 					</template>
 				</NcListItem>
 				<NcListItem
