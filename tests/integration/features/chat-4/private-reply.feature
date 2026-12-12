@@ -136,7 +136,7 @@ Feature: chat-4/private-reply
       | invite   | participant1 |
     And user "participant1" sends message "Original" to room "group room" with 201
     # participant3 is not in "group room"
-    When user "participant3" sends private reply "Reply" on message "Original" from room "group room" to room "one-to-one room" with 403
+    When user "participant3" sends private reply "Reply" on message "Original" from room "group room" to room "one-to-one room" with 400
 
   Scenario: cannot send a private reply when original author left the source conversation
     Given user "participant2" creates room "group room" (v4)
@@ -216,6 +216,60 @@ Feature: chat-4/private-reply
       | invite   | participant1 |
     And user "participant1" sends message "Original Message" to room "group room" with 201
     And user "participant1" sets lobby state for room "group room" to "non moderators" with 200 (v4)
-    When user "participant2" sends private reply "Private Response" on message "Original Message" from room "group room" to room "one-to-one room" with 403
+    When user "participant2" sends private reply "Private Response" on message "Original Message" from room "group room" to room "one-to-one room" with 400
     And user "participant1" promotes "participant2" in room "group room" with 200 (v4)
     Then user "participant2" sends private reply "Private Response" on message "Original Message" from room "group room" to room "one-to-one room" with 201
+
+  Scenario: user can share a file as a private reply
+    Given user "participant1" creates room "group room" (v4)
+      | roomType | 2 |
+      | invite   | attendees1 |
+    And user "participant2" creates room "one-to-one room" (v4)
+      | roomType | 1 |
+      | invite   | participant1 |
+    And user "participant1" sends message "Original Message" to room "group room" with 201
+    When user "participant2" shares "welcome.txt" with room "one-to-one room"
+      | talkMetaData.caption      | Private Response |
+      | talkMetaData.replyTo      | Original Message |
+      | talkMetaData.replyToToken | group room       |
+    Then user "participant1" sees the following messages in room "one-to-one room" with 200
+      | room            | actorType | actorId      | actorDisplayName         | message          | messageParameters | parentMessage    | parentMetaData.replyToConversationToken |
+      | one-to-one room | users     | participant2 | participant2-displayname | Private Response | "IGNORE"          | Original Message | group room                              |
+    And user "participant1" sees the following messages in room "group room" with 200
+      | room       | actorType | actorId      | actorDisplayName         | message          | messageParameters |
+      | group room | users     | participant1 | participant1-displayname | Original Message | []                |
+
+  Scenario: file shared as an invalid private reply is posted without parent
+    Given user "participant3" exists
+    Given user "participant1" creates room "group room" (v4)
+      | roomType | 2 |
+      | invite   | attendees1 |
+    And user "participant3" creates room "one-to-one room" (v4)
+      | roomType | 1 |
+      | invite   | participant1 |
+    And user "participant1" sends message "Original Message" to room "group room" with 201
+    # participant3 is not in "group room"
+    When user "participant3" shares "welcome.txt" with room "one-to-one room"
+      | talkMetaData.caption      | Private Response |
+      | talkMetaData.replyTo      | Original Message |
+      | talkMetaData.replyToToken | group room       |
+    Then user "participant1" sees the following messages in room "one-to-one room" with 200
+      | room            | actorType | actorId      | actorDisplayName         | message          | messageParameters | parentMessage |
+      | one-to-one room | users     | participant3 | participant3-displayname | Private Response | "IGNORE"          |               |
+
+  Scenario: user can post an attachment as a private reply
+    Given user "participant1" creates room "group room" (v4)
+      | roomType | 2 |
+      | invite   | attendees1 |
+    And user "participant2" creates room "one-to-one room" (v4)
+      | roomType | 1 |
+      | invite   | participant1 |
+    And user "participant1" sends message "Original Message" to room "group room" with 201
+    And user "participant2" uploads file "test.txt" with content "Hello!" to conversation folder for room "one-to-one room" with name "participant1-displayname"
+    When user "participant2" posts file "test.txt" from conversation folder of room "one-to-one room" with name "participant1-displayname" with 200 (v1)
+      | talkMetaData.caption      | Private Response |
+      | talkMetaData.replyTo      | Original Message |
+      | talkMetaData.replyToToken | group room       |
+    Then user "participant1" sees the following messages in room "one-to-one room" with 200
+      | room            | actorType | actorId      | actorDisplayName         | message          | messageParameters | parentMessage    | parentMetaData.replyToConversationToken |
+      | one-to-one room | users     | participant2 | participant2-displayname | Private Response | "IGNORE"          | Original Message | group room                              |
