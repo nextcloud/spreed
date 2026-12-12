@@ -94,6 +94,9 @@ class SharingContext implements Context {
 				if ($key === 'talkMetaData.replyTo' || $key === 'talkMetaData.threadId') {
 					$value = FeatureContext::getMessageIdForText($value);
 				}
+				if ($key === 'talkMetaData.replyToToken') {
+					$value = FeatureContext::getTokenForIdentifier($value);
+				}
 				if (str_starts_with($key, 'talkMetaData.')) {
 					$talkMetaData[substr($key, 13)] = $value;
 				}
@@ -830,6 +833,9 @@ class SharingContext implements Context {
 				}
 				if ($key === 'talkMetaData.replyTo' || $key === 'talkMetaData.threadId') {
 					$value = FeatureContext::getMessageIdForText($value);
+				}
+				if ($key === 'talkMetaData.replyToToken') {
+					$value = FeatureContext::getTokenForIdentifier($value);
 				}
 				if (str_starts_with($key, 'talkMetaData.')) {
 					$talkMetaData[substr($key, 13)] = $value;
