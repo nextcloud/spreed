@@ -108,7 +108,7 @@ final class Session {
 		} catch (CryptoException) {
 			return false;
 		}
-		return self::computeSessionId($fields['identityKey'], $fields['baseKey'], $fields['oneTimeKey']) === $this->sessionId;
+		return hash_equals($this->sessionId, self::computeSessionId($fields['identityKey'], $fields['baseKey'], $fields['oneTimeKey']));
 	}
 
 	public function getId(): string {

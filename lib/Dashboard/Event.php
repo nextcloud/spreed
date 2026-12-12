@@ -16,7 +16,7 @@ use OCA\Talk\ResponseDefinitions;
  * @psalm-import-type TalkDashboardEventAttachment from ResponseDefinitions
  */
 class Event implements \JsonSerializable {
-	/** @var non-empty-list<TalkDashboardEventCalendar> */
+	/** @var list<TalkDashboardEventCalendar> */
 	protected array $calendars = [];
 	protected string $eventName = '';
 	protected string $eventLink = '';
@@ -43,6 +43,7 @@ class Event implements \JsonSerializable {
 	 * @return non-empty-list<TalkDashboardEventCalendar>
 	 */
 	public function getCalendars(): array {
+		assert($this->calendars !== []);
 		return $this->calendars;
 	}
 
