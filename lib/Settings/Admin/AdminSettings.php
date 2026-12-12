@@ -105,14 +105,18 @@ class AdminSettings implements ISettings {
 
 	protected function initMatterbridge(): void {
 		$error = '';
-		try {
-			$version = (string)$this->bridgeManager->getCurrentVersionFromBinary();
-			if ($version === '') {
-				$error = 'binary';
+		$version = '';
+		if (!$this->bridgeManager->isProcOpenAvailable()) {
+			$error = 'proc_open';
+		} else {
+			try {
+				$version = (string)$this->bridgeManager->getCurrentVersionFromBinary();
+				if ($version === '') {
+					$error = 'binary';
+				}
+			} catch (WrongPermissionsException) {
+				$error = 'binary_permissions';
 			}
-		} catch (WrongPermissionsException) {
-			$version = '';
-			$error = 'binary_permissions';
 		}
 		$this->initialState->provideInitialState(
 			'matterbridge_error', $error
