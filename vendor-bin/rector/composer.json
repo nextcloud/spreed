@@ -1,6 +1,6 @@
 {
     "require-dev": {
-        "rector/rector": "^2.9.2",
+        "rector/rector": "^2.9.3",
         "nextcloud/rector": "^0.5.2"
     },
     "autoload": {
