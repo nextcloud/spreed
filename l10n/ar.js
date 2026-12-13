@@ -1345,6 +1345,7 @@ OC.L10N.register(
     "Add to favorites" : "إضافة إلى المفضلة",
     "Unarchive conversation" : "استرجاع المحادثة من الأرشيف",
     "Ignore \"Do not disturb\"" : "تجاهل \"عدم الإزعاج\"",
+    "Archived" : "مؤرشفة",
     "Favorite" : "المفضلة",
     "You need to promote a new moderator before you can leave the conversation." : "يجب عليك ترقية مشرف لاحد المشاركين قبل مغادرة المحادثة.",
     "New tag" : "وسم جديد",
