@@ -1032,6 +1032,7 @@ OC.L10N.register(
     "Add to favorites" : "У абранае",
     "Unarchive conversation" : "Разархіваваць размову",
     "Ignore \"Do not disturb\"" : "Ігнараваць статус \"Не турбаваць\"",
+    "Archived" : "Архіваванае",
     "Favorite" : "Абранае",
     "You need to promote a new moderator before you can leave the conversation." : "Перш чым пакінуць размову, вам трэба павысіць статус новага мадэратара.",
     "New tag" : "Новы тэг",

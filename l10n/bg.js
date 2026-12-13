@@ -904,6 +904,7 @@ OC.L10N.register(
     "Mark as unread" : "Маркиране като непрочетено",
     "Remove from favorites" : "Премахване от любими",
     "Add to favorites" : "Добави в любими",
+    "Archived" : "Архивирано",
     "Favorite" : "Любими",
     "You need to promote a new moderator before you can leave the conversation." : "Трябва да повишите нов модератор, преди да можете да напуснете разговора.",
     "New tag" : "Нов етикет",
