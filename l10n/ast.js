@@ -645,6 +645,7 @@ OC.L10N.register(
     "Phone number could not be called" : "Nun se pudo llamar al númberu de teléfonu",
     "Remove from favorites" : "Quitar de Favoritos",
     "Add to favorites" : "Meter en Favoritos",
+    "Archived" : "Archivóse",
     "Favorite" : "Meter en Favoritos",
     "Tag name" : "Nome de la etiqueta",
     "Tags" : "Etiquetes",
