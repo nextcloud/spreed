@@ -34,6 +34,7 @@ use OCA\Talk\Service\BotService;
 use OCA\Talk\Service\ConversationFolderService;
 use OCA\Talk\Service\GuestUploadService;
 use OCA\Talk\Service\ParticipantService;
+use OCA\Talk\Service\PrivateReplyService;
 use OCA\Talk\Service\ProxyCacheMessageService;
 use OCA\Talk\Service\ReminderService;
 use OCA\Talk\Service\RoomFormatter;
@@ -220,6 +221,7 @@ class ChatControllerTest extends TestCase {
 			$this->talkConfig,
 			$this->sendService,
 			$this->syncService,
+			$this->createMock(PrivateReplyService::class),
 		);
 	}
 

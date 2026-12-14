@@ -22,6 +22,7 @@ use OCA\Talk\Model\Attendee;
 use OCA\Talk\Participant;
 use OCA\Talk\Room;
 use OCA\Talk\Service\ParticipantService;
+use OCA\Talk\Service\PrivateReplyService;
 use OCA\Talk\Service\ThreadService;
 use OCA\Talk\TalkSession;
 use OCP\AppFramework\Utility\ITimeFactory;
@@ -56,6 +57,7 @@ class ListenerTest extends TestCase {
 	protected ParticipantService&MockObject $participantService;
 	protected MessageParser&MockObject $messageParser;
 	protected ThreadService&MockObject $threadService;
+	protected PrivateReplyService&MockObject $privateReplyService;
 	protected LoggerInterface&MockObject $logger;
 	protected ?array $handlers = null;
 	protected ?\DateTime $dummyTime = null;
@@ -83,6 +85,7 @@ class ListenerTest extends TestCase {
 		$this->participantService = $this->createMock(ParticipantService::class);
 		$this->messageParser = $this->createMock(MessageParser::class);
 		$this->threadService = $this->createMock(ThreadService::class);
+		$this->privateReplyService = $this->createMock(PrivateReplyService::class);
 		$this->logger = $this->createMock(LoggerInterface::class);
 		$l = $this->createMock(IL10N::class);
 		$l->expects($this->any())
@@ -108,6 +111,7 @@ class ListenerTest extends TestCase {
 			$this->participantService,
 			$this->messageParser,
 			$this->threadService,
+			$this->privateReplyService,
 			$l,
 			$this->logger,
 		);
@@ -676,12 +680,12 @@ class ListenerTest extends TestCase {
 	 * Build a Listener whose request mock returns the given route for _route
 	 * and DUMMY_REFERENCE_ID for referenceId (matching setUp behaviour).
 	 */
-	private function makeListenerWithRoute(string $route): Listener {
+	private function makeListenerWithRoute(string $route, string $talkMetaData = ''): Listener {
 		$request = $this->createMock(IRequest::class);
 		$request->method('getParam')->willReturnMap([
 			['_route', null, $route],
 			['referenceId', null, self::DUMMY_REFERENCE_ID],
-			['talkMetaData', null, ''],
+			['talkMetaData', null, $talkMetaData],
 		]);
 
 		$l = $this->createMock(IL10N::class);
@@ -698,6 +702,7 @@ class ListenerTest extends TestCase {
 			$this->participantService,
 			$this->messageParser,
 			$this->threadService,
+			$this->privateReplyService,
 			$l,
 			$this->logger,
 		);
@@ -805,5 +810,58 @@ class ListenerTest extends TestCase {
 
 		$listener = $this->makeListenerWithRoute('ocs.spreed.chat.postattachmenttoroom');
 		self::invokePrivate($listener, 'handle', [new BeforeDuplicateShareSentEvent($share)]);
+	}
+
+	public function testFileShareWithPrivateReply(): void {
+		$share = $this->makeShareMock(IShare::TYPE_ROOM, 'roomtoken', 'audio/mpeg');
+		$room = $this->createStub(Room::class);
+		$this->manager->method('getRoomByToken')->with('roomtoken')->willReturn($room);
+		$this->mockLoggedInUser('alice');
+		$participant = new Participant($room, Attendee::fromRow(['actor_type' => Attendee::ACTOR_USERS, 'actor_id' => 'alice']), null);
+		$this->participantService->method('getParticipant')->with($room, 'alice')->willReturn($participant);
+
+		$parent = $this->createMock(IComment::class);
+		$this->privateReplyService->expects($this->once())
+			->method('createParent')
+			->with($room, $participant, 23, 'sourcetoken', Attendee::ACTOR_USERS, 'alice')
+			->willReturn($parent);
+		$this->chatManager->expects($this->never())->method('getParentComment');
+
+		$this->chatManager->expects($this->once())
+			->method('addSystemMessage')
+			->with(
+				$room, $participant, Attendee::ACTOR_USERS, 'alice',
+				json_encode(['message' => 'file_shared', 'parameters' => ['share' => '42', 'metaData' => ['messageType' => 'voice-message', 'mimeType' => 'audio/mpeg']]]),
+				$this->dummyTime, true, self::DUMMY_REFERENCE_ID, $parent,
+			)
+			->willReturn($this->createMock(IComment::class));
+
+		$listener = $this->makeListenerWithRoute('', json_encode(['messageType' => 'voice-message', 'replyTo' => 23, 'replyToToken' => 'sourcetoken']));
+		self::invokePrivate($listener, 'handle', [new ShareCreatedEvent($share)]);
+	}
+
+	public function testFileShareWithInvalidPrivateReply(): void {
+		$share = $this->makeShareMock(IShare::TYPE_ROOM, 'roomtoken');
+		$room = $this->createStub(Room::class);
+		$this->manager->method('getRoomByToken')->with('roomtoken')->willReturn($room);
+		$this->mockLoggedInUser('alice');
+		$participant = new Participant($room, Attendee::fromRow(['actor_type' => Attendee::ACTOR_USERS, 'actor_id' => 'alice']), null);
+		$this->participantService->method('getParticipant')->with($room, 'alice')->willReturn($participant);
+
+		$this->privateReplyService->method('createParent')
+			->willThrowException(new \DomainException('reply-to'));
+		$this->chatManager->expects($this->never())->method('getParentComment');
+
+		$this->chatManager->expects($this->once())
+			->method('addSystemMessage')
+			->with(
+				$room, $participant, Attendee::ACTOR_USERS, 'alice',
+				json_encode(['message' => 'file_shared', 'parameters' => ['share' => '42', 'metaData' => ['mimeType' => 'image/png']]]),
+				$this->dummyTime, true, self::DUMMY_REFERENCE_ID, null,
+			)
+			->willReturn($this->createMock(IComment::class));
+
+		$listener = $this->makeListenerWithRoute('', json_encode(['replyTo' => 23, 'replyToToken' => 'sourcetoken']));
+		self::invokePrivate($listener, 'handle', [new ShareCreatedEvent($share)]);
 	}
 }
