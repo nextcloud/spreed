@@ -130,7 +130,7 @@ class LiveTranscriptionController extends AEnvironmentAwareOCSController {
 	 *
 	 * 200: History got successfully
 	 * 400: The external app in Config::LIVE_TRANSCRIPTION_APP_ID for live transcription is not available
-	 * or it does not provide a history.
+	 * 400: The external app in Config::LIVE_TRANSCRIPTION_APP_ID for live transcription is not available or it does not provide a history
 	 * 400: The participant is not in the call
 	 * 400: The conversation is classified
 	 */

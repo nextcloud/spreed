@@ -925,7 +925,6 @@ export type paths = {
         /**
          * Get the history of the live transcription of the current call
          * @description The history is kept by the external app only while it transcribes the call. Clients are expected to request it when they start to show the transcription and when they detect a gap in the "seq" of the transcripts received through signaling.
-         *     or it does not provide a history.
          */
         get: operations["live_transcription-get-history"];
         put?: never;

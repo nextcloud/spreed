@@ -15141,7 +15141,7 @@
             "get": {
                 "operationId": "live_transcription-get-history",
                 "summary": "Get the history of the live transcription of the current call",
-                "description": "The history is kept by the external app only while it transcribes the call. Clients are expected to request it when they start to show the transcription and when they detect a gap in the \"seq\" of the transcripts received through signaling.\nor it does not provide a history.",
+                "description": "The history is kept by the external app only while it transcribes the call. Clients are expected to request it when they start to show the transcription and when they detect a gap in the \"seq\" of the transcripts received through signaling.",
                 "tags": [
                     "live_transcription"
                 ],
