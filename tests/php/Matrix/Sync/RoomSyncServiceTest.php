@@ -1060,13 +1060,13 @@ class RoomSyncServiceTest extends TestCase {
 	public function testWaitingEventsAreDecryptedWithNewRoomKey(): void {
 		$this->existingRoom(null, ['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
 		$this->roomKeys = [['!room:example.org', 'session']];
-		$eventMap = EventMap::fromRow(['id' => '1', 'event_id' => '$secret', 'sender' => '@bob:example.org', 'megolm_session' => 'session', 'ciphertext' => '{"session_id":"session"}']);
+		$eventMap = EventMap::fromRow(['id' => '1', 'event_id' => '$secret', 'sender' => '@bob:example.org', 'megolm_session' => 'session', 'ciphertext' => '{"session_id":"session"}', 'origin_server_ts' => 1791460800000]);
 		$otherSession = EventMap::fromRow(['id' => '2', 'event_id' => '$other', 'sender' => '@bob:example.org', 'megolm_session' => 'other', 'ciphertext' => '{"session_id":"other"}']);
 		$this->eventMapMapper->method('findWaitingForKey')->with('100')->willReturn([$eventMap, $otherSession]);
 		$decrypted = self::message('$secret');
 		$this->cryptoService->expects(self::once())
 			->method('decryptRoomEvent')
-			->with(self::anything(), self::anything(), '!room:example.org', self::callback(static fn (Event $event): bool => $event->content === ['session_id' => 'session'] && $event->sender === '@bob:example.org'))
+			->with(self::anything(), self::anything(), '!room:example.org', self::callback(static fn (Event $event): bool => $event->content === ['session_id' => 'session'] && $event->sender === '@bob:example.org' && $event->originServerTs === 1791460800000))
 			->willReturn($decrypted);
 		$this->messageSyncService->expects(self::once())->method('applyDecrypted')->with($this->room, self::anything(), $eventMap, $decrypted);
 

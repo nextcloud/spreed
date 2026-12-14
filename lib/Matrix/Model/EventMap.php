@@ -37,6 +37,8 @@ use OCP\DB\Types;
  * @method bool getAuthenticated()
  * @method void setMediaKeys(?string $mediaKeys)
  * @method ?string getMediaKeys()
+ * @method void setOriginServerTs(int $originServerTs)
+ * @method int getOriginServerTs()
  */
 class EventMap extends SnowflakeAwareEntity {
 	/** Id of the MatrixRoom entity */
@@ -57,6 +59,8 @@ class EventMap extends SnowflakeAwareEntity {
 	protected ?string $ciphertext = null;
 	/** Encrypted JSON with the key, IV and hash of an encrypted attachment */
 	protected ?string $mediaKeys = null;
+	/** Time of the event on the homeserver in milliseconds */
+	protected int $originServerTs = 0;
 
 	public function __construct() {
 		$this->addType('matrixRoomId', Types::STRING);
@@ -70,5 +74,6 @@ class EventMap extends SnowflakeAwareEntity {
 		$this->addType('authenticated', Types::BOOLEAN);
 		$this->addType('ciphertext', Types::TEXT);
 		$this->addType('mediaKeys', Types::TEXT);
+		$this->addType('originServerTs', Types::BIGINT);
 	}
 }

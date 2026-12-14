@@ -422,7 +422,7 @@ class RoomSyncService {
 		$members = $this->memberMapper->getForRoom((string)$matrixRoom->getId());
 		$accounts = [$account->getMxid() => $account];
 		foreach ($eventMaps as $eventMap) {
-			$encrypted = new Event($eventMap->getEventId(), 'm.room.encrypted', $eventMap->getSender(), json_decode((string)$eventMap->getCiphertext(), true) ?: []);
+			$encrypted = new Event($eventMap->getEventId(), 'm.room.encrypted', $eventMap->getSender(), json_decode((string)$eventMap->getCiphertext(), true) ?: [], originServerTs: $eventMap->getOriginServerTs());
 			$event = $this->cryptoService->decryptRoomEvent($account, $client, $matrixRoomId, $encrypted);
 			if ($event !== null) {
 				$this->messageSyncService->applyDecrypted($room, $matrixRoom, $eventMap, $event, $members, $accounts);
