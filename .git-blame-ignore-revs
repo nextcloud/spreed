@@ -21,3 +21,5 @@ b48dfcc48441b0a6f26f2d1e6b3a6ddc262a04ab
 e0c0f74870124c7ab82da0150fb25e477b1362fb
 # Update to nextcloud/coding-standard 1.4.0
 28b85f33a9789a73ba49b4716fcc5ab69d9aa603
+# Lint SPDX headers
+4574c375fd5c568997ff637afe7bf5f99021b169
