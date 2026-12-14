@@ -241,4 +241,29 @@ class SyncServiceTest extends TestCase {
 		self::assertSame('first', $account->getNextBatch());
 		self::assertSame('Homeserver unreachable', $account->getLastError());
 	}
+
+	public function testFailedRoomsAreSyncedAgainWhenTheSyncFails(): void {
+		$account = $this->account('first');
+		$account->setFailedRoomsArray(['!room:example.org' => ['attempts' => 0, 'retryAt' => 900]]);
+		$this->accountMapper->method('acquireLock')->willReturnArgument(0);
+		$this->client->method('sync')->willReturn(self::batch('second'));
+		$this->roomSyncService->method('process')->willThrowException(new \RuntimeException('Database error'));
+		$this->roomSyncService->expects(self::once())
+			->method('retryFailedRooms')
+			->willReturn(['rooms' => 0, 'messages' => 0, 'failed' => 1]);
+
+		self::assertSame(['batches' => 0, 'rooms' => 0, 'messages' => 0, 'failed' => 1], $this->service->syncAccount($account, 10));
+		self::assertSame('Database error', $account->getLastError(), 'The error of the regular sync is kept');
+	}
+
+	public function testNoRetryWithRejectedToken(): void {
+		$account = $this->account('first');
+		$account->setFailedRoomsArray(['!room:example.org' => ['attempts' => 0, 'retryAt' => 900]]);
+		$this->accountMapper->method('acquireLock')->willReturnArgument(0);
+		$this->client->method('sync')->willThrowException(new UnknownTokenException('Token expired', 401, 'M_UNKNOWN_TOKEN'));
+		$this->roomSyncService->expects(self::never())->method('retryFailedRooms');
+		$this->accountService->expects(self::once())->method('markTokenInvalid');
+
+		$this->service->syncAccount($account, 10);
+	}
 }

@@ -91,34 +91,48 @@ class SyncService {
 		$stats = ['batches' => 0, 'rooms' => 0, 'messages' => 0, 'failed' => 0];
 		try {
 			$client = $this->accountService->getClient($account, 60);
-			if ($account->getFilterId() === null) {
-				$account->setFilterId($client->createFilter($account->getMxid(), self::FILTER));
-				$this->accountMapper->update($account);
+			$error = null;
+			try {
+				if ($account->getFilterId() === null) {
+					$account->setFilterId($client->createFilter($account->getMxid(), self::FILTER));
+					$this->accountMapper->update($account);
+				}
+
+				do {
+					$since = $account->getNextBatch() ?? '';
+					$batch = $client->sync($since, (string)$account->getFilterId(), $since !== '' ? $longPoll * 1000 : 0);
+					$longPoll = 0;
+					$result = $this->roomSyncService->process($account, $client, $batch, $since === '');
+					$stats['batches']++;
+					$stats['rooms'] += $result['rooms'];
+					$stats['messages'] += $result['messages'];
+					$stats['failed'] += $result['failed'];
+
+					// Failed rooms are synced again on their own, the other rooms move on
+					$account->setNextBatch($batch->nextBatch);
+					$account->setLastSync($this->timeFactory->getTime());
+					$account->setLastError($result['failed'] > 0 ? $result['failed'] . ' rooms failed to sync, see the log' : null);
+					$this->accountMapper->update($account);
+				} while (!$batch->isEmpty() && $this->timeFactory->getTime() - $start < $budget);
+			} catch (UnknownTokenException $e) {
+				throw $e;
+			} catch (MatrixException|DoesNotExistException $e) {
+				$error = $e->getMessage();
+			} catch (\Throwable $e) {
+				$this->logger->error('Matrix sync failed for ' . $account->getMxid(), ['exception' => $e]);
+				$error = $e->getMessage();
 			}
-
-			do {
-				$since = $account->getNextBatch() ?? '';
-				$batch = $client->sync($since, (string)$account->getFilterId(), $since !== '' ? $longPoll * 1000 : 0);
-				$longPoll = 0;
-				$result = $this->roomSyncService->process($account, $client, $batch, $since === '');
-				$stats['batches']++;
-				$stats['rooms'] += $result['rooms'];
-				$stats['messages'] += $result['messages'];
-				$stats['failed'] += $result['failed'];
-
-				// Failed rooms are synced again on their own, the other rooms move on
-				$account->setNextBatch($batch->nextBatch);
-				$account->setLastSync($this->timeFactory->getTime());
-				$account->setLastError($result['failed'] > 0 ? $result['failed'] . ' rooms failed to sync, see the log' : null);
-				$this->accountMapper->update($account);
-			} while (!$batch->isEmpty() && $this->timeFactory->getTime() - $start < $budget);
+			if ($error !== null) {
+				// The failed rooms are still synced again, they don't depend on the regular sync
+				$this->recordError($account, $error);
+			}
 
 			if ($account->getFailedRooms() !== null) {
 				$result = $this->roomSyncService->retryFailedRooms($account, $client, $start + $budget);
 				$stats['rooms'] += $result['rooms'];
 				$stats['messages'] += $result['messages'];
 				$stats['failed'] += $result['failed'];
-				if ($result['failed'] > 0) {
+				if ($result['failed'] > 0 && $error === null) {
 					$account->setLastError($result['failed'] . ' rooms failed to sync again, see the log');
 				}
 				if ($result['rooms'] + $result['failed'] > 0) {
