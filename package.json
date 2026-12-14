@@ -25,6 +25,10 @@
     "ts:generate-core-types": "./src/types/generate-core-types.sh",
     "watch": "rspack build --env development --watch"
   },
+  "allowScripts": {
+    "@parcel/watcher@2.5.1": true,
+    "core-js@3.37.0": true
+  },
   "browserslist": [
     "extends @nextcloud/browserslist-config"
   ],
@@ -92,7 +96,7 @@
   },
   "devDependencies": {
     "@nextcloud/browserslist-config": "^3.1.2",
-    "@nextcloud/eslint-config": "^9.0.1",
+    "@nextcloud/eslint-config": "^9.1.0",
     "@nextcloud/stylelint-config": "^3.2.2",
     "@rsdoctor/rspack-plugin": "^1.6.5",
     "@rspack/cli": "^2.3.6",
@@ -119,9 +123,5 @@
   "engines": {
     "node": "^24.0.0",
     "npm": "^11.3.0"
-  },
-  "allowScripts": {
-    "@parcel/watcher@2.5.1": true,
-    "core-js@3.37.0": true
   }
 }

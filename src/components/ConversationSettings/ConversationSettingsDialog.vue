@@ -4,6 +4,7 @@
 -->
 
 <template>
+	<!-- eslint-disable @nextcloud/no-deprecated-library-props -->
 	<NcAppSettingsDialog
 		id="conversation-settings-container"
 		:aria-label="t('spreed', 'Conversation settings')"
@@ -13,6 +14,7 @@
 		legacy
 		noVersion
 		@update:open="handleHideSettings">
+		<!-- eslint-enable @nextcloud/no-deprecated-library-props -->
 		<NcAppSettingsSection
 			id="basic-info"
 			:name="t('spreed', 'Basic Info')">
