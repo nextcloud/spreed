@@ -56,6 +56,24 @@ class SasVerificationTest extends TestCase {
 		self::assertSame([['emoji' => '🐶', 'name' => $expected]], Emoji::translate([['number' => 0, 'emoji' => '🐶', 'name' => 'Dog']], $language, 'en'));
 	}
 
+	public static function dataEmojiNameWithInstanceLanguage(): array {
+		return [
+			'instance language when the user language has no column' => ['xx', 'de', 0, 'Hund'],
+			'English user stays English' => ['en', 'de', 0, 'Dog'],
+			'user language without region before instance language' => ['de_DE', 'fr', 0, 'Hund'],
+			'instance language with Matrix code' => ['xx', 'zh_CN', 0, '狗'],
+			'instance language Norwegian' => ['xx', 'nb', 0, 'Hund'],
+			'existing empty column of the user language' => ['szl', 'de', 0, 'Dog'],
+			'gap in the column of the user language' => ['si', 'de', 4, 'Unicorn'],
+			'neither language has a column' => ['xx', 'yy', 0, 'Dog'],
+		];
+	}
+
+	#[DataProvider('dataEmojiNameWithInstanceLanguage')]
+	public function testEmojiNameWithInstanceLanguage(string $userLanguage, string $instanceLanguage, int $number, string $expected): void {
+		self::assertSame($expected, Emoji::translate([['number' => $number, 'emoji' => '', 'name' => '']], $userLanguage, $instanceLanguage)[0]['name']);
+	}
+
 	public function testEmojiNamesOfTheSas(): void {
 		$emoji = Emoji::fromSasBytes("\x00\x10\x83\x10\x51\x87");
 		self::assertSame(['Hund', 'Katze', 'Löwe', 'Pferd', 'Einhorn', 'Schwein', 'Elefant'], array_column(Emoji::translate($emoji, 'de', 'en'), 'name'));
