@@ -133,7 +133,7 @@ class SyncServiceTest extends TestCase {
 		$this->roomSyncService->method('process')->willReturn(['rooms' => 0, 'messages' => 0, 'failed' => 0]);
 		$this->roomSyncService->expects(self::once())
 			->method('retryFailedRooms')
-			->with($account, $this->client)
+			->with($account, $this->client, 1010)
 			->willReturnCallback(static function (Account $account): array {
 				$account->setFailedRoomsArray([]);
 				return ['rooms' => 1, 'messages' => 3, 'failed' => 0];

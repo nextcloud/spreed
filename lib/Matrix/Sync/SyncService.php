@@ -114,7 +114,7 @@ class SyncService {
 			} while (!$batch->isEmpty() && $this->timeFactory->getTime() - $start < $budget);
 
 			if ($account->getFailedRooms() !== null) {
-				$result = $this->roomSyncService->retryFailedRooms($account, $client);
+				$result = $this->roomSyncService->retryFailedRooms($account, $client, $start + $budget);
 				$stats['rooms'] += $result['rooms'];
 				$stats['messages'] += $result['messages'];
 				$stats['failed'] += $result['failed'];

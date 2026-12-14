@@ -553,8 +553,35 @@ class RoomSyncServiceTest extends TestCase {
 			->with($this->room, self::anything(), self::anything(), self::anything(), self::anything(), false, false)
 			->willReturn(2);
 
-		self::assertSame(['rooms' => 1, 'messages' => 2, 'failed' => 0], $this->service->retryFailedRooms($account, $this->client));
+		self::assertSame(['rooms' => 1, 'messages' => 2, 'failed' => 0], $this->service->retryFailedRooms($account, $this->client, PHP_INT_MAX));
 		self::assertSame(['!later:example.org' => ['attempts' => 0, 'retryAt' => 1060]], $account->getFailedRoomsArray());
+	}
+
+	public function testRetryStopsAfterTheDeadline(): void {
+		$this->now = 1000;
+		$account = $this->account();
+		$account->setFailedRoomsArray([
+			'!room:example.org' => ['attempts' => 0, 'retryAt' => 0],
+			'!other:example.org' => ['attempts' => 0, 'retryAt' => 0],
+		]);
+		$this->client->expects(self::once())
+			->method('sync')
+			->willReturnCallback(function (): SyncBatch {
+				$this->now = 1010;
+				return self::batch([]);
+			});
+
+		self::assertSame(['rooms' => 1, 'messages' => 0, 'failed' => 0], $this->service->retryFailedRooms($account, $this->client, 1010));
+		self::assertSame(['!other:example.org' => ['attempts' => 0, 'retryAt' => 0]], $account->getFailedRoomsArray(), 'The other room waits for the next sync');
+	}
+
+	public function testOneRoomIsRetriedWhenTheBudgetIsUsedUp(): void {
+		$this->now = 1000;
+		$account = $this->account();
+		$account->setFailedRoomsArray(['!room:example.org' => ['attempts' => 0, 'retryAt' => 0]]);
+		$this->client->expects(self::once())->method('sync')->willReturn(self::batch([]));
+
+		self::assertSame(1, $this->service->retryFailedRooms($account, $this->client, 900)['rooms']);
 	}
 
 	public function testFailedRetryBacksOff(): void {
@@ -563,7 +590,7 @@ class RoomSyncServiceTest extends TestCase {
 		$account->setFailedRoomsArray(['!room:example.org' => ['attempts' => 1, 'retryAt' => 1000]]);
 		$this->client->method('sync')->willThrowException(new TransportException('Timeout'));
 
-		self::assertSame(['rooms' => 0, 'messages' => 0, 'failed' => 1], $this->service->retryFailedRooms($account, $this->client));
+		self::assertSame(['rooms' => 0, 'messages' => 0, 'failed' => 1], $this->service->retryFailedRooms($account, $this->client, PHP_INT_MAX));
 		self::assertSame(['!room:example.org' => ['attempts' => 2, 'retryAt' => 1240]], $account->getFailedRoomsArray());
 		self::assertSame(RoomSyncService::FAILED_ROOM_MAX_RETRY_DELAY, RoomSyncService::getRetryDelay(100));
 	}
@@ -578,7 +605,7 @@ class RoomSyncServiceTest extends TestCase {
 			->with($this->room, self::anything(), self::anything(), self::anything(), self::anything(), false, true)
 			->willReturn(0);
 
-		$this->service->retryFailedRooms($account, $this->client);
+		$this->service->retryFailedRooms($account, $this->client, PHP_INT_MAX);
 
 		self::assertSame([], $account->getFailedRoomsArray());
 	}
@@ -589,7 +616,7 @@ class RoomSyncServiceTest extends TestCase {
 		$this->client->method('sync')->willReturn(self::batch([]));
 		$this->roomService->expects(self::never())->method('deleteRoom');
 
-		self::assertSame(['rooms' => 1, 'messages' => 0, 'failed' => 0], $this->service->retryFailedRooms($account, $this->client));
+		self::assertSame(['rooms' => 1, 'messages' => 0, 'failed' => 0], $this->service->retryFailedRooms($account, $this->client, PHP_INT_MAX));
 		self::assertNull($account->getFailedRooms());
 	}
 
@@ -599,7 +626,7 @@ class RoomSyncServiceTest extends TestCase {
 		$this->client->method('sync')->willThrowException(new UnknownTokenException('Token expired'));
 
 		$this->expectException(UnknownTokenException::class);
-		$this->service->retryFailedRooms($account, $this->client);
+		$this->service->retryFailedRooms($account, $this->client, PHP_INT_MAX);
 	}
 
 	public function testRoomAvatar(): void {

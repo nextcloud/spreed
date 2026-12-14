@@ -147,15 +147,21 @@ class RoomSyncService {
 	 * and the latest events, so changes they missed are applied. The
 	 * messages they missed are filled up to the history limit.
 	 *
+	 * @param int $deadline Time after which no further room is started, one
+	 *                      due room is always synced so a sync that used up
+	 *                      its budget, like a long poll, still retries
 	 * @return array{rooms: int, messages: int, failed: int}
 	 * @throws UnknownTokenException
 	 */
-	public function retryFailedRooms(Account $account, Client $client): array {
+	public function retryFailedRooms(Account $account, Client $client, int $deadline): array {
 		$stats = ['rooms' => 0, 'messages' => 0, 'failed' => 0];
 		$failedRooms = $account->getFailedRoomsArray();
 		$now = $this->timeFactory->getTime();
 		$due = array_slice(array_filter($failedRooms, static fn (array $room): bool => $room['retryAt'] <= $now), 0, self::FAILED_ROOMS_PER_RUN, true);
 		foreach ($due as $roomId => $room) {
+			if ($stats['rooms'] + $stats['failed'] > 0 && $this->timeFactory->getTime() >= $deadline) {
+				break;
+			}
 			$roomId = (string)$roomId;
 			try {
 				$filter = SyncService::FILTER;
