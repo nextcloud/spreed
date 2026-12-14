@@ -5,10 +5,12 @@
 
 import type {
 	LiveTranscriptionHistoryEntry,
+	LiveTranscriptionPartial,
 	SignalingMessage,
 	TranscriptSignalingMessage,
 } from '../../types/index.ts'
 import type {
+	LiveTranscriptionHistoryGrouping,
 	LiveTranscriptionHistoryState,
 	LiveTranscriptionSpeaker,
 	LiveTranscriptionSpeakerLookups,
@@ -18,6 +20,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
 	applyHistoryAnswer,
 	applyTranscriptMessage,
+	groupLiveTranscriptionHistory,
 	isTranscriptSignalingMessage,
 	resolveSpeaker,
 } from '../liveTranscriptionHistory.ts'
@@ -394,6 +397,153 @@ describe('liveTranscriptionHistory', () => {
 
 		it.each(TEST_CASES)('%s', (_, source, speaker) => {
 			expect(resolveSpeaker(source, lookups)).toEqual(speaker)
+		})
+	})
+
+	describe('groupLiveTranscriptionHistory', () => {
+		const grouping: LiveTranscriptionHistoryGrouping = {
+			// Alice has two sessions
+			getSpeakerKey: (source) => source.speakerSessionId.startsWith('alice') ? 'alice' : source.speakerSessionId,
+			languages: {
+				en: { name: 'English', metadata: { separator: ' ', rtl: false } },
+				ja: { name: 'Japanese', metadata: { separator: '', rtl: false } },
+				ar: { name: 'Arabic', metadata: { separator: ' ', rtl: true } },
+			},
+		}
+
+		/**
+		 * @param speakerSessionId session of the speaker
+		 * @param message text that may still change
+		 * @param langId language of the text
+		 */
+		function partialsOf(speakerSessionId: string, message: string, langId: string = 'en'): Record<string, LiveTranscriptionPartial> {
+			return { [speakerSessionId]: { speakerSessionId, message, langId } }
+		}
+
+		/**
+		 * Reduce the rows to what is shown, one string per row
+		 *
+		 * @param entries final texts and joins
+		 * @param partials texts that may still change
+		 */
+		function shown(entries: LiveTranscriptionHistoryEntry[], partials: Record<string, LiveTranscriptionPartial> = {}) {
+			return groupLiveTranscriptionHistory(entries, partials, grouping).map((row) => {
+				return row.type === 'join'
+					? `join ${row.speaker.speakerSessionId}`
+					: `${row.speaker.speakerSessionId}${row.isFinal ? '' : ' (may change)'}: ${row.chunks.map((chunk) => chunk.text).join('')}`
+			})
+		}
+
+		const bob = { speakerSessionId: 'bob-session' }
+
+		const TEST_CASES: [string, LiveTranscriptionHistoryEntry[], Record<string, LiveTranscriptionPartial>, string[]][] = [
+			['no entries', [], {}, []],
+			[
+				'consecutive texts of a speaker form one block',
+				[finalEntry(1, { message: 'And' }), finalEntry(2, { message: 'so, my fellow Americans.' })],
+				{},
+				['alice-session: And so, my fellow Americans.'],
+			],
+			[
+				'another speaker starts a new block',
+				[finalEntry(1, { message: 'Hello' }), finalEntry(2, { ...bob, message: 'Hi' }), finalEntry(3, { message: 'How are you?' })],
+				{},
+				['alice-session: Hello', 'bob-session: Hi', 'alice-session: How are you?'],
+			],
+			[
+				'another session of the same speaker continues the block',
+				[finalEntry(1, { message: 'Hello' }), finalEntry(2, { speakerSessionId: 'alice-session-2', message: 'again' })],
+				{},
+				['alice-session: Hello again'],
+			],
+			[
+				'a join is a row of its own and ends a block',
+				[finalEntry(1, { message: 'Hello' }), joinEntry(2, 'bob-session'), finalEntry(3, { message: 'Welcome' })],
+				{},
+				['alice-session: Hello', 'join bob-session', 'alice-session: Welcome'],
+			],
+			[
+				'texts are joined with the separator of their language',
+				[finalEntry(1, { message: 'こんにちは', langId: 'ja' }), finalEntry(2, { message: '皆さん', langId: 'ja' })],
+				{},
+				['alice-session: こんにちは皆さん'],
+			],
+			[
+				'texts in different languages are joined with a space',
+				[finalEntry(1, { message: 'こんにちは', langId: 'ja' }), finalEntry(2, { message: 'Hello', langId: 'en' })],
+				{},
+				['alice-session: こんにちは Hello'],
+			],
+			[
+				'texts in an unknown language are joined with a space',
+				[finalEntry(1, { message: 'Saluton', langId: 'eo' }), finalEntry(2, { message: 'mondo', langId: 'eo' })],
+				{},
+				['alice-session: Saluton mondo'],
+			],
+			[
+				'a change of the text direction starts a new block',
+				[finalEntry(1, { message: 'Hello' }), finalEntry(2, { message: 'مرحبا', langId: 'ar' })],
+				{},
+				['alice-session: Hello', 'alice-session: مرحبا'],
+			],
+			[
+				'a text that may still change does not join the block of its speaker',
+				[finalEntry(1, { message: 'And' })],
+				partialsOf('alice-session', 'so, my'),
+				['alice-session: And', 'alice-session (may change): so, my'],
+			],
+			[
+				'a text that may still change comes after the final texts of all speakers',
+				[finalEntry(1, { message: 'And' }), finalEntry(2, { ...bob, message: 'Hi' })],
+				partialsOf('alice-session', 'so, my'),
+				['alice-session: And', 'bob-session: Hi', 'alice-session (may change): so, my'],
+			],
+			[
+				'texts that may still change of several speakers are a block each',
+				[finalEntry(1, { message: 'And' })],
+				{ ...partialsOf('bob-session', 'Hi'), ...partialsOf('alice-session', 'so, my'), ...partialsOf('alice-session-2', 'fellow') },
+				['alice-session: And', 'bob-session (may change): Hi', 'alice-session (may change): so, my', 'alice-session-2 (may change): fellow'],
+			],
+			[
+				'a text that may still change is shown without any final text',
+				[],
+				partialsOf('bob-session', 'Hi'),
+				['bob-session (may change): Hi'],
+			],
+		]
+
+		it.each(TEST_CASES)('%s', (_, entries, partials, rows) => {
+			expect(shown(entries, partials)).toEqual(rows)
+		})
+
+		it('describes a block by its first text', () => {
+			const rows = groupLiveTranscriptionHistory(
+				[finalEntry(4, { message: 'And', actorType: 'users', actorId: 'alice' }), finalEntry(5, { message: 'so', langId: 'en_US' })],
+				{},
+				grouping,
+			)
+
+			expect(rows).toEqual([{
+				type: 'block',
+				id: 'final-4',
+				t: 1004,
+				speaker: finalEntry(4, { message: 'And', actorType: 'users', actorId: 'alice' }),
+				isFinal: true,
+				isRightToLeft: false,
+				chunks: [
+					{ text: 'And', lang: 'en' },
+					{ text: ' so', lang: 'en-US' },
+				],
+			}])
+		})
+
+		it('describes a join and a block without final text', () => {
+			const rows = groupLiveTranscriptionHistory([joinEntry(7, 'bob-session')], partialsOf('bob-session', 'Hi'), grouping)
+
+			expect(rows).toEqual([
+				{ type: 'join', id: 'join-7', t: 1007, speaker: joinEntry(7, 'bob-session') },
+				{ type: 'block', id: 'partial-bob-session', t: null, speaker: { speakerSessionId: 'bob-session', message: 'Hi', langId: 'en' }, isFinal: false, isRightToLeft: false, chunks: [{ text: 'Hi', lang: 'en' }] },
+			])
 		})
 	})
 })

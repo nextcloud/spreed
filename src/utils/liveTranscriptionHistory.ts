@@ -6,6 +6,7 @@
 import type {
 	LiveTranscriptionHistory,
 	LiveTranscriptionHistoryEntry,
+	LiveTranscriptionLanguage,
 	LiveTranscriptionPartial,
 	Participant,
 	SignalingMessage,
@@ -53,6 +54,38 @@ export type LiveTranscriptionSpeaker = {
 	/** Empty if no name is known, the view applies the fallback for the actor type */
 	displayName: string
 	isOwn: boolean
+}
+
+export type LiveTranscriptionHistoryChunk = {
+	/** Text of the chunk, with the separator to the previous chunk in front */
+	text: string
+	/** BCP 47 language tag of the text */
+	lang: string
+}
+
+export type LiveTranscriptionHistoryRow = {
+	type: 'join'
+	id: string
+	/** Time the participant joined, in milliseconds */
+	t: number
+	speaker: LiveTranscriptionSpeakerSource
+} | {
+	type: 'block'
+	id: string
+	/** Time of the first text in milliseconds, null for a text that may still change */
+	t: number | null
+	speaker: LiveTranscriptionSpeakerSource
+	/** False for a text that may still change, which is always a block of its own */
+	isFinal: boolean
+	isRightToLeft: boolean
+	chunks: LiveTranscriptionHistoryChunk[]
+}
+
+export type LiveTranscriptionHistoryGrouping = {
+	/** Identifies a speaker across sessions */
+	getSpeakerKey: (source: LiveTranscriptionSpeakerSource) => string
+	/** Languages of the live transcription by their id, as far as known */
+	languages: Record<string, LiveTranscriptionLanguage>
 }
 
 /**
@@ -194,4 +227,70 @@ export function resolveSpeaker(source: LiveTranscriptionSpeakerSource, lookups: 
 			|| '',
 		isOwn: actorType === lookups.ownActorType && actorId === lookups.ownActorId,
 	}
+}
+
+/**
+ * Group the history into the rows to show, the way the live transcription
+ * itself is shown: consecutive final texts of a speaker form one block.
+ *
+ * Texts that may still change come after all final texts, each as a block of
+ * its own. They only join the block of their speaker once they are final, so
+ * a block of final texts never changes except by growing.
+ *
+ * Time is deliberately not taken into account. A text received through
+ * signaling has the time of its arrival and the same text read from the
+ * server the time of the service, so the same texts would be grouped
+ * differently depending on how they reached the client.
+ *
+ * @param entries final texts and joins, ascending by "seq"
+ * @param partials texts that may still change, by session id of the speaker
+ * @param grouping how to recognize a speaker and the known languages
+ */
+export function groupLiveTranscriptionHistory(
+	entries: LiveTranscriptionHistoryEntry[],
+	partials: Record<string, LiveTranscriptionPartial>,
+	grouping: LiveTranscriptionHistoryGrouping,
+): LiveTranscriptionHistoryRow[] {
+	const rows: LiveTranscriptionHistoryRow[] = []
+	// Language of the last chunk of the last row, if that row is a block
+	let lastLangId = ''
+
+	for (const entry of entries) {
+		if (entry.type === 'join') {
+			rows.push({ type: 'join', id: 'join-' + entry.seq, t: entry.t, speaker: entry })
+			continue
+		}
+
+		const message = entry.message ?? ''
+		const langId = entry.langId ?? ''
+		const isRightToLeft = grouping.languages[langId]?.metadata.rtl ?? false
+		const lang = langId.replace('_', '-')
+
+		const lastRow = rows.at(-1)
+		if (lastRow?.type === 'block'
+			&& lastRow.isRightToLeft === isRightToLeft
+			&& grouping.getSpeakerKey(lastRow.speaker) === grouping.getSpeakerKey(entry)) {
+			const separator = lastLangId === langId
+				? grouping.languages[langId]?.metadata.separator ?? ' '
+				: ' '
+			lastRow.chunks.push({ text: separator + message, lang })
+		} else {
+			rows.push({ type: 'block', id: 'final-' + entry.seq, t: entry.t, speaker: entry, isFinal: true, isRightToLeft, chunks: [{ text: message, lang }] })
+		}
+		lastLangId = langId
+	}
+
+	for (const partial of Object.values(partials)) {
+		rows.push({
+			type: 'block',
+			id: 'partial-' + partial.speakerSessionId,
+			t: null,
+			speaker: partial,
+			isFinal: false,
+			isRightToLeft: grouping.languages[partial.langId]?.metadata.rtl ?? false,
+			chunks: [{ text: partial.message, lang: partial.langId.replace('_', '-') }],
+		})
+	}
+
+	return rows
 }
