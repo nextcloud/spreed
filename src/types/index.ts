@@ -187,6 +187,28 @@ export type SignalingSessionPayload = InternalSignalingSession
 	| StandaloneSignalingJoinSession
 	| StandaloneSignalingUpdateSession
 
+// MessageServerMessage - data, any message sent from one session to another,
+// with the sender added as "from" when it is received (see utils/signaling.js)
+export type SignalingMessage = {
+	type: string
+	from?: string // Standalone signaling id of the sender
+	[key: string]: unknown
+}
+
+// MessageServerMessage - data, sent by the live transcription service (see docs/signaling-messages.md)
+export type TranscriptSignalingMessage = {
+	type: 'transcript'
+	from?: string // Standalone signaling id of the live transcription service
+	speakerSessionId: string // Standalone signaling id of the speaker
+	message: string
+	langId: string
+	final?: boolean // Missing means true
+	seq?: number // Only with final texts of services that provide a history
+	actorType?: string
+	actorId?: string
+	actorDisplayName?: string
+}
+
 // Conversations
 export type Conversation = components['schemas']['Room'] & {
 	// internal parameter up to mock a conversation object
@@ -763,10 +785,14 @@ export type UploadEntry = [index: string, file: UploadFile]
 
 // Live transcription
 export type LiveTranscriptionLanguage = components['schemas']['LiveTranscriptionLanguage']
+export type LiveTranscriptionHistory = components['schemas']['LiveTranscriptionHistory']
+export type LiveTranscriptionHistoryEntry = components['schemas']['LiveTranscriptionHistoryEntry']
+export type LiveTranscriptionPartial = Omit<TranscriptSignalingMessage, 'type' | 'from' | 'final' | 'seq'>
 
 export type liveTranscriptionDisableResponse = ApiResponse<operations['live_transcription-disable']['responses'][200]['content']['application/json']>
 export type liveTranscriptionEnableResponse = ApiResponse<operations['live_transcription-enable']['responses'][200]['content']['application/json']>
 export type liveTranscriptionGetAvailableLanguagesResponse = ApiResponse<operations['live_transcription-get-available-languages']['responses'][200]['content']['application/json']>
+export type liveTranscriptionGetHistoryResponse = ApiResponse<operations['live_transcription-get-history']['responses'][200]['content']['application/json']>
 export type liveTranscriptionGetAvailableTranslationLanguagesResponse = ApiResponse<operations['live_transcription-get-available-translation-languages']['responses'][200]['content']['application/json']>
 export type liveTranscriptionSetLanguageResponse = ApiResponse<operations['live_transcription-set-language']['responses'][200]['content']['application/json']>
 export type liveTranscriptionSetTargetLanguageResponse = ApiResponse<operations['live_transcription-set-target-language']['responses'][200]['content']['application/json']>

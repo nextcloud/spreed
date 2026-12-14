@@ -185,6 +185,7 @@ import ScreenShare from './shared/ScreenShare.vue'
 import VideoBottomBar from './shared/VideoBottomBar.vue'
 import VideoVue from './shared/VideoVue.vue'
 import ViewerOverlayCallView from './shared/ViewerOverlayCallView.vue'
+import { useLiveTranscriptionHistory } from '../../composables/useLiveTranscriptionHistory.ts'
 import { SIMULCAST } from '../../constants.ts'
 import { fetchPeers } from '../../services/callsService.ts'
 import { getTalkConfig } from '../../services/CapabilitiesManager.ts'
@@ -242,6 +243,8 @@ export default {
 	setup(props) {
 		// Prevent the screen from turning off
 		useWakeLock()
+
+		useLiveTranscriptionHistory(() => props.token)
 
 		// For debug and screenshot purposes. Set to true to enable
 		const devMode = ref(false)
