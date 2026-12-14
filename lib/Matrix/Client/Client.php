@@ -222,17 +222,19 @@ class Client {
 	}
 
 	/**
-	 * A device and the self-signing key of its user, to check whether the device is cross-signed
+	 * A device and the master and self-signing keys of its user, to check whether the device is cross-signed
 	 *
-	 * @return array{device: ?array<string, mixed>, selfSigningKey: ?array<string, mixed>}
+	 * @return array{device: ?array<string, mixed>, masterKey: ?array<string, mixed>, selfSigningKey: ?array<string, mixed>}
 	 * @throws MatrixException
 	 */
 	public function getVerificationKeys(string $userId, string $deviceId): array {
 		$response = $this->transport->post(self::PREFIX . '/keys/query', ['device_keys' => [$userId => []]]);
 		$device = $response['device_keys'][$userId][$deviceId] ?? null;
+		$masterKey = $response['master_keys'][$userId] ?? null;
 		$selfSigningKey = $response['self_signing_keys'][$userId] ?? null;
 		return [
 			'device' => is_array($device) ? $device : null,
+			'masterKey' => is_array($masterKey) ? $masterKey : null,
 			'selfSigningKey' => is_array($selfSigningKey) ? $selfSigningKey : null,
 		];
 	}

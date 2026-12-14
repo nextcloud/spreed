@@ -40,6 +40,8 @@ use OCP\DB\Types;
  * @method ?string getOlmAccount()
  * @method void setVerification(?string $verification)
  * @method ?string getVerification()
+ * @method void setMasterKey(?string $masterKey)
+ * @method ?string getMasterKey()
  * @method void setBackupKey(?string $backupKey)
  * @method ?string getBackupKey()
  */
@@ -67,6 +69,8 @@ class Account extends SnowflakeAwareEntity implements \JsonSerializable {
 	protected ?string $verification = null;
 	/** Encrypted key and version of the key backup, to get missing room keys from it */
 	protected ?string $backupKey = null;
+	/** Public master cross-signing key of the user, pinned when another device of the user verified it */
+	protected ?string $masterKey = null;
 
 	public function __construct() {
 		$this->addType('userId', Types::STRING);
@@ -83,6 +87,7 @@ class Account extends SnowflakeAwareEntity implements \JsonSerializable {
 		$this->addType('olmAccount', Types::TEXT);
 		$this->addType('verification', Types::TEXT);
 		$this->addType('backupKey', Types::TEXT);
+		$this->addType('masterKey', Types::STRING);
 	}
 
 	/**

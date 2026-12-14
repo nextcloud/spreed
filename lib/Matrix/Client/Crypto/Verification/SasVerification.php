@@ -41,6 +41,8 @@ final class SasVerification {
 	private ?string $theirCommitment = null;
 	private ?string $theirPublicKey = null;
 	private bool $theirMacVerified = false;
+	/** @var list<string> Keys besides the device key whose MAC matched, like the master cross-signing key */
+	private array $verifiedKeys = [];
 	private bool $ourMacSent = false;
 	private ?string $theirEd25519 = null;
 
@@ -245,6 +247,11 @@ final class SasVerification {
 		$this->outgoing[] = ['type' => 'm.key.verification.cancel', 'content' => ['transaction_id' => $this->transactionId, 'code' => $code, 'reason' => $reason]];
 	}
 
+	/** Whether events are waiting to be sent */
+	public function hasOutgoing(): bool {
+		return $this->outgoing !== [];
+	}
+
 	public function isFinished(): bool {
 		return $this->state === self::STATE_DONE || $this->state === self::STATE_CANCELLED;
 	}
@@ -280,8 +287,9 @@ final class SasVerification {
 	}
 
 	/**
-	 * The MACs prove that the other device has the key it published, other
-	 * keys it includes (like the master cross-signing key) are not used
+	 * The MACs prove that the other device has the key it published. Other
+	 * keys it includes are kept when their MAC matches, the master
+	 * cross-signing key is identified by its public key.
 	 *
 	 * @param array<string, mixed> $content
 	 */
@@ -294,8 +302,36 @@ final class SasVerification {
 			return false;
 		}
 		$deviceKeyId = 'ed25519:' . $theirDevice;
-		return is_string($macs[$deviceKeyId] ?? null)
-			&& $this->sas->macMatches($macs[$deviceKeyId], (string)$this->theirEd25519, $this->userId, $theirDevice, $this->userId, $this->ourDeviceId, $this->transactionId, $deviceKeyId);
+		if (!is_string($macs[$deviceKeyId] ?? null)
+			|| !$this->sas->macMatches($macs[$deviceKeyId], (string)$this->theirEd25519, $this->userId, $theirDevice, $this->userId, $this->ourDeviceId, $this->transactionId, $deviceKeyId)) {
+			return false;
+		}
+
+		$verifiedKeys = [];
+		foreach ($macs as $keyId => $mac) {
+			$keyId = (string)$keyId;
+			if ($keyId === $deviceKeyId || !str_starts_with($keyId, 'ed25519:')) {
+				continue;
+			}
+			$publicKey = mb_substr($keyId, mb_strlen('ed25519:'));
+			if (!is_string($mac) || !$this->sas->macMatches($mac, $publicKey, $this->userId, $theirDevice, $this->userId, $this->ourDeviceId, $this->transactionId, $keyId)) {
+				// A key the other device does not have, or that the homeserver swapped
+				return false;
+			}
+			$verifiedKeys[] = $publicKey;
+		}
+		$this->verifiedKeys = $verifiedKeys;
+		return true;
+	}
+
+	/**
+	 * Public keys besides the device key whose MAC matched, the master
+	 * cross-signing key of the user when the other device trusts it
+	 *
+	 * @return list<string>
+	 */
+	public function getVerifiedKeys(): array {
+		return $this->state === self::STATE_DONE ? $this->verifiedKeys : [];
 	}
 
 	private function finish(): void {
@@ -309,6 +345,7 @@ final class SasVerification {
 			'state' => $this->state, 'their' => $this->theirDeviceId, 'theirEd' => $this->theirEd25519, 'reason' => $this->cancelReason,
 			'sas' => $this->sas->pickle(), 'weStarted' => $this->weStarted, 'start' => $this->startContent, 'commit' => $this->theirCommitment,
 			'theirKey' => $this->theirPublicKey, 'theirMac' => $this->theirMacVerified, 'ourMac' => $this->ourMacSent,
+			'verifiedKeys' => $this->verifiedKeys,
 			'outgoing' => $this->outgoing,
 		], JSON_THROW_ON_ERROR);
 	}
@@ -329,6 +366,7 @@ final class SasVerification {
 		$v->theirPublicKey = $d['theirKey'];
 		$v->theirMacVerified = (bool)$d['theirMac'];
 		$v->ourMacSent = (bool)$d['ourMac'];
+		$v->verifiedKeys = is_array($d['verifiedKeys'] ?? null) ? array_values(array_filter($d['verifiedKeys'], 'is_string')) : [];
 		$v->outgoing = $d['outgoing'] ?? [];
 		return $v;
 	}

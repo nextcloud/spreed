@@ -38,6 +38,15 @@ class PrimitivesTest extends TestCase {
 		self::assertSame('{"a":1,"b":{"c":["y","x"],"d":"ä/"},"e":{}}', Canonical::encode(['e' => [], 'b' => ['d' => 'ä/', 'c' => ['y', 'x']], 'a' => 1.0]));
 	}
 
+	public function testCanonicalJsonKeepsLineTerminators(): void {
+		self::assertSame("{\"a\":\"\u{2028}\u{2029}\"}", Canonical::encode(['a' => "\u{2028}\u{2029}"]));
+	}
+
+	public function testCanonicalJsonEncodesObjectsAsMaps(): void {
+		$decoded = json_decode('{"b":{"1":"y","0":"x"},"a":{}}', false, 512, JSON_THROW_ON_ERROR);
+		self::assertSame('{"a":{},"b":{"0":"x","1":"y"}}', Canonical::encode($decoded));
+	}
+
 	public function testWire(): void {
 		self::assertSame("\x00", Wire::varint(0));
 		self::assertSame("\x7f", Wire::varint(127));

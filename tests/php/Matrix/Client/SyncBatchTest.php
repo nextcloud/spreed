@@ -55,6 +55,20 @@ class SyncBatchTest extends TestCase {
 		self::assertSame('Bob', $state->getMembers()['@bob:example.org']->getName());
 	}
 
+	public function testEncryptionCanNotBeTurnedOff(): void {
+		$state = new RoomState('!room:example.org');
+		$state->applyAll([
+			new Event('$1', 'm.room.encryption', '@bob:example.org', ['algorithm' => 'm.megolm.v1.aes-sha2'], ''),
+			new Event('$2', 'm.room.encryption', '@bob:example.org', ['algorithm' => 'm.megolm.v2.unknown'], ''),
+		]);
+		self::assertTrue($state->encrypted);
+		self::assertSame('m.megolm.v2.unknown', $state->encryptionAlgorithm);
+
+		$state->applyAll([new Event('$3', 'm.room.encryption', '@bob:example.org', [], '')]);
+		self::assertTrue($state->encrypted, 'A redacted or broken event keeps the room encrypted');
+		self::assertSame('', $state->encryptionAlgorithm);
+	}
+
 	public function testTimelineGapAndReadReceipts(): void {
 		$batch = SyncBatch::fromArray([
 			'next_batch' => 'next',
