@@ -11,7 +11,8 @@ namespace OCA\Talk\Matrix\Client\Crypto\Verification;
 /**
  * The 64 SAS emoji with their translated names, from the file of the
  * specification (data-definitions/sas-emoji.json of matrix-spec v1.17)
- * Source: https://raw.githubusercontent.com/matrix-org/matrix-spec/refs/heads/release/v1.17/data-definitions/sas-emoji.json
+ * Source: https://github.com/matrix-org/matrix-spec/blob/release/v1.17/data-definitions/sas-emoji.json
+ * see REUSE.toml
  */
 final class Emoji {
 	/** Some Nextcloud language codes differ from Matrix language codes */

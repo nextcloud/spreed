@@ -53,7 +53,7 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "none"
 SPDX-License-Identifier = "CC0-1.0"
 
-# Source: https://github.com/matrix-org/matrix-spec/blob/main/data-definitions/sas-emoji.json
+# Source: https://github.com/matrix-org/matrix-spec/blob/release/v1.17/data-definitions/sas-emoji.json fetched 2026-12-14 commit ID: 7aaeac07608f97942eff88634a56b630a745ce56
 [[annotations]]
 path = "lib/Matrix/Client/Crypto/Verification/sas-emoji.json"
 precedence = "aggregate"
