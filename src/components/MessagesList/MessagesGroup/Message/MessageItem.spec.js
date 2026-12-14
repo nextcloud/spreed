@@ -670,6 +670,17 @@ describe('MessageItem.vue', () => {
 			expect(wrapper.findComponent(NcActions).exists()).toBe(false)
 		})
 
+		test('closes the reactions menu on right-click outside of the message', async () => {
+			const wrapper = mountMessage(messageProps)
+			wrapper.vm.isReactionsMenuOpen = true
+			await flushPromises()
+
+			document.body.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+			await flushPromises()
+
+			expect(wrapper.vm.isReactionsMenuOpen).toBe(false)
+		})
+
 		test('keeps the native menu on links', async () => {
 			const wrapper = mountMessage(messageProps)
 			const link = document.createElement('a')
