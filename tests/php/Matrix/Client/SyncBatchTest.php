@@ -22,9 +22,10 @@ class SyncBatchTest extends TestCase {
 				'join' => [
 					'!room:example.org' => [
 						'summary' => ['m.heroes' => ['@bob:example.org', 42], 'm.joined_member_count' => 2, 'm.invited_member_count' => 0],
-						'state' => ['events' => [
+						'state_after' => ['events' => [
 							['type' => 'm.room.name', 'state_key' => '', 'sender' => '@alice:example.org', 'content' => ['name' => ' Team ']],
 							'invalid',
+							['type' => 'm.room.member', 'state_key' => '@bob:example.org', 'sender' => '@bob:example.org', 'content' => ['membership' => 'join', 'displayname' => 'Bob']],
 						]],
 						'timeline' => ['events' => [
 							['type' => 'm.room.message', 'sender' => '@bob:example.org', 'content' => ['body' => 'Hello']],
@@ -53,6 +54,22 @@ class SyncBatchTest extends TestCase {
 		self::assertSame('Team', $state->name);
 		self::assertSame(Member::JOIN, $state->getMembers()['@bob:example.org']->membership);
 		self::assertSame('Bob', $state->getMembers()['@bob:example.org']->getName());
+	}
+
+	public function testStateOnlyFromStateAfter(): void {
+		$joined = SyncBatch::fromArray(['next_batch' => 'next', 'rooms' => ['join' => ['!room:example.org' => [
+			'state' => ['events' => [
+				['type' => 'm.room.name', 'state_key' => '', 'sender' => '@alice:example.org', 'content' => ['name' => 'Before the timeline']],
+			]],
+			'timeline' => ['events' => [
+				['type' => 'm.room.topic', 'state_key' => '', 'sender' => '@bob:example.org', 'content' => ['topic' => 'Reverted by a state reset']],
+			]],
+		]]]])->joined['!room:example.org'];
+
+		self::assertSame([], $joined->stateEvents, 'Neither the state block nor timeline state events are state');
+		self::assertSame([], $joined->timeline);
+		self::assertNull($joined->heroes, 'No summary means it did not change');
+		self::assertNull($joined->joinedMemberCount);
 	}
 
 	public function testEncryptionCanNotBeTurnedOff(): void {

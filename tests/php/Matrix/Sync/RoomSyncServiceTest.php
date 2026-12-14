@@ -224,7 +224,7 @@ class RoomSyncServiceTest extends TestCase {
 			->willReturn(0);
 
 		$stats = $this->service->process($this->account(), $this->client, self::batch([
-			'state' => ['events' => [
+			'state_after' => ['events' => [
 				self::memberEvent('@alice:example.org', 'join', 'Alice'),
 				self::memberEvent('@bob:example.org', 'join', 'Bob'),
 				self::memberEvent('@carol:example.org', 'invite', 'Carol'),
@@ -272,10 +272,13 @@ class RoomSyncServiceTest extends TestCase {
 			->willReturn(0);
 
 		$stats = $this->service->process($this->account(), $this->client, self::batch([
-			'state' => ['events' => [
+			'state_after' => ['events' => [
 				['type' => 'm.room.topic', 'state_key' => '', 'sender' => '@bob:example.org', 'content' => ['topic' => 'About us']],
+				self::memberEvent('@bob:example.org', 'join', 'Robert'),
+				self::memberEvent('@carol:example.org', 'join'),
 			]],
 			'timeline' => ['events' => [
+				self::memberEvent('@bob:example.org', 'join', 'Bob'),
 				self::memberEvent('@bob:example.org', 'join', 'Robert'),
 				self::memberEvent('@carol:example.org', 'join'),
 			]],
@@ -290,7 +293,7 @@ class RoomSyncServiceTest extends TestCase {
 		$this->roomService->expects(self::once())->method('setReadOnly')->with($this->room, Room::READ_WRITE);
 
 		$this->service->process($this->account(), $this->client, self::batch([
-			'state' => ['events' => [['type' => 'm.room.encryption', 'state_key' => '', 'sender' => '@bob:example.org', 'content' => ['algorithm' => 'm.megolm.v1.aes-sha2']]]],
+			'state_after' => ['events' => [['type' => 'm.room.encryption', 'state_key' => '', 'sender' => '@bob:example.org', 'content' => ['algorithm' => 'm.megolm.v1.aes-sha2']]]],
 		]), false);
 	}
 
@@ -299,7 +302,7 @@ class RoomSyncServiceTest extends TestCase {
 		$this->cryptoService->method('isAvailable')->willReturn(true);
 
 		$this->service->process($this->account(), $this->client, self::batch([
-			'state' => ['events' => [['type' => 'm.room.encryption', 'state_key' => '', 'sender' => '@bob:example.org', 'content' => ['algorithm' => 'm.megolm.v1.aes-sha2', 'rotation_period_ms' => 3600000, 'rotation_period_msgs' => 'many']]]],
+			'state_after' => ['events' => [['type' => 'm.room.encryption', 'state_key' => '', 'sender' => '@bob:example.org', 'content' => ['algorithm' => 'm.megolm.v1.aes-sha2', 'rotation_period_ms' => 3600000, 'rotation_period_msgs' => 'many']]]],
 		]), false);
 		self::assertSame(3600000, $matrixRoom->getRotationPeriodMs());
 		self::assertNull($matrixRoom->getRotationPeriodMsgs(), 'Invalid values are ignored');
@@ -326,7 +329,7 @@ class RoomSyncServiceTest extends TestCase {
 			->with($this->room, $alice, Attendee::PERMISSIONS_MODIFY_SET, Attendee::PERMISSIONS_CUSTOM | Attendee::PERMISSIONS_REACT);
 
 		$this->service->process($this->account(), $this->client, self::batch([
-			'state' => ['events' => [
+			'state_after' => ['events' => [
 				['type' => 'm.room.encryption', 'state_key' => '', 'sender' => '@bob:example.org', 'content' => ['algorithm' => 'm.megolm.v1.aes-sha2']],
 				['type' => 'm.room.power_levels', 'state_key' => '', 'sender' => '@bob:example.org', 'content' => ['users' => ['@bob:example.org' => 100], 'events' => ['m.room.message' => 50]]],
 			]],
@@ -405,7 +408,7 @@ class RoomSyncServiceTest extends TestCase {
 		$this->participantService->expects(self::never())->method('updatePermissions');
 
 		$this->service->process($this->account(), $this->client, self::batch([
-			'state' => ['events' => [
+			'state_after' => ['events' => [
 				self::memberEvent('@alice:example.org', 'join', 'Alice'),
 				['type' => 'm.room.power_levels', 'state_key' => '', 'sender' => '@bob:example.org', 'content' => ['users' => ['@bob:example.org' => 100, '@alice:example.org' => 50]]],
 			]],
@@ -529,7 +532,7 @@ class RoomSyncServiceTest extends TestCase {
 		$this->avatarService->expects(self::once())->method('setAvatarFromData')->with($this->room, 'png');
 
 		$this->service->process($this->account(), $this->client, self::batch([
-			'state' => ['events' => [['type' => 'm.room.avatar', 'state_key' => '', 'sender' => '@bob:example.org', 'content' => ['url' => 'mxc://example.org/avatar']]]],
+			'state_after' => ['events' => [['type' => 'm.room.avatar', 'state_key' => '', 'sender' => '@bob:example.org', 'content' => ['url' => 'mxc://example.org/avatar']]]],
 		]), false);
 
 		self::assertSame('mxc://example.org/avatar', $matrixRoom->getAvatarUrl());
@@ -546,7 +549,7 @@ class RoomSyncServiceTest extends TestCase {
 			->willReturn(new Psr7Response(200, [], 'png'));
 		$this->avatarService->expects(self::once())->method('setAvatarFromData');
 
-		$this->service->process($this->account(), $this->client, self::batch(['state' => ['events' => []]]), false);
+		$this->service->process($this->account(), $this->client, self::batch(['state_after' => ['events' => []]]), false);
 	}
 
 	public function testUnchangedAvatarIsNotDownloaded(): void {
@@ -555,7 +558,7 @@ class RoomSyncServiceTest extends TestCase {
 		$this->avatarService->expects(self::never())->method('setAvatarFromData');
 		$this->avatarService->expects(self::never())->method('deleteAvatar');
 
-		$this->service->process($this->account(), $this->client, self::batch(['state' => ['events' => []]]), false);
+		$this->service->process($this->account(), $this->client, self::batch(['state_after' => ['events' => []]]), false);
 	}
 
 	public function testRemovedAvatar(): void {
@@ -563,7 +566,7 @@ class RoomSyncServiceTest extends TestCase {
 		$this->avatarService->expects(self::once())->method('deleteAvatar')->with($this->room);
 
 		$this->service->process($this->account(), $this->client, self::batch([
-			'state' => ['events' => [['type' => 'm.room.avatar', 'state_key' => '', 'sender' => '@bob:example.org', 'content' => []]]],
+			'state_after' => ['events' => [['type' => 'm.room.avatar', 'state_key' => '', 'sender' => '@bob:example.org', 'content' => []]]],
 		]), false);
 
 		self::assertNull($matrixRoom->getAvatarUrl());
@@ -575,7 +578,7 @@ class RoomSyncServiceTest extends TestCase {
 		$this->avatarService->method('setAvatarFromData')->willThrowException(new \InvalidArgumentException('Invalid image'));
 
 		$stats = $this->service->process($this->account(), $this->client, self::batch([
-			'state' => ['events' => [['type' => 'm.room.avatar', 'state_key' => '', 'sender' => '@bob:example.org', 'content' => ['url' => 'mxc://example.org/avatar']]]],
+			'state_after' => ['events' => [['type' => 'm.room.avatar', 'state_key' => '', 'sender' => '@bob:example.org', 'content' => ['url' => 'mxc://example.org/avatar']]]],
 		]), false);
 
 		self::assertSame(1, $stats['rooms'], 'The room is synced without the avatar');
@@ -584,11 +587,15 @@ class RoomSyncServiceTest extends TestCase {
 
 	public function testSpaceIsSkipped(): void {
 		$this->roomMapper->method('getByMatrixRoomId')->willThrowException(new DoesNotExistException(''));
-		$this->roomMapper->expects(self::never())->method('insert');
+		$this->roomMapper->expects(self::once())
+			->method('insert')
+			->with(self::callback(static fn (MatrixRoom $matrixRoom): bool => $matrixRoom->getRoomType() === 'm.space' && $matrixRoom->getMatrixRoomId() === '!room:example.org'))
+			->willReturnArgument(0);
+		$this->memberMapper->expects(self::never())->method('insert');
 		$this->roomService->expects(self::never())->method('createConversation');
 
 		$stats = $this->service->process($this->account(), $this->client, self::batch([
-			'state' => ['events' => [
+			'state_after' => ['events' => [
 				['type' => 'm.room.create', 'state_key' => '', 'sender' => '@bob:example.org', 'content' => ['type' => 'm.space']],
 				self::memberEvent('@alice:example.org', 'join', 'Alice'),
 			]],
@@ -597,11 +604,103 @@ class RoomSyncServiceTest extends TestCase {
 		self::assertSame(['rooms' => 1, 'messages' => 0, 'failed' => 0], $stats);
 	}
 
+	public function testKnownSpaceStaysSkippedWithoutCreateEvent(): void {
+		$this->roomMapper->method('getByMatrixRoomId')->willReturn(MatrixRoom::fromRow(['id' => '100', 'account_id' => '7', 'room_id' => 0, 'matrix_room_id' => '!room:example.org', 'room_type' => 'm.space']));
+		$this->memberMapper->method('getForRoom')->willReturn([]);
+		$this->roomMapper->expects(self::never())->method('insert');
+		$this->roomMapper->expects(self::never())->method('update');
+		$this->roomService->expects(self::never())->method('createConversation');
+
+		$this->service->process($this->account(), $this->client, self::batch([
+			'state_after' => ['events' => [self::memberEvent('@bob:example.org', 'join', 'Bob')]],
+			'timeline' => ['events' => [['type' => 'm.room.message', 'event_id' => '$1', 'sender' => '@bob:example.org', 'content' => ['msgtype' => 'm.text', 'body' => 'Hi']]]],
+		]), false);
+	}
+
+	public function testOtherRoomTypesAreSkipped(): void {
+		$this->roomMapper->method('getByMatrixRoomId')->willThrowException(new DoesNotExistException(''));
+		$this->roomMapper->expects(self::once())
+			->method('insert')
+			->with(self::callback(static fn (MatrixRoom $matrixRoom): bool => $matrixRoom->getRoomType() === 'm.policy'))
+			->willReturnArgument(0);
+		$this->roomService->expects(self::never())->method('createConversation');
+
+		$this->service->process($this->account(), $this->client, self::batch([
+			'state_after' => ['events' => [
+				['type' => 'm.room.create', 'state_key' => '', 'sender' => '@bob:example.org', 'content' => ['type' => 'm.policy']],
+			]],
+		]), false);
+	}
+
+	public function testInviteToSpaceIsDroppedOnJoin(): void {
+		$this->roomMapper->method('getByMatrixRoomId')->willReturn(MatrixRoom::fromRow(['id' => '100', 'account_id' => '7', 'room_id' => 0, 'matrix_room_id' => '!room:example.org']));
+		$this->memberMapper->method('getForRoom')->willReturn(['@alice:example.org' => $this->member('@alice:example.org', 'invite', '7')]);
+		$this->notificationManager->expects(self::once())->method('markProcessed');
+		$this->memberMapper->expects(self::once())->method('deleteForRoom')->with('100');
+		$this->roomMapper->expects(self::once())
+			->method('update')
+			->with(self::callback(static fn (MatrixRoom $matrixRoom): bool => $matrixRoom->getRoomType() === 'm.space'));
+		$this->roomService->expects(self::never())->method('createConversation');
+
+		$this->service->process($this->account(), $this->client, self::batch([
+			'state_after' => ['events' => [
+				['type' => 'm.room.create', 'state_key' => '', 'sender' => '@bob:example.org', 'content' => ['type' => 'm.space']],
+				self::memberEvent('@alice:example.org', 'join', 'Alice'),
+			]],
+		]), false);
+	}
+
+	public function testInviteToSpaceIsIgnored(): void {
+		$this->roomMapper->expects(self::never())->method('insert');
+		$this->notificationManager->expects(self::never())->method('notify');
+
+		$this->service->process($this->account(), $this->client, SyncBatch::fromArray([
+			'next_batch' => 'next',
+			'rooms' => ['invite' => ['!space:example.org' => ['invite_state' => ['events' => [
+				['type' => 'm.room.create', 'state_key' => '', 'sender' => '@bob:example.org', 'content' => ['type' => 'm.space']],
+				self::memberEvent('@alice:example.org', 'invite'),
+			]]]]],
+		]), false);
+	}
+
+	public function testRoomSummaryIsKeptWhenLeftOut(): void {
+		$matrixRoom = MatrixRoom::fromRow([
+			'id' => '100', 'account_id' => '7', 'room_id' => 23, 'matrix_room_id' => '!room:example.org',
+			'heroes' => '["@bob:example.org","@carol:example.org"]', 'joined_member_count' => 5, 'invited_member_count' => 0,
+		]);
+		$this->roomMapper->method('getByMatrixRoomId')->willReturn($matrixRoom);
+		$this->manager->method('getRoomById')->with(23)->willReturn($this->room);
+		$this->memberMapper->method('getForRoom')->willReturn([
+			'@alice:example.org' => $this->member('@alice:example.org', 'join', '7'),
+			'@bob:example.org' => $this->member('@bob:example.org', 'join', null, 'Bob'),
+			'@carol:example.org' => $this->member('@carol:example.org', 'join', null, 'Carol'),
+		]);
+		$this->participantService->method('getParticipantsForRoom')->willReturn([]);
+		$this->roomService->expects(self::once())->method('setName')->with($this->room, 'Bob, Carol and 2 others');
+
+		$this->service->process($this->account(), $this->client, self::batch(['timeline' => ['events' => []]]), false);
+
+		self::assertSame(['@bob:example.org', '@carol:example.org'], $matrixRoom->getHeroesArray());
+		self::assertSame(5, $matrixRoom->getJoinedMemberCount());
+	}
+
+	public function testRoomSummaryIsUpdated(): void {
+		$matrixRoom = $this->existingRoom(null, ['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
+
+		$this->service->process($this->account(), $this->client, self::batch([
+			'summary' => ['m.heroes' => ['@dave:example.org'], 'm.joined_member_count' => 2, 'm.invited_member_count' => 1],
+		]), false);
+
+		self::assertSame(['@dave:example.org'], $matrixRoom->getHeroesArray());
+		self::assertSame(2, $matrixRoom->getJoinedMemberCount());
+		self::assertSame(1, $matrixRoom->getInvitedMemberCount());
+	}
+
 	public function testFailingRoomIsCounted(): void {
 		$this->roomMapper->method('getByMatrixRoomId')->willThrowException(new \RuntimeException('Database is gone'));
 
 		$stats = $this->service->process($this->account(), $this->client, self::batch([
-			'state' => ['events' => [self::memberEvent('@alice:example.org', 'join')]],
+			'state_after' => ['events' => [self::memberEvent('@alice:example.org', 'join')]],
 		]), false);
 
 		self::assertSame(['rooms' => 0, 'messages' => 0, 'failed' => 1], $stats);

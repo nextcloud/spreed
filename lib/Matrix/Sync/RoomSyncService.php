@@ -38,6 +38,7 @@ use OCA\Talk\Service\ParticipantService;
 use OCA\Talk\Service\RoomService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\DB\Exception;
 use OCP\IL10N;
 use OCP\Notification\IManager as INotificationManager;
 use OCP\Notification\INotification;
@@ -144,6 +145,7 @@ class RoomSyncService {
 	/**
 	 * @param string $at Sync position after the batch
 	 * @return int Number of new messages
+	 * @throws Exception
 	 */
 	protected function applyJoinedRoom(Account $account, Client $client, JoinedRoom $joined, bool $initial, string $at): int {
 		$matrixRoom = $this->findMatrixRoom($account, $joined->roomId);
@@ -155,7 +157,8 @@ class RoomSyncService {
 		}
 		$state->applyAll($joined->stateEvents);
 
-		if ($state->isSpace()) {
+		if (!$state->isConversation()) {
+			$this->rememberSkippedRoom($account, $joined->roomId, $matrixRoom, $state);
 			return 0;
 		}
 
@@ -164,6 +167,16 @@ class RoomSyncService {
 			$matrixRoom->setAccountId((string)$account->getId());
 			$matrixRoom->setMatrixRoomId($joined->roomId);
 			$matrixRoom = $this->roomMapper->insert($matrixRoom);
+		}
+		// Incremental syncs only contain the summary when it changed
+		if ($joined->heroes !== null) {
+			$matrixRoom->setHeroes(json_encode($joined->heroes, JSON_THROW_ON_ERROR));
+		}
+		if ($joined->joinedMemberCount !== null) {
+			$matrixRoom->setJoinedMemberCount($joined->joinedMemberCount);
+		}
+		if ($joined->invitedMemberCount !== null) {
+			$matrixRoom->setInvitedMemberCount($joined->invitedMemberCount);
 		}
 		$matrixRoom->setName($state->name !== null ? mb_substr($state->name, 0, 255) : null);
 		$matrixRoom->setTopic($state->topic);
@@ -209,7 +222,7 @@ class RoomSyncService {
 		}
 		$accounts = [$account->getMxid() => $account];
 
-		$name = $this->getName($state, $joined, $account);
+		$name = $this->getName($state, $matrixRoom, $account);
 		$description = mb_substr($state->topic ?? '', 0, Room::DESCRIPTION_MAXIMUM_LENGTH);
 		// Messages to encrypted rooms need the sodium extension
 		$readOnly = $state->encrypted && !$this->cryptoService->isAvailable() ? Room::READ_ONLY : Room::READ_WRITE;
@@ -449,7 +462,7 @@ class RoomSyncService {
 		$state = new RoomState($matrixRoomId);
 		$state->applyAll($strippedState);
 		$invite = $state->getMembers()[$account->getMxid()] ?? null;
-		if ($state->isSpace() || $invite === null || !$invite->isInvited()) {
+		if (!$state->isConversation() || $invite === null || !$invite->isInvited()) {
 			return;
 		}
 
@@ -505,6 +518,29 @@ class RoomSyncService {
 	}
 
 	/**
+	 * Keep the type of a room that is not mirrored, incremental syncs do not
+	 * contain m.room.create again. An invite from before the type was known
+	 * is dropped.
+	 * @throws Exception
+	 */
+	protected function rememberSkippedRoom(Account $account, string $matrixRoomId, ?MatrixRoom $matrixRoom, RoomState $state): void {
+		if ($matrixRoom === null) {
+			$matrixRoom = new MatrixRoom();
+			$matrixRoom->setAccountId((string)$account->getId());
+			$matrixRoom->setMatrixRoomId($matrixRoomId);
+			$matrixRoom->setRoomType(mb_substr((string)$state->roomType, 0, 255));
+			$this->roomMapper->insert($matrixRoom);
+			return;
+		}
+		if ($matrixRoom->getRoomType() === null) {
+			$this->notificationManager->markProcessed($this->getInviteNotification($account, (string)$matrixRoom->getId()));
+			$this->memberMapper->deleteForRoom((string)$matrixRoom->getId());
+			$matrixRoom->setRoomType(mb_substr((string)$state->roomType, 0, 255));
+			$this->roomMapper->update($matrixRoom);
+		}
+	}
+
+	/**
 	 * The conversation only belongs to the account, so it is deleted with the mirror
 	 */
 	protected function deleteMirror(MatrixRoom $matrixRoom): void {
@@ -534,11 +570,15 @@ class RoomSyncService {
 		if ($matrixRoom->getCanonicalAlias() !== null) {
 			$events[] = new Event('', 'm.room.canonical_alias', '', ['alias' => $matrixRoom->getCanonicalAlias()], '');
 		}
-		if ($matrixRoom->getCreator() !== null) {
+		if ($matrixRoom->getCreator() !== null || $matrixRoom->getRoomType() !== null) {
 			$creators = $matrixRoom->getCreatorsArray();
-			$events[] = new Event('', 'm.room.create', $creators[0] ?? $matrixRoom->getCreator(), $creators !== []
+			$content = $creators !== []
 				? ['room_version' => '12', 'additional_creators' => array_slice($creators, 1)]
-				: ['creator' => $matrixRoom->getCreator()], '');
+				: ['creator' => (string)$matrixRoom->getCreator()];
+			if ($matrixRoom->getRoomType() !== null) {
+				$content['type'] = $matrixRoom->getRoomType();
+			}
+			$events[] = new Event('', 'm.room.create', $creators[0] ?? (string)$matrixRoom->getCreator(), $content, '');
 		}
 		if ($matrixRoom->getEncrypted()) {
 			$events[] = new Event('', 'm.room.encryption', '', array_filter([
@@ -593,13 +633,13 @@ class RoomSyncService {
 	/**
 	 * Unnamed rooms are named after their members as seen by the account
 	 */
-	protected function getName(RoomState $state, JoinedRoom $joined, Account $account): string {
+	protected function getName(RoomState $state, MatrixRoom $matrixRoom, Account $account): string {
 		$name = NameCalculator::calculate(
 			$state,
 			$account->getMxid(),
-			$joined->heroes,
-			$joined->joinedMemberCount,
-			$joined->invitedMemberCount,
+			$matrixRoom->getHeroesArray(),
+			$matrixRoom->getJoinedMemberCount(),
+			$matrixRoom->getInvitedMemberCount(),
 			fn (string $text): string => match ($text) {
 				'Empty room' => $this->l->t('Empty room'),
 				// TRANSLATORS %s is the list of former members of a Matrix room

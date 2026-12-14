@@ -76,6 +76,17 @@ class ClientTest extends TestCase {
 		], json_decode($this->bodies[0], true));
 	}
 
+	public function testSyncAsksForStateAfter(): void {
+		$this->responses[] = new Response(200, ['Content-Type' => 'application/json'], '{"next_batch":"s2"}');
+
+		$batch = $this->client->sync('s1', 'filter');
+
+		self::assertSame('s2', $batch->nextBatch);
+		self::assertSame(['/_matrix/client/v3/sync'], $this->paths);
+		parse_str($this->queries[0], $query);
+		self::assertSame(['since' => 's1', 'filter' => 'filter', 'timeout' => '0', 'set_presence' => 'offline', 'use_state_after' => 'true'], $query);
+	}
+
 	public function testGetLoginFlows(): void {
 		$this->responses[] = new Response(200, ['Content-Type' => 'application/json'], json_encode(['flows' => [
 			['type' => 'm.login.sso', 'identity_providers' => [

@@ -146,6 +146,7 @@ class Client {
 			'filter' => $filterId !== '' ? $filterId : null,
 			'timeout' => $timeoutMs,
 			'set_presence' => 'offline',
+			'use_state_after' => 'true',
 		]);
 		$raw = Transport::decodeBody($body);
 		$raw = is_array($raw) ? $raw : [];

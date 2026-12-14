@@ -13,9 +13,9 @@ namespace OCA\Talk\Matrix\Client\Model;
  */
 final class JoinedRoom {
 	/**
-	 * @param list<Event> $stateEvents State block followed by the state events of the timeline
+	 * @param list<Event> $stateEvents State changes up to the end of the timeline (`state_after`)
 	 * @param list<Event> $timeline Events of the timeline that are not state events
-	 * @param list<string> $heroes
+	 * @param ?list<string> $heroes Null when the homeserver left them out because they did not change
 	 * @param bool $limited Whether events before the timeline were left out
 	 * @param ?string $prevBatch Pagination token for the events before the timeline
 	 * @param array<string, list<string>> $readReceipts Matrix user ids that read up to an event, indexed by event id
@@ -24,7 +24,7 @@ final class JoinedRoom {
 		public readonly string $roomId,
 		public readonly array $stateEvents,
 		public readonly array $timeline = [],
-		public readonly array $heroes = [],
+		public readonly ?array $heroes = null,
 		public readonly ?int $joinedMemberCount = null,
 		public readonly ?int $invitedMemberCount = null,
 		public readonly bool $limited = false,
@@ -35,26 +35,30 @@ final class JoinedRoom {
 
 	/** @param array<string, mixed> $raw */
 	public static function fromArray(string $roomId, array $raw): self {
+		// The sync asks for state_after, which already contains the state events of the timeline
 		$stateEvents = $timeline = [];
-		foreach ([$raw['state']['events'] ?? null, $raw['timeline']['events'] ?? null] as $events) {
-			foreach (is_array($events) ? $events : [] as $event) {
-				if (is_array($event)) {
-					$event = Event::fromArray($event);
-					if ($event->isState()) {
-						$stateEvents[] = $event;
-					} else {
-						$timeline[] = $event;
-					}
+		$events = is_array($raw['state_after']['events'] ?? null) ? $raw['state_after']['events'] : [];
+		foreach ($events as $event) {
+			if (is_array($event)) {
+				$event = Event::fromArray($event);
+				if ($event->isState()) {
+					$stateEvents[] = $event;
 				}
 			}
 		}
-
-		$summary = is_array($raw['summary'] ?? null) ? $raw['summary'] : [];
-		$heroes = [];
-		foreach (is_array($summary['m.heroes'] ?? null) ? $summary['m.heroes'] : [] as $hero) {
-			if (is_string($hero)) {
-				$heroes[] = $hero;
+		$events = is_array($raw['timeline']['events'] ?? null) ? $raw['timeline']['events'] : [];
+		foreach ($events as $event) {
+			if (is_array($event)) {
+				$event = Event::fromArray($event);
+				if (!$event->isState()) {
+					$timeline[] = $event;
+				}
 			}
+		}
+		$summary = is_array($raw['summary'] ?? null) ? $raw['summary'] : [];
+		$heroes = null;
+		if (is_array($summary['m.heroes'] ?? null)) {
+			$heroes = array_values(array_filter($summary['m.heroes'], 'is_string'));
 		}
 
 		$readReceipts = [];
