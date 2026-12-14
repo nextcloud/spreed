@@ -15,6 +15,7 @@ use OCA\Talk\Matrix\Client\Exception\MatrixException;
 use OCA\Talk\Matrix\Client\Exception\RateLimitedException;
 use OCA\Talk\Matrix\Client\Model\Event;
 use OCA\Talk\Matrix\Client\Transport;
+use OCA\Talk\Matrix\Client\Util\Canonical;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -177,7 +178,7 @@ class ClientTest extends TestCase {
 		]));
 
 		self::assertSame(['signed_curve25519' => 50], $this->client->uploadKeys(['device_id' => 'DEV'], [], []));
-		self::assertSame(['@bob:hs' => ['BOB' => ['device_id' => 'BOB']]], $this->client->queryKeys(['@bob:hs']));
+		self::assertEquals(['@bob:hs' => ['BOB' => (object)['device_id' => 'BOB']]], $this->client->queryKeys(['@bob:hs']));
 		self::assertSame(['/_matrix/client/v3/keys/upload', '/_matrix/client/v3/keys/query'], $this->paths);
 	}
 
@@ -188,9 +189,46 @@ class ClientTest extends TestCase {
 		]));
 		$this->responses[] = new Response(200, ['Content-Type' => 'application/json'], '{"device_keys":{"@carol:hs":{}}}');
 
-		self::assertSame(['@bob:hs' => ['BOB' => ['signed_curve25519:AAAAAQ' => ['key' => 'k']]]], $this->client->claimKeys(['@bob:hs' => ['BOB' => 'signed_curve25519']]));
+		self::assertEquals(['@bob:hs' => ['BOB' => ['signed_curve25519:AAAAAQ' => (object)['key' => 'k']]]], $this->client->claimKeys(['@bob:hs' => ['BOB' => 'signed_curve25519']]));
 		self::assertSame(['@carol:hs' => []], $this->client->queryKeys(['@carol:hs', '@unreachable:other']), 'Users without devices are returned, users that could not be queried are not');
 		self::assertSame(['/_matrix/client/v3/keys/claim', '/_matrix/client/v3/keys/query'], $this->paths);
+	}
+
+	public function testSignedKeysKeepEmptyListsAndNumericKeys(): void {
+		$signed = '{"a":[],"b":{},"c":{"0":"x","1":"y"},"device_id":"BOB"}';
+		$this->responses[] = new Response(200, ['Content-Type' => 'application/json'], '{"device_keys":{"@bob:hs":{"BOB":' . $signed . '}},"master_keys":{"@bob:hs":' . $signed . '}}');
+		$this->responses[] = new Response(200, ['Content-Type' => 'application/json'], '{"one_time_keys":{"@bob:hs":{"BOB":{"signed_curve25519:AAAAAQ":' . $signed . '}}}}');
+
+		$keys = $this->client->getVerificationKeys('@bob:hs', 'BOB');
+		self::assertNotNull($keys['device']);
+		self::assertSame($signed, Canonical::encode($keys['device']));
+		self::assertNotNull($keys['masterKey']);
+		self::assertSame($signed, Canonical::encode($keys['masterKey']));
+		self::assertNull($keys['selfSigningKey']);
+		self::assertSame($signed, Canonical::encode($this->client->claimKeys(['@bob:hs' => ['BOB' => 'signed_curve25519']])['@bob:hs']['BOB']['signed_curve25519:AAAAAQ']));
+	}
+
+	public function testSyncKeepsTheVerificationStartAsSent(): void {
+		$content = '{"from_device":"PHONE","hashes":["sha256"],"method":"m.sas.v1","x":[],"y":{"0":"a"}}';
+		$this->responses[] = new Response(200, ['Content-Type' => 'application/json'], '{"next_batch":"s1","to_device":{"events":[{"type":"m.key.verification.request","sender":"@a:hs","content":{"x":[]}},{"type":"m.key.verification.start","sender":"@a:hs","content":' . $content . '}]}}');
+
+		$batch = $this->client->sync('', '');
+		self::assertCount(2, $batch->toDevice);
+		self::assertNull($batch->toDevice[0]->canonicalContent);
+		self::assertSame($content, $batch->toDevice[1]->canonicalContent);
+		self::assertSame('PHONE', $batch->toDevice[1]->content['from_device']);
+		self::assertNotSame($content, Canonical::encode($batch->toDevice[1]->content), 'Arrays lose the empty list and the numeric keys');
+	}
+
+	public function testKeysOfOthersWithNulPropertyNamesDoNotFailTheResponse(): void {
+		$signed = '{"a":[],"device_id":"BOB"}';
+		$this->responses[] = new Response(200, ['Content-Type' => 'application/json'], '{"device_keys":{"@bob:hs":{"BOB":' . $signed . '},"@mallory:hs":{"EVIL":{"\\u0000x":1}}}}');
+		$this->responses[] = new Response(200, ['Content-Type' => 'application/json'], '{"next_batch":"s1","rooms":{"join":{"!r:hs":{"timeline":{"events":[{"type":"m.room.message","content":{"\\u0000x":1}}]}}}},"to_device":{"events":[{"type":"m.key.verification.start","sender":"@a:hs","content":' . $signed . '}]}}');
+
+		$devices = $this->client->queryKeys(['@bob:hs', '@mallory:hs']);
+		self::assertSame($signed, Canonical::encode($devices['@bob:hs']['BOB']));
+		self::assertSame('{"\\u0000x":1}', Canonical::encode($devices['@mallory:hs']['EVIL']), 'NUL property names are kept');
+		self::assertSame($signed, $this->client->sync('', '')->toDevice[0]->canonicalContent);
 	}
 
 	public function testKeyBackup(): void {

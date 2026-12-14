@@ -29,6 +29,7 @@ use OCA\Talk\Matrix\Client\Exception\MatrixException;
 use OCA\Talk\Matrix\Client\Exception\UnknownTokenException;
 use OCA\Talk\Matrix\Client\Model\Event;
 use OCA\Talk\Matrix\Client\Model\SyncBatch;
+use OCA\Talk\Matrix\Client\Util\Canonical;
 use OCA\Talk\Matrix\Model\Account;
 use OCA\Talk\Matrix\Model\AccountMapper;
 use OCA\Talk\Matrix\Model\InboundGroupSession;
@@ -140,7 +141,7 @@ class CryptoService {
 		$roomKeys = [];
 		foreach ($batch->toDevice as $event) {
 			if (self::isVerification($event->type)) {
-				$this->handleVerification($account, $client, $event->sender, $event->type, $event->content);
+				$this->handleVerification($account, $client, $event->sender, $event->type, $event->content, $event->canonicalContent);
 				continue;
 			}
 			if ($event->type === 'm.room_key.withheld') {
@@ -379,7 +380,7 @@ class CryptoService {
 		if ($keys['device'] === null || $keys['selfSigningKey'] === null || $masterKey === null || $selfSigningKey === null || !hash_equals($pinned, $masterKey)) {
 			return false;
 		}
-		$deviceKey = $keys['device']['keys']['ed25519:' . $deviceId] ?? null;
+		$deviceKey = Canonical::toArray($keys['device'])['keys']['ed25519:' . $deviceId] ?? null;
 		if (!is_string($deviceKey) || !hash_equals($ed25519, $deviceKey)) {
 			return false;
 		}
@@ -395,9 +396,10 @@ class CryptoService {
 	 * Public key of a cross-signing key of the user, which has exactly one
 	 * ed25519 key whose id is the public key
 	 *
-	 * @param ?array<string, mixed> $key
+	 * @param array<string, mixed>|\stdClass|null $signed
 	 */
-	protected static function crossSigningKey(?array $key, string $mxid, string $usage): ?string {
+	protected static function crossSigningKey(array|\stdClass|null $signed, string $mxid, string $usage): ?string {
+		$key = $signed !== null ? Canonical::toArray($signed) : [];
 		$publicKeys = is_array($key['keys'] ?? null) ? $key['keys'] : [];
 		if (($key['user_id'] ?? null) !== $mxid
 			|| !in_array($usage, is_array($key['usage'] ?? null) ? $key['usage'] : [], true)
@@ -481,7 +483,7 @@ class CryptoService {
 			}
 		}
 		if (self::isVerification($payload['type'])) {
-			$this->handleVerification($account, $client, $event->sender, $payload['type'], $payload['content']);
+			$this->handleVerification($account, $client, $event->sender, $payload['type'], $payload['content'], $payload['canonicalContent']);
 			return null;
 		}
 		if ($payload['type'] !== 'm.room_key' && $payload['type'] !== 'm.forwarded_room_key') {
@@ -785,8 +787,9 @@ class CryptoService {
 	 * A failing verification event is ignored, so it does not block the sync
 	 *
 	 * @param array<string, mixed> $content
+	 * @param ?string $canonicalContent Canonical JSON of the content as sent, see {@see Event::$canonicalContent}
 	 */
-	protected function handleVerification(Account $account, Client $client, string $sender, string $type, array $content): void {
+	protected function handleVerification(Account $account, Client $client, string $sender, string $type, array $content, ?string $canonicalContent = null): void {
 		if ($sender !== $account->getMxid()) {
 			return;
 		}
@@ -801,6 +804,7 @@ class CryptoService {
 				$account, $client, $type, $content,
 				fn (string $deviceId): ?string => $findDevice($deviceId)?->getEd25519(),
 				fn (): array => array_map('strval', array_keys($this->getDevices($account, $client, [$account->getMxid()])[$account->getMxid()])),
+				$canonicalContent,
 			);
 			if ($verification?->state !== SasVerification::STATE_DONE) {
 				return;
@@ -915,7 +919,7 @@ class CryptoService {
 
 	/**
 	 * @param array<string, MatrixDevice> $known Stored devices of the user
-	 * @param array<string, array<string, mixed>> $published Signed device keys indexed by device id
+	 * @param array<string, array<string, mixed>|\stdClass> $published Signed device keys indexed by device id
 	 * @return array<string, MatrixDevice> Current devices of the user
 	 */
 	protected function updateDevices(Account $account, string $mxid, array $known, array $published): array {
@@ -1126,9 +1130,17 @@ class CryptoService {
 	 */
 	protected static function verifiedOneTimeKey(MatrixDevice $device, array $claimed): ?string {
 		foreach ($claimed as $keyId => $signed) {
-			if (str_starts_with((string)$keyId, 'signed_curve25519:') && is_array($signed) && is_string($signed['key'] ?? null)
-				&& Keys::verifyJson($signed, $device->getMxid(), 'ed25519:' . $device->getDeviceId(), Base64::decode($device->getEd25519()))) {
-				return $signed['key'];
+			if (!str_starts_with(mb_strtolower((string)$keyId), 'signed_curve25519:') || (!is_array($signed) && !$signed instanceof \stdClass)) {
+				continue;
+			}
+			$key = Canonical::toArray($signed)['key'] ?? null;
+			if (is_string($key)
+				&& Keys::verifyJson(
+					$signed,
+					$device->getMxid(),
+					'ed25519:' . $device->getDeviceId(),
+					Base64::decode($device->getEd25519()))) {
+				return $key;
 			}
 		}
 		return null;

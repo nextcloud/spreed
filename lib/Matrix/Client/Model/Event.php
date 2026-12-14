@@ -31,6 +31,8 @@ final class Event {
 		public readonly ?string $megolmSenderKey = null,
 		/** Whether the Megolm session was sent by that device itself */
 		public readonly bool $authenticated = false,
+		/** Canonical JSON of the content as sent, for hashes over it to guarantee signature validation */
+		public readonly ?string $canonicalContent = null,
 	) {
 	}
 
@@ -48,8 +50,11 @@ final class Event {
 		return new self($this->eventId, $type, $this->sender, $content, $this->stateKey, $this->originServerTs, $this->redacts, $megolmSession, $megolmIndex, $megolmSenderKey, $authenticated);
 	}
 
-	/** @param array<string, mixed> $raw */
-	public static function fromArray(array $raw): self {
+	/**
+	 * @param array<string, mixed> $raw
+	 * @param ?string $canonicalContent Canonical JSON of the content, decoded as object to guarantee signature validation
+	 */
+	public static function fromArray(array $raw, ?string $canonicalContent = null): self {
 		return new self(
 			(string)($raw['event_id'] ?? ''),
 			(string)($raw['type'] ?? ''),
@@ -59,6 +64,7 @@ final class Event {
 			(int)($raw['origin_server_ts'] ?? 0),
 			// Since room version 11 the redacted event is in the content instead of the top level
 			is_string($raw['redacts'] ?? null) ? $raw['redacts'] : (is_string($raw['content']['redacts'] ?? null) ? $raw['content']['redacts'] : null),
+			canonicalContent: $canonicalContent,
 		);
 	}
 

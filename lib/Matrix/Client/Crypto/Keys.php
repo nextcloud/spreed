@@ -66,14 +66,21 @@ final class Keys {
 		return $object;
 	}
 
-	/** @param array<string, mixed> $object */
-	public static function verifyJson(array $object, string $userId, string $keyId, string $ed25519Public): bool {
-		$encoded = $object['signatures'][$userId][$keyId] ?? null;
+	/**
+	 * @param array<string, mixed>|\stdClass $object Decoded as object when signed by others, so the canonical JSON is the one they signed
+	 */
+	public static function verifyJson(array|\stdClass $object, string $userId, string $keyId, string $ed25519Public): bool {
+		$encoded = Canonical::toArray($object)['signatures'][$userId][$keyId] ?? null;
 		if (!is_string($encoded)) {
 			return false;
 		}
-		$copy = $object;
-		unset($copy['signatures'], $copy['unsigned']);
+		if ($object instanceof \stdClass) {
+			$copy = clone $object;
+			unset($copy->signatures, $copy->unsigned);
+		} else {
+			$copy = $object;
+			unset($copy['signatures'], $copy['unsigned']);
+		}
 		try {
 			return self::verify($ed25519Public, Canonical::encode($copy), Base64::decode($encoded));
 		} catch (CryptoException) {

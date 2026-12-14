@@ -47,6 +47,22 @@ class PrimitivesTest extends TestCase {
 		self::assertSame('{"a":{},"b":{"0":"x","1":"y"}}', Canonical::encode($decoded));
 	}
 
+	public function testCanonicalJsonEncodesArraysOfObjectsAsLists(): void {
+		$decoded = json_decode('{"b":[{"d":[],"c":{}}],"a":[]}', false, 512, JSON_THROW_ON_ERROR);
+		self::assertSame('{"a":[],"b":[{"c":{},"d":[]}]}', Canonical::encode($decoded));
+	}
+
+	public function testDecodeObjectsKeepsNulPropertyNames(): void {
+		self::assertSame('{"a\\u0000":"\\u0000"}', json_encode(Canonical::decodeObjects('{"a\\u0000":"\\u0000"}')), 'NUL elsewhere is kept');
+		$json = '{"\\u0000":"\\\\\\u0000","b":"\\\\u0000","c":{"\\u0000x":"\\u0000"}}';
+		$decoded = Canonical::decodeObjects($json);
+		self::assertSame($json, Canonical::encode($decoded), 'NUL is kept and sorted first, escaped backslashes are not escapes');
+		self::assertSame(["\0" => "\\\0", 'b' => '\\u0000', 'c' => ["\0x" => "\0"]], Canonical::toArray($decoded));
+		self::assertSame(["\0k"], array_keys(Canonical::objects(Canonical::decodeObjects('{"\\u0000k":{},"a":"b"}'))));
+		$this->expectException(\JsonException::class);
+		Canonical::decodeObjects('{"a":');
+	}
+
 	public function testWire(): void {
 		self::assertSame("\x00", Wire::varint(0));
 		self::assertSame("\x7f", Wire::varint(127));
@@ -332,6 +348,7 @@ class PrimitivesTest extends TestCase {
 		self::assertSame([
 			'type' => 'm.room_key',
 			'content' => ['session_id' => 'x'],
+			'canonicalContent' => null,
 			'sender' => '@alice:hs',
 			'senderDevice' => 'ALICE',
 			'claimedEd25519' => $alice->getSigningKeyBase64(),
@@ -351,6 +368,48 @@ class PrimitivesTest extends TestCase {
 
 		$this->expectException(CryptoException::class);
 		DeviceKeys::fromArray('@u:hs', 'OTHER', $account->deviceKeys('@u:hs', 'DEV'));
+	}
+
+	public function testSignedObjectKeepsEmptyListsAndNumericKeys(): void {
+		$pair = Keys::ed25519KeyPair();
+		$canonical = '{"a":[],"b":{},"c":{"0":"x","1":"y"},"user_id":"@u:hs"}';
+		$signature = Base64::encode(Keys::sign($pair['secret'], $canonical));
+		$signed = json_decode('{"user_id":"@u:hs","c":{"1":"y","0":"x"},"b":{},"a":[],"unsigned":{},"signatures":{"@u:hs":{"ed25519:DEV":"' . $signature . '"}}}', false, 512, JSON_THROW_ON_ERROR);
+
+		self::assertTrue(Keys::verifyJson($signed, '@u:hs', 'ed25519:DEV', $pair['public']));
+		self::assertTrue(isset($signed->signatures), 'The object of the caller is not changed');
+		self::assertFalse(Keys::verifyJson(Canonical::toArray($signed), '@u:hs', 'ed25519:DEV', $pair['public']), 'Arrays lose the empty list and the numeric keys');
+		$signed->a = ['changed'];
+		self::assertFalse(Keys::verifyJson($signed, '@u:hs', 'ed25519:DEV', $pair['public']));
+	}
+
+	public function testSignedObjectKeepsNulPropertyNames(): void {
+		$pair = Keys::ed25519KeyPair();
+		$signed = Keys::signJson(["\0x" => "\0", 'a' => 'b', 'user_id' => '@u:hs'], '@u:hs', 'ed25519:DEV', $pair['secret']);
+		$decoded = Canonical::decodeObjects(json_encode($signed, JSON_THROW_ON_ERROR));
+
+		self::assertInstanceOf(\stdClass::class, $decoded);
+		self::assertTrue(Keys::verifyJson($decoded, '@u:hs', 'ed25519:DEV', $pair['public']));
+		self::assertSame("\0", Canonical::toArray($decoded)["\0x"]);
+	}
+
+	public function testDecodeObjectsKeepsPropertyNamesStartingWithThePrefix(): void {
+		$json = '{"\\u0000":1,"\\u0001":"\\u0001","\\u0001\\u0000":{"\\u0001x":[{"\\u0000y":"\\u0000"}]},"a\\"\\u0001":"\\u0001\\":"}';
+		$decoded = Canonical::decodeObjects($json);
+
+		self::assertSame($json, Canonical::encode($decoded), 'Only property names get the prefix, it is removed again and does not change the order');
+		self::assertSame(["\0" => 1, "\x01" => "\x01", "\x01\0" => ["\x01x" => [["\0y" => "\0"]]], "a\"\x01" => "\x01\":"], Canonical::toArray($decoded));
+		self::assertSame(["\x01\0"], array_keys(Canonical::objects($decoded)));
+		self::assertSame('{"\\u0000":1}', Canonical::encode(Canonical::decodeObjects("{ \"\\u0000\" \n : 1 }")), 'Whitespace before the colon');
+	}
+
+	public function testDeviceKeysAsObject(): void {
+		$account = Account::create();
+		$signed = json_decode(json_encode($account->deviceKeys('@u:hs', 'DEV'), JSON_THROW_ON_ERROR), false, 512, JSON_THROW_ON_ERROR);
+		$signed->unsigned = new \stdClass();
+		$device = DeviceKeys::fromArray('@u:hs', 'DEV', $signed);
+		self::assertSame($account->getSigningKeyBase64(), $device->ed25519);
+		self::assertNull($device->displayName);
 	}
 
 	public function testDeviceKeysWithChangedKeyAreRefused(): void {
