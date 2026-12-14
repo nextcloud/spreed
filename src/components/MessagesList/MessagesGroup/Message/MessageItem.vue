@@ -177,6 +177,10 @@ export default {
 	},
 
 	computed: {
+		isAnyMenuOpen() {
+			return this.isActionMenuOpen || this.isReactionsMenuOpen
+		},
+
 		isScheduledMessage() {
 			return this.message.referenceId?.startsWith('scheduled-')
 		},
@@ -288,8 +292,8 @@ export default {
 	},
 
 	watch: {
-		isActionMenuOpen(value) {
-			// NcActions only closes on an outside left click, so also close on an outside right-click
+		isAnyMenuOpen(value) {
+			// Menus close on an outside left click only, so also close them on an outside right-click
 			if (value) {
 				document.addEventListener('contextmenu', this.handleOutsideContextmenu)
 			} else {
@@ -324,7 +328,7 @@ export default {
 		 * @param {MouseEvent} event native contextmenu event
 		 */
 		handleContextmenu(event) {
-			if (event.shiftKey || this.isActionMenuOpen || this.isDeletedMessage || this.isTemporary) {
+			if (event.shiftKey || this.isActionMenuOpen || this.isReactionsMenuOpen || this.isDeletedMessage || this.isTemporary) {
 				return
 			}
 
@@ -348,9 +352,12 @@ export default {
 		 * @param {MouseEvent} event native contextmenu event
 		 */
 		handleOutsideContextmenu(event) {
-			if (!this.$el.contains(event.target)) {
-				this.isActionMenuOpen = false
+			if (this.$el.contains(event.target) || event.target.closest?.('.v-popper__popper')) {
+				return
 			}
+			this.isActionMenuOpen = false
+			this.isReactionsMenuOpen = false
+			this.isEmojiPickerOpen = false
 		},
 
 		handleReply() {
