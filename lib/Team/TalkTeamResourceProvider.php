@@ -9,7 +9,9 @@ declare(strict_types=1);
 namespace OCA\Talk\Team;
 
 use OCA\Talk\Config;
+use OCA\Talk\Exceptions\ParticipantNotFoundException;
 use OCA\Talk\Exceptions\RoomNotFoundException;
+use OCA\Talk\Exceptions\RoomProperty\NameException;
 use OCA\Talk\Manager;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Participant;
@@ -18,14 +20,18 @@ use OCA\Talk\Service\AvatarService;
 use OCA\Talk\Service\InvitationService;
 use OCA\Talk\Service\ParticipantService;
 use OCA\Talk\Service\RoomService;
+use OCP\Common\Exception\NotPermittedException;
 use OCP\IL10N;
 use OCP\IURLGenerator;
 use OCP\IUserManager;
+use OCP\IUserSession;
 use OCP\Teams\ITeamOwnedResourceProvider;
 use OCP\Teams\TeamFolder;
 use OCP\Teams\TeamResource;
 
 class TalkTeamResourceProvider implements ITeamOwnedResourceProvider {
+	public const string RESOURCE_TYPE_CONVERSATION = 'conversation';
+
 	public function __construct(
 		private readonly ParticipantService $participantService,
 		private readonly Manager $manager,
@@ -36,36 +42,25 @@ class TalkTeamResourceProvider implements ITeamOwnedResourceProvider {
 		private readonly IL10N $l10n,
 		private readonly IURLGenerator $urlGenerator,
 		private readonly IUserManager $userManager,
+		private readonly IUserSession $userSession,
 	) {
 	}
 
-	/**
-	 * @inheritDoc
-	 */
 	#[\Override]
 	public function getId(): string {
 		return 'talk';
 	}
 
-	/**
-	 * @inheritDoc
-	 */
 	#[\Override]
 	public function getName(): string {
 		return $this->l10n->t('Talk conversations');
 	}
 
-	/**
-	 * @inheritDoc
-	 */
 	#[\Override]
 	public function getIconSvg(): string {
-		return '<svg width="16" height="16" version="1.1" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path d="m7.9992 0.999a6.9993 6.9994 0 0 0-6.9992 6.9996 6.9993 6.9994 0 0 0 6.9992 6.9994 6.9993 6.9994 0 0 0 3.6308-1.024c0.86024 0.34184 2.7871 1.356 3.2457 0.91794 0.47922-0.45765-0.56261-2.6116-0.81238-3.412a6.9993 6.9994 0 0 0 0.935-3.4814 6.9993 6.9994 0 0 0-6.9991-6.9993zm8e-4 2.6611a4.34 4.3401 0 0 1 4.34 4.3401 4.34 4.3401 0 0 1-4.34 4.3398 4.34 4.3401 0 0 1-4.34-4.3398 4.34 4.3401 0 0 1 4.34-4.3401z" stroke-width=".14"/></svg>';
+		return '<svg width="16" height="16" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path d="m7.9992 0.999a6.9993 6.9994 0 0 0-6.9992 6.9996 6.9993 6.9994 0 0 0 6.9992 6.9994 6.9993 6.9994 0 0 0 3.6308-1.024c0.86024 0.34184 2.7871 1.356 3.2457 0.91794 0.47922-0.45765-0.56261-2.6116-0.81238-3.412a6.9993 6.9994 0 0 0 0.935-3.4814 6.9993 6.9994 0 0 0-6.9991-6.9993zm8e-4 2.6611a4.34 4.3401 0 0 1 4.34 4.3401 4.34 4.3401 0 0 1-4.34 4.3398 4.34 4.3401 0 0 1-4.34-4.3398 4.34 4.3401 0 0 1 4.34-4.3401z" stroke-width=".14"/></svg>';
 	}
 
-	/**
-	 * @inheritDoc
-	 */
 	#[\Override]
 	public function getSharedWith(string $teamId): array {
 		$rooms = $this->manager->getRoomsForActor(Attendee::ACTOR_CIRCLES, $teamId);
@@ -78,9 +73,6 @@ class TalkTeamResourceProvider implements ITeamOwnedResourceProvider {
 		), $rooms);
 	}
 
-	/**
-	 * @inheritDoc
-	 */
 	#[\Override]
 	public function isSharedWithTeam(string $teamId, string $resourceId): bool {
 		try {
@@ -92,9 +84,6 @@ class TalkTeamResourceProvider implements ITeamOwnedResourceProvider {
 		return false;
 	}
 
-	/**
-	 * @inheritDoc
-	 */
 	#[\Override]
 	public function getTeamsForResource(string $resourceId): array {
 		try {
@@ -108,7 +97,7 @@ class TalkTeamResourceProvider implements ITeamOwnedResourceProvider {
 	}
 
 	#[\Override]
-	public function getOwnedByTeam(string $teamId, string $userId, bool $isAdmin, ?TeamFolder $folder): array {
+	public function getOwnedByTeam(string $teamId, array $resourceIds): array {
 		$rooms = $this->manager->getMultipleRoomsByObject(
 			Room::OBJECT_TYPE_TEAM,
 			$teamId,
@@ -116,24 +105,35 @@ class TalkTeamResourceProvider implements ITeamOwnedResourceProvider {
 
 		$resources = [];
 		foreach ($rooms as $room) {
-			$resources[] = $this->generateResourceFromRoom($room, $userId);
+			$resources[] = $this->generateResourceFromRoom($room, $this->userSession->getUser()?->getUID() ?? '');
 		}
 
 		return $resources;
 	}
 
 	#[\Override]
-	public function canCreateResource(string $teamId, string $userId, bool $isAdmin, ?TeamFolder $folder): bool {
-		if (!$isAdmin) {
-			return false;
+	public function getCreateActions(string $teamId, string $userId, ?TeamFolder $folder): array {
+		$user = $this->userManager->get($userId);
+		if ($this->config->isNotAllowedToCreateConversations($user)) {
+			return [];
 		}
 
-		$user = $this->userManager->get($userId);
-		return !$this->config->isNotAllowedToCreateConversations($user);
+		return [
+			['id' => self::RESOURCE_TYPE_CONVERSATION, 'label' => $this->l10n->t('Create conversation')]
+		];
 	}
 
 	#[\Override]
-	public function createResource(string $teamId, string $teamName, string $userId, bool $isAdmin, ?TeamFolder $folder): TeamResource {
+	public function createResourceForAction(string $actionId, string $teamId, string $teamName, string $userId, ?TeamFolder $folder): TeamResource {
+		if ($actionId !== self::RESOURCE_TYPE_CONVERSATION) {
+			throw new \InvalidArgumentException('Invalid action');
+		}
+
+		$user = $this->userManager->get($userId);
+		if ($this->config->isNotAllowedToCreateConversations($user)) {
+			throw new NotPermittedException();
+		}
+
 		$participants = ['teams' => [$teamId]];
 		$user = $this->userManager->get($userId);
 
@@ -153,6 +153,53 @@ class TalkTeamResourceProvider implements ITeamOwnedResourceProvider {
 		return $this->generateResourceFromRoom($room, $userId);
 	}
 
+	#[\Override]
+	public function renameResource(string $teamId, string $resourceId, string $userId, string $name): TeamResource {
+		$room = $this->getTeamRoomIfModerator($teamId, $resourceId, $userId);
+		try {
+			$this->roomService->setName($room, $name);
+		} catch (NameException) {
+			throw new \InvalidArgumentException();
+		}
+		return $this->generateResourceFromRoom($room, $userId);
+	}
+
+	#[\Override]
+	public function deleteResource(string $teamId, string $resourceId, string $userId): void {
+		$room = $this->getTeamRoomIfModerator($teamId, $resourceId, $userId);
+
+		if ($room->isPreserved()) {
+			throw new \InvalidArgumentException();
+		}
+
+		$this->roomService->deleteRoom($room);
+	}
+
+	protected function getTeamRoomIfModerator(string $teamId, string $resourceId, string $userId): Room {
+		try {
+			$room = $this->manager->getRoomByToken($resourceId, $userId);
+		} catch (RoomNotFoundException) {
+			throw new \InvalidArgumentException();
+		}
+
+		if ($room->getObjectType() !== Room::OBJECT_TYPE_TEAM
+			|| $room->getObjectId() !== $teamId) {
+			throw new \InvalidArgumentException();
+		}
+
+		try {
+			$participant = $this->participantService->getParticipant($room, $userId);
+		} catch (ParticipantNotFoundException) {
+			throw new \InvalidArgumentException();
+		}
+
+		if (!$participant->hasModeratorPermissions()) {
+			throw new NotPermittedException();
+		}
+
+		return $room;
+	}
+
 	protected function generateResourceFromRoom(Room $room, ?string $userId): TeamResource {
 		$url = $this->urlGenerator->linkToRouteAbsolute(
 			'spreed.page.showCall',
@@ -164,11 +211,10 @@ class TalkTeamResourceProvider implements ITeamOwnedResourceProvider {
 			$room->getToken(),
 			$room->getDisplayName($userId),
 			$url,
-			iconURL: $this->urlGenerator->linkToRouteAbsolute(
+			iconURL: $this->urlGenerator->linkToOCSRouteAbsolute(
 				'spreed.avatar.getAvatar',
 				['apiVersion' => 'v1', 'token' => $room->getToken()]
 			),
-			referenceUrl: $url,
 		);
 	}
 }
