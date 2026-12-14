@@ -71,13 +71,13 @@ type SubListType = {
 	federated: ParticipantSearchResult[]
 }
 
-type VirtualListItem
-	= | { type: 'caption', id: string, name: string }
-		| { type: 'hint', id: string, hint: string }
-		| { type: 'conversation', id: number, object: Conversation }
-		| { type: 'open_conversation', id: number, object: Conversation }
-		| { type: 'action', id: string, name: string, subname: string }
-		| { type: 'user' | 'group' | 'circle' | 'federated', id: string, object: ParticipantSearchResult, icon: Record<string, unknown> }
+type VirtualListItem =
+	| { type: 'caption', id: string, name: string }
+	| { type: 'hint', id: string, hint: string }
+	| { type: 'conversation', id: number, object: Conversation }
+	| { type: 'open_conversation', id: number, object: Conversation }
+	| { type: 'action', id: string, name: string, subname: string }
+	| { type: 'user' | 'group' | 'circle' | 'federated', id: string, object: ParticipantSearchResult, icon: Record<string, unknown> }
 
 const searchResultsVirtual = computed<VirtualListItem[]>(() => {
 	// Initialize
