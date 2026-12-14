@@ -106,17 +106,25 @@ class SyncService {
 				$stats['messages'] += $result['messages'];
 				$stats['failed'] += $result['failed'];
 
-				if ($since === '' && $result['failed'] > 0) {
-					// The initial sync contains every room only once, so it is repeated until all rooms worked
-					$this->recordError($account, $result['failed'] . ' rooms failed in the initial sync, see the log');
-					break;
-				}
-
+				// Failed rooms are synced again on their own, the other rooms move on
 				$account->setNextBatch($batch->nextBatch);
 				$account->setLastSync($this->timeFactory->getTime());
 				$account->setLastError($result['failed'] > 0 ? $result['failed'] . ' rooms failed to sync, see the log' : null);
 				$this->accountMapper->update($account);
 			} while (!$batch->isEmpty() && $this->timeFactory->getTime() - $start < $budget);
+
+			if ($account->getFailedRooms() !== null) {
+				$result = $this->roomSyncService->retryFailedRooms($account, $client);
+				$stats['rooms'] += $result['rooms'];
+				$stats['messages'] += $result['messages'];
+				$stats['failed'] += $result['failed'];
+				if ($result['failed'] > 0) {
+					$account->setLastError($result['failed'] . ' rooms failed to sync again, see the log');
+				}
+				if ($result['rooms'] + $result['failed'] > 0) {
+					$this->accountMapper->update($account);
+				}
+			}
 		} catch (UnknownTokenException $e) {
 			$this->accountService->markTokenInvalid($account, $e->getMessage());
 		} catch (MatrixException|DoesNotExistException $e) {

@@ -64,9 +64,11 @@ class MessageSyncService {
 	 * @param array<string, MatrixMember> $members indexed by Matrix user id
 	 * @param array<string, Account> $accounts Linked accounts of the members, indexed by Matrix user id
 	 * @param bool $silent Whether the messages are history that should not notify anyone
+	 * @param bool $skipFailingEvents Whether an event that can not be mirrored is skipped, otherwise the room stops there and it's synced again
 	 * @return int Number of new messages
+	 * @throws \Throwable when an event can't be mirrored and is not skipped
 	 */
-	public function apply(Room $room, MatrixRoom $matrixRoom, array $timeline, array $members, array $accounts, bool $silent): int {
+	public function apply(Room $room, MatrixRoom $matrixRoom, array $timeline, array $members, array $accounts, bool $silent, bool $skipFailingEvents = false): int {
 		$messages = 0;
 		foreach ($timeline as $event) {
 			if (!in_array($event->type, ['m.room.message', 'm.sticker', 'm.room.encrypted', 'm.reaction', 'm.room.redaction'], true)) {
@@ -113,7 +115,12 @@ class MessageSyncService {
 					default => $this->postMessage($room, $matrixRoom, $event, $members, $accounts, $actorType, $actorId, $silent),
 				};
 			} catch (\Throwable $e) {
-				$this->logger->warning('Matrix event ' . $event->eventId . ' could not be mirrored', ['exception' => $e]);
+				if (!$skipFailingEvents) {
+					// Not claimed, so syncing the room again mirrors it and the later events in order
+					$this->eventMapMapper->delete($eventMap);
+					throw $e;
+				}
+				$this->logger->warning('Matrix event ' . $event->eventId . ' could not be mirrored and is skipped', ['exception' => $e]);
 				continue;
 			}
 
@@ -143,6 +150,7 @@ class MessageSyncService {
 		}
 
 		$sharedObject = $this->getSharedObject($room, $matrixRoom, $event);
+
 		if ($sharedObject !== null) {
 			return $this->chatManager->addSystemMessage(
 				$room,
@@ -163,7 +171,7 @@ class MessageSyncService {
 		} else {
 			$message = $this->convertMessage($event, $members, $accounts);
 		}
-		if (trim($message) === '') {
+		if (mb_trim($message) === '') {
 			return null;
 		}
 		if (mb_strlen($message) > ChatManager::MAX_CHAT_LENGTH) {

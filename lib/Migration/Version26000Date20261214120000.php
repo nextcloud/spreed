@@ -19,12 +19,15 @@ use OCP\Migration\SimpleMigrationStep;
 use Override;
 
 /**
- * Room type and room summary of Matrix rooms, which incremental syncs only contain when they change
+ * Room type and room summary of Matrix rooms, which incremental syncs only
+ * contain when they change, and the rooms that failed to sync, which are
+ * synced again on their own
  */
 #[AddColumn(table: 'talk_matrix_rooms', name: 'room_type', type: ColumnType::STRING, description: 'Type of m.room.create, rooms with a type are not mirrored')]
 #[AddColumn(table: 'talk_matrix_rooms', name: 'heroes', type: ColumnType::TEXT, description: 'JSON list of the heroes of the room summary')]
 #[AddColumn(table: 'talk_matrix_rooms', name: 'joined_member_count', type: ColumnType::INTEGER, description: 'Joined members of the room summary')]
 #[AddColumn(table: 'talk_matrix_rooms', name: 'invited_member_count', type: ColumnType::INTEGER, description: 'Invited members of the room summary')]
+#[AddColumn(table: 'talk_matrix_accounts', name: 'failed_rooms', type: ColumnType::TEXT, description: 'JSON map of Matrix rooms to sync again, with attempts and time of the next retry')]
 class Version26000Date20261214120000 extends SimpleMigrationStep {
 	/**
 	 * @param IOutput $output
@@ -37,14 +40,21 @@ class Version26000Date20261214120000 extends SimpleMigrationStep {
 		/** @var ISchemaWrapper $schema */
 		$schema = $schemaClosure();
 
+		$changed = false;
 		$table = $schema->getTable('talk_matrix_rooms');
-		if ($table->hasColumn('room_type')) {
-			return null;
+		if (!$table->hasColumn('room_type')) {
+			$table->addColumn('room_type', Types::STRING, ['notnull' => false, 'length' => 255]);
+			$table->addColumn('heroes', Types::TEXT, ['notnull' => false]);
+			$table->addColumn('joined_member_count', Types::INTEGER, ['notnull' => false, 'unsigned' => true]);
+			$table->addColumn('invited_member_count', Types::INTEGER, ['notnull' => false, 'unsigned' => true]);
+			$changed = true;
 		}
-		$table->addColumn('room_type', Types::STRING, ['notnull' => false, 'length' => 255]);
-		$table->addColumn('heroes', Types::TEXT, ['notnull' => false]);
-		$table->addColumn('joined_member_count', Types::INTEGER, ['notnull' => false, 'unsigned' => true]);
-		$table->addColumn('invited_member_count', Types::INTEGER, ['notnull' => false, 'unsigned' => true]);
-		return $schema;
+
+		$table = $schema->getTable('talk_matrix_accounts');
+		if (!$table->hasColumn('failed_rooms')) {
+			$table->addColumn('failed_rooms', Types::TEXT, ['notnull' => false]);
+			$changed = true;
+		}
+		return $changed ? $schema : null;
 	}
 }

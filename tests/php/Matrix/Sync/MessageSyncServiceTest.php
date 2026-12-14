@@ -155,14 +155,45 @@ class MessageSyncServiceTest extends TestCase {
 	/**
 	 * @param list<Event> $timeline
 	 */
-	private function apply(array $timeline, bool $silent = false): int {
+	private function apply(array $timeline, bool $silent = false, bool $skipFailingEvents = false): int {
 		$members = [
 			'@bob:example.org' => MatrixMember::fromRow(['mxid' => '@bob:example.org', 'membership' => 'join', 'display_name' => 'Bob']),
 		];
 		$accounts = [
 			'@alice:example.org' => Account::fromRow(['id' => '7', 'user_id' => 'alice', 'mxid' => '@alice:example.org']),
 		];
-		return $this->service->apply($this->room, $this->matrixRoom, $timeline, $members, $accounts, $silent);
+		return $this->service->apply($this->room, $this->matrixRoom, $timeline, $members, $accounts, $silent, $skipFailingEvents);
+	}
+
+	public function testFailingEventIsUnclaimedAndStopsTheRoom(): void {
+		$this->chatManager->expects(self::once())
+			->method('sendMessage')
+			->willThrowException(new \RuntimeException('Database error'));
+		$this->eventMapMapper->expects(self::once())
+			->method('delete')
+			->with(self::callback(fn (EventMap $eventMap): bool => $eventMap === $this->eventMaps['$1']));
+
+		$this->expectException(\RuntimeException::class);
+		$this->apply([
+			self::event('$1', 'm.room.message', ['msgtype' => 'm.text', 'body' => 'First']),
+			self::event('$2', 'm.room.message', ['msgtype' => 'm.text', 'body' => 'Second']),
+		]);
+	}
+
+	public function testFailingEventIsSkippedWhenAsked(): void {
+		$this->chatManager->expects(self::exactly(2))
+			->method('sendMessage')
+			->willReturnCallback(fn (Room $room, ?Participant $participant, string $actorType, string $actorId, string $message): IComment => $message === 'First'
+				? throw new \RuntimeException('Broken event')
+				: $this->comment(12));
+		$this->eventMapMapper->expects(self::never())->method('delete');
+
+		self::assertSame(1, $this->apply([
+			self::event('$1', 'm.room.message', ['msgtype' => 'm.text', 'body' => 'First']),
+			self::event('$2', 'm.room.message', ['msgtype' => 'm.text', 'body' => 'Second']),
+		], false, true));
+		self::assertNull($this->eventMaps['$1']->getCommentId(), 'The skipped event stays claimed');
+		self::assertSame(12, $this->eventMaps['$2']->getCommentId());
 	}
 
 	public function testMessage(): void {

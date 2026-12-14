@@ -108,17 +108,64 @@ class SyncServiceTest extends TestCase {
 		self::assertNull($account->getLastError());
 	}
 
-	public function testFailedInitialSyncIsRepeated(): void {
+	public function testFailedRoomInInitialSyncDoesNotRepeatIt(): void {
 		$account = $this->account();
 		$this->accountMapper->method('acquireLock')->willReturnArgument(0);
 		$this->client->method('createFilter')->willReturn('filter');
-		$this->client->expects(self::once())->method('sync')->willReturn(self::batch('first'));
-		$this->roomSyncService->method('process')->willReturn(['rooms' => 1, 'messages' => 0, 'failed' => 1]);
+		$this->client->expects(self::exactly(2))
+			->method('sync')
+			->willReturnCallback(fn (string $since): SyncBatch => match ($since) {
+				'' => self::batch('first'),
+				'first' => self::batch('second', true),
+			});
+		$this->roomSyncService->method('process')->willReturnCallback(static fn (Account $account, Client $client, SyncBatch $batch, bool $initial): array => ['rooms' => 1, 'messages' => 0, 'failed' => $initial ? 1 : 0]);
 
 		$this->service->syncAccount($account, 10);
 
-		self::assertNull($account->getNextBatch());
-		self::assertSame('1 rooms failed in the initial sync, see the log', $account->getLastError());
+		self::assertSame('second', $account->getNextBatch(), 'The failed room is synced again on its own');
+	}
+
+	public function testFailedRoomsAreSyncedAgain(): void {
+		$account = $this->account('first');
+		$account->setFailedRoomsArray(['!room:example.org' => ['attempts' => 0, 'retryAt' => 900]]);
+		$this->accountMapper->method('acquireLock')->willReturnArgument(0);
+		$this->client->method('sync')->willReturn(self::batch('second', true));
+		$this->roomSyncService->method('process')->willReturn(['rooms' => 0, 'messages' => 0, 'failed' => 0]);
+		$this->roomSyncService->expects(self::once())
+			->method('retryFailedRooms')
+			->with($account, $this->client)
+			->willReturnCallback(static function (Account $account): array {
+				$account->setFailedRoomsArray([]);
+				return ['rooms' => 1, 'messages' => 3, 'failed' => 0];
+			});
+		$this->accountMapper->expects(self::exactly(2))->method('update')->with($account);
+
+		self::assertSame(['batches' => 1, 'rooms' => 1, 'messages' => 3, 'failed' => 0], $this->service->syncAccount($account, 10));
+		self::assertNull($account->getFailedRooms());
+		self::assertNull($account->getLastError());
+	}
+
+	public function testFailedRetryIsReported(): void {
+		$account = $this->account('first');
+		$account->setFailedRoomsArray(['!room:example.org' => ['attempts' => 0, 'retryAt' => 900]]);
+		$this->accountMapper->method('acquireLock')->willReturnArgument(0);
+		$this->client->method('sync')->willReturn(self::batch('second', true));
+		$this->roomSyncService->method('process')->willReturn(['rooms' => 0, 'messages' => 0, 'failed' => 0]);
+		$this->roomSyncService->method('retryFailedRooms')->willReturn(['rooms' => 0, 'messages' => 0, 'failed' => 1]);
+
+		$this->service->syncAccount($account, 10);
+
+		self::assertSame('1 rooms failed to sync again, see the log', $account->getLastError());
+	}
+
+	public function testNoRetryWithoutFailedRooms(): void {
+		$account = $this->account('first');
+		$this->accountMapper->method('acquireLock')->willReturnArgument(0);
+		$this->client->method('sync')->willReturn(self::batch('second', true));
+		$this->roomSyncService->method('process')->willReturn(['rooms' => 0, 'messages' => 0, 'failed' => 0]);
+		$this->roomSyncService->expects(self::never())->method('retryFailedRooms');
+
+		$this->service->syncAccount($account, 10);
 	}
 
 	public function testFailedRoomInIncrementalSyncIsSkipped(): void {
