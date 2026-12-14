@@ -59,6 +59,8 @@ use OCP\DB\Types;
  * @method ?int getJoinedMemberCount()
  * @method void setInvitedMemberCount(?int $invitedMemberCount)
  * @method ?int getInvitedMemberCount()
+ * @method void setHeldBack(bool $heldBack)
+ * @method bool getHeldBack()
  */
 class MatrixRoom extends SnowflakeAwareEntity {
 	/** Id of the linked account the room is mirrored for */
@@ -94,6 +96,8 @@ class MatrixRoom extends SnowflakeAwareEntity {
 	/** Member counts of the room summary, which the homeserver only sends when they change */
 	protected ?int $joinedMemberCount = null;
 	protected ?int $invitedMemberCount = null;
+	/** Encrypted room that is mirrored once the device is verified, other devices may not share room keys with it before */
+	protected bool $heldBack = false;
 
 	public function __construct() {
 		$this->addType('accountId', Types::STRING);
@@ -116,6 +120,7 @@ class MatrixRoom extends SnowflakeAwareEntity {
 		$this->addType('heroes', Types::STRING);
 		$this->addType('joinedMemberCount', Types::INTEGER);
 		$this->addType('invitedMemberCount', Types::INTEGER);
+		$this->addType('heldBack', Types::BOOLEAN);
 	}
 
 	/** @return array<string, mixed>
