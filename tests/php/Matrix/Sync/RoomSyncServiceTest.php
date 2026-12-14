@@ -14,6 +14,7 @@ use OCA\Talk\Exceptions\ParticipantNotFoundException;
 use OCA\Talk\Manager;
 use OCA\Talk\Matrix\Client\Client;
 use OCA\Talk\Matrix\Client\Exception\MatrixException;
+use OCA\Talk\Matrix\Client\Exception\RateLimitedException;
 use OCA\Talk\Matrix\Client\Exception\TransportException;
 use OCA\Talk\Matrix\Client\Exception\UnknownTokenException;
 use OCA\Talk\Matrix\Client\Model\Event;
@@ -586,13 +587,40 @@ class RoomSyncServiceTest extends TestCase {
 
 	public function testFailedRetryBacksOff(): void {
 		$this->now = 1000;
+		$this->existingRoom(null, ['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
 		$account = $this->account();
 		$account->setFailedRoomsArray(['!room:example.org' => ['attempts' => 1, 'retryAt' => 1000]]);
-		$this->client->method('sync')->willThrowException(new TransportException('Timeout'));
+		$this->client->method('sync')->willReturn(self::batch(['timeline' => ['events' => []]]));
+		$this->messageSyncService->method('apply')->willThrowException(new \RuntimeException('Database error'));
 
 		self::assertSame(['rooms' => 0, 'messages' => 0, 'failed' => 1], $this->service->retryFailedRooms($account, $this->client, PHP_INT_MAX));
 		self::assertSame(['!room:example.org' => ['attempts' => 2, 'retryAt' => 1240]], $account->getFailedRoomsArray());
 		self::assertSame(RoomSyncService::FAILED_ROOM_MAX_RETRY_DELAY, RoomSyncService::getRetryDelay(100));
+	}
+
+	public static function dataUnavailableHomeserver(): array {
+		return [
+			'unreachable' => [new TransportException('Timeout')],
+			'server error' => [new TransportException('Unexpected response from homeserver: HTTP 502', 502)],
+			'rate limited' => [new RateLimitedException('Too many requests', 429, 'M_LIMIT_EXCEEDED')],
+		];
+	}
+
+	#[DataProvider('dataUnavailableHomeserver')]
+	public function testUnavailableHomeserverIsNoFailedAttempt(MatrixException $exception): void {
+		$this->now = 1000;
+		$account = $this->account();
+		$account->setFailedRoomsArray([
+			'!room:example.org' => ['attempts' => 1, 'retryAt' => 1000],
+			'!other:example.org' => ['attempts' => 0, 'retryAt' => 1000],
+		]);
+		$this->client->expects(self::once())->method('sync')->willThrowException($exception);
+
+		self::assertSame(['rooms' => 0, 'messages' => 0, 'failed' => 1], $this->service->retryFailedRooms($account, $this->client, PHP_INT_MAX));
+		self::assertSame([
+			'!room:example.org' => ['attempts' => 1, 'retryAt' => 1120],
+			'!other:example.org' => ['attempts' => 0, 'retryAt' => 1000],
+		], $account->getFailedRoomsArray(), 'The attempts stay, the other room waits for the next sync');
 	}
 
 	public function testRetrySkipsFailingEventsAfterSeveralAttempts(): void {

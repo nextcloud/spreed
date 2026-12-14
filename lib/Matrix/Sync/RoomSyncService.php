@@ -14,6 +14,7 @@ use OCA\Talk\Exceptions\RoomNotFoundException;
 use OCA\Talk\Manager;
 use OCA\Talk\Matrix\Client\Client;
 use OCA\Talk\Matrix\Client\Exception\MatrixException;
+use OCA\Talk\Matrix\Client\Exception\RateLimitedException;
 use OCA\Talk\Matrix\Client\Exception\UnknownTokenException;
 use OCA\Talk\Matrix\Client\Model\Event;
 use OCA\Talk\Matrix\Client\Model\JoinedRoom;
@@ -174,6 +175,13 @@ class RoomSyncService {
 				throw $e;
 			} catch (\Throwable $e) {
 				$stats['failed']++;
+				if (self::isHomeserverUnavailable($e)) {
+					// Not the room's fault, so it doesn't bring skipping its events closer,
+					// and the other rooms would fail the same way
+					$this->logger->warning('Matrix room ' . $roomId . ' could not be synced again for ' . $account->getMxid() . ', the homeserver is unavailable', ['exception' => $e]);
+					$failedRooms[$roomId]['retryAt'] = $now + self::getRetryDelay($room['attempts']);
+					break;
+				}
 				$this->logger->error('Matrix room ' . $roomId . ' could not be synced again for ' . $account->getMxid(), ['exception' => $e]);
 				$attempts = $room['attempts'] + 1;
 				$failedRooms[$roomId] = ['attempts' => $attempts, 'retryAt' => $now + self::getRetryDelay($attempts)];
@@ -213,6 +221,11 @@ class RoomSyncService {
 			$failedRooms[$matrixRoomId] = ['attempts' => 0, 'retryAt' => $this->timeFactory->getTime() + self::FAILED_ROOM_RETRY_DELAY];
 			$account->setFailedRoomsArray($failedRooms);
 		}
+	}
+
+	private static function isHomeserverUnavailable(\Throwable $e): bool {
+		return $e instanceof RateLimitedException
+			|| ($e instanceof MatrixException && ($e->getHttpStatus() === 0 || ($e->getHttpStatus() >= 500 && $e->getHttpStatus() < 600)));
 	}
 
 	/**
