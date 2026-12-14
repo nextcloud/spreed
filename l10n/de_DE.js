@@ -364,7 +364,7 @@ OC.L10N.register(
     "Description" : "Beschreibung",
     "You can also dial-in via phone with the following details" : "Sie können sich auch per Telefon mit den folgenden Daten einwählen",
     "Dial-in information" : "Einwahlinformationen",
-    "Meeting ID" : "Meeting ID",
+    "Meeting ID" : "Meeting-ID",
     "Your PIN" : "Ihre PIN",
     "Click the button below to join the lobby now." : "Um jetzt der Lobby beizutreten, auf die untenstehende Schaltfläche klicken.",
     "Click the link below to join the lobby now." : "Um jetzt der Lobby beizutreten, auf den unten stehenden Link klicken.",
