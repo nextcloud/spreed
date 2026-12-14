@@ -53,18 +53,18 @@ class SasVerificationTest extends TestCase {
 
 	#[DataProvider('dataEmojiName')]
 	public function testEmojiName(string $language, string $expected): void {
-		self::assertSame([['emoji' => '🐶', 'name' => $expected]], Emoji::translate([['number' => 0, 'emoji' => '🐶', 'name' => 'Dog']], $language));
+		self::assertSame([['emoji' => '🐶', 'name' => $expected]], Emoji::translate([['number' => 0, 'emoji' => '🐶', 'name' => 'Dog']], $language, 'en'));
 	}
 
 	public function testEmojiNamesOfTheSas(): void {
 		$emoji = Emoji::fromSasBytes("\x00\x10\x83\x10\x51\x87");
-		self::assertSame(['Hund', 'Katze', 'Löwe', 'Pferd', 'Einhorn', 'Schwein', 'Elefant'], array_column(Emoji::translate($emoji, 'de'), 'name'));
-		self::assertSame(array_column($emoji, 'emoji'), array_column(Emoji::translate($emoji, 'de'), 'emoji'));
+		self::assertSame(['Hund', 'Katze', 'Löwe', 'Pferd', 'Einhorn', 'Schwein', 'Elefant'], array_column(Emoji::translate($emoji, 'de', 'en'), 'name'));
+		self::assertSame(array_column($emoji, 'emoji'), array_column(Emoji::translate($emoji, 'de', 'en'), 'emoji'));
 	}
 
 	public function testUnknownEmojiName(): void {
 		$this->expectException(\InvalidArgumentException::class);
-		Emoji::translate([['number' => 64, 'emoji' => '?', 'name' => '?']], 'de');
+		Emoji::translate([['number' => 64, 'emoji' => '?', 'name' => '?']], 'de', 'en');
 	}
 
 	public function testFullFlowBetweenTwoDevices(): void {

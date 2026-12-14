@@ -431,7 +431,7 @@ class MatrixAccountController extends OCSController {
 		$showEmoji = in_array($verification->state, [SasVerification::STATE_KEYS_EXCHANGED, SasVerification::STATE_MAC_SENT], true);
 		return [
 			'state' => $verification->state,
-			'emoji' => $showEmoji ? Emoji::translate($verification->emoji(), $this->l10nFactory->getUserLanguage($this->userSession->getUser())) : [],
+			'emoji' => $showEmoji ? Emoji::translate($verification->emoji(), $this->l10nFactory->getUserLanguage($this->userSession->getUser()), $this->l10nFactory->getUserLanguage(null)) : [],
 			'reason' => $verification->cancelReason,
 		];
 	}

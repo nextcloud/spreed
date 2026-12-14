@@ -54,7 +54,10 @@ class MatrixAccountControllerTest extends TestCase {
 		$this->syncService = $this->createMock(SyncService::class);
 		$this->roomSyncService = $this->createMock(RoomSyncService::class);
 		$l10nFactory = $this->createMock(IFactory::class);
-		$l10nFactory->method('getUserLanguage')->with($user)->willReturn('de');
+		$l10nFactory->method('getUserLanguage')->willReturnMap([
+			[$user, 'de'],
+			[null, 'en'],
+		]);
 
 		$arguments = [];
 		foreach ((new \ReflectionClass(MatrixAccountController::class))->getConstructor()->getParameters() as $parameter) {
@@ -155,7 +158,7 @@ class MatrixAccountControllerTest extends TestCase {
 		self::assertSame(SasVerification::STATE_KEYS_EXCHANGED, $talk->state);
 		$this->verificationService->method('get')->willReturn($talk);
 
-		self::assertSame(Emoji::translate($talk->emoji(), 'de'), $this->controller->getVerification()->getData()['emoji']);
+		self::assertSame(Emoji::translate($talk->emoji(), 'de', 'en'), $this->controller->getVerification()->getData()['emoji']);
 	}
 
 	public function testGetWithoutVerification(): void {

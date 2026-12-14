@@ -46,26 +46,38 @@ final class Emoji {
 	}
 
 	/**
-	 * Names of the emoji in the language, English where the specification has no translation
+	 * Names of the emoji in the given user language. If there is no translation
+	 * for the user language, the instance language is tried. English is used as
+	 * fallback if there is also no translation available.
 	 *
 	 * @param list<array{number: int, emoji: string, name: string}> $emoji As returned by {@see self::fromSasBytes()}
-	 * @param string $language Nextcloud language code, like de, de_DE or pt_BR
+	 * @param string $userLanguage Nextcloud language code, like de, de_DE or pt_BR
+	 * @param string $instanceLanguage Nextcloud language code like de, fr, to try when there is no emoji translation for $userLanguage
 	 * @return list<array{emoji: string, name: string}>
 	 */
-	public static function translate(array $emoji, string $language): array {
+	public static function translate(array $emoji, string $userLanguage, string $instanceLanguage): array {
 		$table = self::table();
-		$codes = array_filter([$language, self::LANGUAGE_CODE_TRANSLATIONS[$language] ?? null, explode('_', $language)[0]], static fn (?string $code): bool => $code !== null && $code !== '');
-		return array_map(static function (array $item) use ($table, $codes): array {
-			$entry = $table[$item['number']] ?? throw new \InvalidArgumentException('Unknown SAS emoji ' . $item['number']);
-			$name = $entry['description'];
-			foreach ($codes as $code) {
-				$translation = $entry['translated_descriptions'][$code] ?? null;
-				if (is_string($translation) && $translation !== '') {
-					$name = $translation;
-					break;
+		$targetLanguageCode = null;
+		// order: first the user language codes are tried, at the end the instance language code
+		foreach ([$userLanguage, $instanceLanguage] as $language) {
+			$base = explode('_', $language)[0];
+			if ($base === 'en') { // en is the hardcoded default in the matrix spec
+				break;
+			}
+			// order: if neither user nor instance language matches, the default english name will be used (can be mixed)
+			foreach ([$language, self::LANGUAGE_CODE_TRANSLATIONS[$language] ?? null, $base] as $code) {
+				if ($code !== null && $code !== '' && array_key_exists($code, $table[0]['translated_descriptions'] ?? [])) {
+					$targetLanguageCode = $code;
+					break 2;
 				}
 			}
-			return ['emoji' => $item['emoji'], 'name' => $name];
+		}
+
+		return array_map(static function (array $item) use ($table, $targetLanguageCode): array {
+			$entry = $table[$item['number']] ?? throw new \InvalidArgumentException('Unknown SAS emoji ' . $item['number']);
+			$translation = $targetLanguageCode !== null ? ($entry['translated_descriptions'][$targetLanguageCode] ?? '') : '';
+			return ['emoji' => $item['emoji'],
+				'name' => $translation !== '' ? $translation : $entry['description']];
 		}, $emoji);
 	}
 
