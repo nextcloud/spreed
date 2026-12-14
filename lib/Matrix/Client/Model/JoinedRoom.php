@@ -13,7 +13,8 @@ namespace OCA\Talk\Matrix\Client\Model;
  */
 final class JoinedRoom {
 	/**
-	 * @param list<Event> $stateEvents State changes up to the end of the timeline (`state_after`)
+	 * @param list<Event> $stateEvents State changes up to the end of the timeline (`state_after`, or the
+	 *                                 state block followed by the state events of the timeline)
 	 * @param list<Event> $timeline Events of the timeline that are not state events
 	 * @param ?list<string> $heroes Null when the homeserver left them out because they did not change
 	 * @param bool $limited Whether events before the timeline were left out
@@ -35,10 +36,13 @@ final class JoinedRoom {
 
 	/** @param array<string, mixed> $raw */
 	public static function fromArray(string $roomId, array $raw): self {
-		// The sync asks for state_after, which already contains the state events of the timeline
+		// The sync asks for state_after, which already contains the state events of the timeline.
+		// A homeserver that doesn't support it sends the state before the timeline instead, then the
+		// spec requires using that and the timeline, otherwise encryption turned on there would be missed.
+		$stateAfter = is_array($raw['state_after'] ?? null);
 		$stateEvents = $timeline = [];
-		$events = is_array($raw['state_after']['events'] ?? null) ? $raw['state_after']['events'] : [];
-		foreach ($events as $event) {
+		$events = $stateAfter ? $raw['state_after']['events'] ?? null : $raw['state']['events'] ?? null;
+		foreach (is_array($events) ? $events : [] as $event) {
 			if (is_array($event)) {
 				$event = Event::fromArray($event);
 				if ($event->isState()) {
@@ -52,6 +56,8 @@ final class JoinedRoom {
 				$event = Event::fromArray($event);
 				if (!$event->isState()) {
 					$timeline[] = $event;
+				} elseif (!$stateAfter) {
+					$stateEvents[] = $event;
 				}
 			}
 		}
