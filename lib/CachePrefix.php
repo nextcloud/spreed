@@ -19,6 +19,8 @@ class CachePrefix {
 	public const MATRIX_UNWEDGE = 'talk/matrixunwedge';
 	public const MATRIX_KEY_REQUEST = 'talk/matrixkeyrequest';
 	public const MATRIX_NO_OLM = 'talk/matrixnoolm';
+	public const MATRIX_KEY_REREQUEST = 'talk/matrixkeyrerequest';
+	public const MATRIX_WITHHELD = 'talk/matrixwithheld';
 	public const MATRIX_LOGIN_FLOWS = 'talk/matrixloginflows';
 	public const EXTERNAL_CALL_SERVICE_NONCE = 'talk/ecsnonce';
 }

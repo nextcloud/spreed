@@ -127,6 +127,7 @@ class SyncService {
 				$this->recordError($account, $error);
 			}
 
+			$this->roomSyncService->releaseHeldRooms($account, $client);
 			if ($account->getFailedRooms() !== null) {
 				$result = $this->roomSyncService->retryFailedRooms($account, $client, $start + $budget);
 				$stats['rooms'] += $result['rooms'];

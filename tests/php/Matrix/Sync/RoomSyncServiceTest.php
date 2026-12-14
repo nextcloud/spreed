@@ -241,6 +241,99 @@ class RoomSyncServiceTest extends TestCase {
 		self::assertSame('invite', $this->insertedMembers['@carol:example.org']->getMembership());
 	}
 
+	public function testEncryptedRoomIsHeldBackUntilVerified(): void {
+		$this->roomMapper->method('getByMatrixRoomId')->willThrowException(new DoesNotExistException(''));
+		$this->roomMapper->method('insert')->willReturnCallback(static fn (MatrixRoom $matrixRoom): MatrixRoom => MatrixRoom::fromRow([
+			'id' => '100',
+			'account_id' => $matrixRoom->getAccountId(),
+			'room_id' => 0,
+			'matrix_room_id' => $matrixRoom->getMatrixRoomId(),
+		]));
+		$this->cryptoService->method('holdsBackEncryptedRooms')->willReturn(true);
+		$this->roomService->expects(self::never())->method('createConversation');
+		$this->messageSyncService->expects(self::never())->method('apply');
+		$this->cryptoService->expects(self::never())->method('requestRoomKeys');
+		$this->roomMapper->expects(self::once())
+			->method('update')
+			->with(self::callback(static fn (MatrixRoom $matrixRoom): bool => $matrixRoom->getHeldBack() && $matrixRoom->getEncrypted()))
+			->willReturnArgument(0);
+
+		$stats = $this->service->process($this->account(), $this->client, self::batch([
+			'state_after' => ['events' => [
+				self::memberEvent('@alice:example.org', 'join', 'Alice'),
+				['type' => 'm.room.encryption', 'state_key' => '', 'sender' => '@bob:example.org', 'content' => ['algorithm' => 'm.megolm.v1.aes-sha2']],
+			]],
+			'timeline' => ['events' => [['event_id' => '$1', 'type' => 'm.room.encrypted', 'sender' => '@bob:example.org', 'content' => ['session_id' => 'session']]]],
+		]), false);
+
+		self::assertSame(['rooms' => 1, 'messages' => 0, 'failed' => 0], $stats);
+	}
+
+	public function testMirroredEncryptedRoomIsNotHeldBack(): void {
+		$this->existingRoom(null, ['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
+		$this->cryptoService->method('holdsBackEncryptedRooms')->willReturn(true);
+		$this->messageSyncService->expects(self::once())->method('apply')->willReturn(0);
+
+		$this->service->process($this->account(), $this->client, self::batch([
+			'state_after' => ['events' => [
+				['type' => 'm.room.encryption', 'state_key' => '', 'sender' => '@bob:example.org', 'content' => ['algorithm' => 'm.megolm.v1.aes-sha2']],
+			]],
+			'timeline' => ['events' => []],
+		]), false);
+	}
+
+	public function testHeldRoomsAreSyncedAgainOnceVerified(): void {
+		$held = MatrixRoom::fromRow(['id' => '100', 'account_id' => '7', 'room_id' => 0, 'matrix_room_id' => '!room:example.org', 'held_back' => true]);
+		$this->roomMapper->method('getHeldBack')->with('7')->willReturn([$held]);
+		$this->cryptoService->method('holdsBackEncryptedRooms')->willReturn(false);
+		$this->roomMapper->expects(self::once())->method('update')->with($held);
+		$account = $this->account();
+
+		$this->service->releaseHeldRooms($account, $this->client);
+
+		self::assertFalse($held->getHeldBack());
+		self::assertSame(['!room:example.org' => ['attempts' => 0, 'retryAt' => 0]], $account->getFailedRoomsArray());
+	}
+
+	public function testHeldRoomsWaitForVerification(): void {
+		$this->roomMapper->method('getHeldBack')->willReturn([MatrixRoom::fromRow(['id' => '100', 'account_id' => '7', 'room_id' => 0, 'matrix_room_id' => '!room:example.org', 'held_back' => true])]);
+		$this->cryptoService->method('holdsBackEncryptedRooms')->willReturn(true);
+		$this->roomMapper->expects(self::never())->method('update');
+		$account = $this->account();
+
+		$this->service->releaseHeldRooms($account, $this->client);
+
+		self::assertNull($account->getFailedRooms());
+	}
+
+	public function testWaitingRoomKeysAreRequestedAgain(): void {
+		$this->cryptoService->method('takeKeysToRequestAgain')->willReturn(true);
+		$this->roomMapper->method('getForAccount')->with('7')->willReturn([$this->matrixRoom(), $this->matrixRoom(0)]);
+		$this->eventMapMapper->method('findWaitingForKey')->with('100')->willReturn([
+			EventMap::fromRow(['id' => '1', 'event_id' => '$secret', 'sender' => '@bob:example.org', 'megolm_session' => 'session', 'ciphertext' => '{"session_id":"session"}']),
+		]);
+		$this->cryptoService->expects(self::once())
+			->method('requestRoomKeys')
+			->with(self::anything(), $this->client, '!room:example.org', self::callback(static fn (array $events): bool => count($events) === 1 && $events[0]->content === ['session_id' => 'session']), true)
+			->willReturn([]);
+
+		$this->service->process($this->account(), $this->client, self::batch([]), false);
+	}
+
+	public function testWithheldRoomKeyUpdatesPlaceholdersOfTheSender(): void {
+		$this->existingRoom(null, []);
+		$this->cryptoService->method('takeReceivedWithheld')->willReturn([['roomId' => '!room:example.org', 'sessionId' => 'session', 'sender' => '@bob:example.org', 'code' => 'm.unverified']]);
+		$fromBob = EventMap::fromRow(['id' => '1', 'event_id' => '$1', 'sender' => '@bob:example.org', 'megolm_session' => 'session', 'ciphertext' => '{}']);
+		$this->eventMapMapper->method('findWaitingForKey')->with('100')->willReturn([
+			$fromBob,
+			EventMap::fromRow(['id' => '2', 'event_id' => '$2', 'sender' => '@mallory:example.org', 'megolm_session' => 'session', 'ciphertext' => '{}']),
+			EventMap::fromRow(['id' => '3', 'event_id' => '$3', 'sender' => '@bob:example.org', 'megolm_session' => 'other', 'ciphertext' => '{}']),
+		]);
+		$this->messageSyncService->expects(self::once())->method('updatePlaceholder')->with($fromBob, 'm.unverified');
+
+		$this->service->process($this->account(), $this->client, self::batch([]), false);
+	}
+
 	public function testExistingRoomUpdatesMembersAndName(): void {
 		$this->roomMapper->method('getByMatrixRoomId')->willReturn($this->matrixRoom());
 		$this->manager->method('getRoomById')->with(23)->willReturn($this->room);

@@ -158,6 +158,20 @@ class SyncServiceTest extends TestCase {
 		self::assertSame('1 rooms failed to sync again, see the log', $account->getLastError());
 	}
 
+	public function testHeldRoomsAreReleasedBeforeTheRetries(): void {
+		$account = $this->account('first');
+		$this->accountMapper->method('acquireLock')->willReturnArgument(0);
+		$this->client->method('sync')->willReturn(self::batch('second', true));
+		$this->roomSyncService->method('process')->willReturn(['rooms' => 0, 'messages' => 0, 'failed' => 0]);
+		$this->roomSyncService->expects(self::once())
+			->method('releaseHeldRooms')
+			->with($account, $this->client)
+			->willReturnCallback(static fn (Account $account) => $account->setFailedRoomsArray(['!room:example.org' => ['attempts' => 0, 'retryAt' => 0]]));
+		$this->roomSyncService->expects(self::once())->method('retryFailedRooms')->willReturn(['rooms' => 1, 'messages' => 0, 'failed' => 0]);
+
+		$this->service->syncAccount($account, 10);
+	}
+
 	public function testNoRetryWithoutFailedRooms(): void {
 		$account = $this->account('first');
 		$this->accountMapper->method('acquireLock')->willReturnArgument(0);

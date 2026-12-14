@@ -56,6 +56,7 @@ class CryptoServiceTest extends TestCase {
 	private Client&MockObject $client;
 	private MatrixDeviceMapper&MockObject $deviceMapper;
 	private VerificationService&MockObject $verificationService;
+	private AccountMapper&MockObject $accountMapper;
 	private Account $account;
 	/** @var array<string, array<string, array<string, mixed>>> Published device keys indexed by user and device */
 	private array $published = [];
@@ -181,12 +182,13 @@ class CryptoServiceTest extends TestCase {
 		$crypto->method('calculateHMAC')->willReturnCallback(static fn (string $message): string => hash_hmac('sha512', $message, 'secret', true));
 
 		$cacheFactory = $this->createMock(ICacheFactory::class);
-		$cacheFactory->method('createDistributed')->willReturn(new ArrayCache(''));
+		$cacheFactory->method('createDistributed')->willReturnCallback(static fn (string $prefix): ArrayCache => new ArrayCache($prefix));
 
 		$timeFactory = $this->createMock(ITimeFactory::class);
 		$timeFactory->method('getTime')->willReturnCallback(fn (): int => $this->now);
+		$this->accountMapper = $this->createMock(AccountMapper::class);
 		$this->service = new CryptoService(
-			$this->createMock(AccountMapper::class),
+			$this->accountMapper,
 			$this->deviceMapper,
 			$olmSessionMapper,
 			$groupSessionMapper,
@@ -646,6 +648,64 @@ class CryptoServiceTest extends TestCase {
 		self::assertSame([], $this->toDevice);
 	}
 
+	public function testWithheldCodeCountsForTheSenderOnly(): void {
+		$this->bootstrap();
+
+		$this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [[
+			'type' => 'm.room_key.withheld',
+			'sender' => '@bob:hs',
+			'content' => ['algorithm' => MegolmEnvelope::ALGORITHM, 'code' => 'm.unverified', 'room_id' => '!room:hs', 'session_id' => 'abc', 'sender_key' => 'bobkey'],
+		]]]]));
+
+		self::assertSame('m.unverified', $this->service->getWithheldCode('7', '!room:hs', 'abc', '@bob:hs'));
+		self::assertNull($this->service->getWithheldCode('7', '!room:hs', 'abc', '@mallory:hs'), 'Anyone can send it');
+		self::assertNull($this->service->getWithheldCode('7', '!other:hs', 'abc', '@bob:hs'));
+		self::assertSame([['roomId' => '!room:hs', 'sessionId' => 'abc', 'sender' => '@bob:hs', 'code' => 'm.unverified']], $this->service->takeReceivedWithheld($this->account));
+		self::assertSame([], $this->service->takeReceivedWithheld($this->account));
+	}
+
+	public function testUnavailableKeyIsNoWithheldCode(): void {
+		$this->bootstrap();
+
+		$this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [[
+			'type' => 'm.room_key.withheld',
+			'sender' => '@alice:hs',
+			'content' => ['algorithm' => MegolmEnvelope::ALGORITHM, 'code' => 'm.unavailable', 'room_id' => '!room:hs', 'session_id' => 'abc', 'sender_key' => 'phonekey'],
+		]]]]));
+
+		self::assertNull($this->service->getWithheldCode('7', '!room:hs', 'abc', '@alice:hs'), 'Only answers a key request of a device that has no key either');
+		self::assertSame([], $this->service->takeReceivedWithheld($this->account));
+	}
+
+	public function testInitDevicePublishesKeys(): void {
+		$this->accountMapper->method('getById')->with('7')->willReturn(Account::fromRow(['id' => '7']));
+
+		$this->service->initDevice($this->account, $this->client);
+
+		self::assertCount(1, $this->uploads);
+		self::assertNotSame([], $this->uploads[0][1], 'One-time keys are published');
+		self::assertNotNull($this->account->getOlmAccount());
+	}
+
+	public function testInitDeviceKeepsKeysCreatedBySync(): void {
+		$this->accountMapper->method('getById')->willReturn(Account::fromRow(['id' => '7', 'olm_account' => 'encrypted:pickle']));
+
+		$this->service->initDevice($this->account, $this->client);
+
+		self::assertSame([], $this->uploads);
+	}
+
+	public function testFailedInitIsRepeatedBySync(): void {
+		$this->accountMapper->method('getById')->willReturn(Account::fromRow(['id' => '7']));
+		$this->failUpload = true;
+
+		$this->service->initDevice($this->account, $this->client);
+		$this->service->processSync($this->account, $this->client, self::batch());
+
+		self::assertCount(2, $this->uploads);
+		self::assertSame($this->uploads[0][1], $this->uploads[1][1], 'The same one-time keys are uploaded again');
+	}
+
 	public function testEncryptWithoutKeys(): void {
 		$this->expectException(CryptoException::class);
 		$this->service->encryptRoomEvent($this->account, $this->client, '!room:hs', [], 'm.room.message', ['body' => 'Hello']);
@@ -692,6 +752,27 @@ class CryptoServiceTest extends TestCase {
 		self::assertTrue($this->service->isVerified($this->account, $this->client, true));
 	}
 
+	public function testAccountWithoutCrossSigningKeysIsNotHeldBack(): void {
+		$this->bootstrap();
+
+		self::assertFalse($this->service->holdsBackEncryptedRooms($this->account, $this->client), 'The device can not be verified');
+		self::assertFalse($this->service->isVerified($this->account, $this->client));
+	}
+
+	public function testUnverifiedDeviceHoldsBackEncryptedRooms(): void {
+		$this->bootstrap();
+		$this->crossSign($this->uploads[0][0]);
+
+		self::assertTrue($this->service->holdsBackEncryptedRooms($this->account, $this->client), 'No master key was verified with SAS');
+	}
+
+	public function testVerifiedDeviceDoesNotHoldBackEncryptedRooms(): void {
+		$this->bootstrap();
+		$this->account->setMasterKey($this->crossSign($this->uploads[0][0]));
+
+		self::assertFalse($this->service->holdsBackEncryptedRooms($this->account, $this->client));
+	}
+
 	public function testOtherMasterKeyIsNotTrusted(): void {
 		$this->bootstrap();
 		$this->crossSign($this->uploads[0][0]);
@@ -727,6 +808,22 @@ class CryptoServiceTest extends TestCase {
 
 		self::assertSame($masterKey, $this->account->getMasterKey());
 		self::assertTrue($this->service->isVerified($this->account, $this->client));
+		self::assertTrue($this->service->takeKeysToRequestAgain($this->account), 'Devices that refused the unverified device answer now');
+		self::assertFalse($this->service->takeKeysToRequestAgain($this->account));
+	}
+
+	public function testNewDeviceOfTheUserRequestsRoomKeysAgain(): void {
+		$this->bootstrap();
+		self::invokePrivate($this->service, 'getDevices', [$this->account, $this->client, ['@alice:hs']]);
+		$this->service->takeKeysToRequestAgain($this->account);
+
+		$this->device('@bob:hs', 'BOB');
+		self::invokePrivate($this->service, 'getDevices', [$this->account, $this->client, ['@bob:hs']]);
+		self::assertFalse($this->service->takeKeysToRequestAgain($this->account), 'Devices of other users do not have our keys');
+
+		$this->device('@alice:hs', 'PHONE');
+		self::invokePrivate($this->service, 'getDevices', [$this->account, $this->client, ['@alice:hs'], true]);
+		self::assertTrue($this->service->takeKeysToRequestAgain($this->account));
 	}
 
 	public function testMasterKeyNotVerifiedByTheOtherDeviceIsNotPinned(): void {
@@ -903,6 +1000,16 @@ class CryptoServiceTest extends TestCase {
 
 		$this->service->requestRoomKeys($this->account, $this->client, '!other:hs', [$event]);
 		self::assertCount(2, $this->toDevice, 'The session of another room is requested');
+	}
+
+	public function testRoomKeyIsRequestedAgain(): void {
+		$this->bootstrap();
+		$event = new Event('$1', 'm.room.encrypted', '@bob:hs', ['session_id' => 'missing', 'sender_key' => 'bobkey']);
+
+		$this->service->requestRoomKeys($this->account, $this->client, '!room:hs', [$event]);
+		$this->service->requestRoomKeys($this->account, $this->client, '!room:hs', [$event], true);
+
+		self::assertCount(2, $this->toDevice, 'Devices that joined later get the request too');
 	}
 
 	public function testRoomKeyRequestIsCancelledWhenTheKeyArrives(): void {

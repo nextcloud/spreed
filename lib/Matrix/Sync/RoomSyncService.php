@@ -99,6 +99,10 @@ class RoomSyncService {
 		$stats = ['rooms' => 0, 'messages' => 0, 'failed' => 0];
 		// Room keys first, so the messages of the batch can be decrypted
 		$roomKeys = $this->cryptoService->processSync($account, $client, $batch);
+		$stats['failed'] += $this->applyWithheld($account, $this->cryptoService->takeReceivedWithheld($account));
+		if ($this->cryptoService->takeKeysToRequestAgain($account)) {
+			$roomKeys = [...$roomKeys, ...$this->requestWaitingKeysAgain($account, $client)];
+		}
 
 		foreach ($batch->joined as $roomId => $joined) {
 			try {
@@ -209,6 +213,86 @@ class RoomSyncService {
 		// Not joined or invited anymore, the leave arrives with the regular sync
 		$this->logger->debug('Matrix room ' . $roomId . ' is not synced again for ' . $account->getMxid() . ', the account is not in it anymore');
 		return 0;
+	}
+
+	/**
+	 * Sync the held back encrypted rooms again on their own once the device
+	 * is verified, which mirrors them with their latest messages
+	 */
+	public function releaseHeldRooms(Account $account, Client $client): void {
+		$heldRooms = $this->roomMapper->getHeldBack((string)$account->getId());
+		if ($heldRooms === [] || $this->cryptoService->holdsBackEncryptedRooms($account, $client)) {
+			return;
+		}
+		$failedRooms = $account->getFailedRoomsArray();
+		foreach ($heldRooms as $matrixRoom) {
+			$matrixRoom->setHeldBack(false);
+			$this->roomMapper->update($matrixRoom);
+			$failedRooms[$matrixRoom->getMatrixRoomId()] ??= ['attempts' => 0, 'retryAt' => 0];
+		}
+		$account->setFailedRoomsArray($failedRooms);
+	}
+
+	/**
+	 * Ask the other devices again for the room keys of all messages that wait
+	 * for them, after the device was verified or the user got a new device
+	 *
+	 * @return list<array{0: string, 1: string}> Matrix room id and session id of room keys found in the key backup
+	 * @throws UnknownTokenException
+	 */
+	protected function requestWaitingKeysAgain(Account $account, Client $client): array {
+		$roomKeys = [];
+		foreach ($this->roomMapper->getForAccount((string)$account->getId()) as $matrixRoom) {
+			if ($matrixRoom->getRoomId() === 0) {
+				continue;
+			}
+			$events = array_map(static fn (EventMap $eventMap): Event => self::waitingEvent($eventMap), $this->eventMapMapper->findWaitingForKey((string)$matrixRoom->getId()));
+			if ($events === []) {
+				continue;
+			}
+			try {
+				$roomKeys = [...$roomKeys, ...$this->cryptoService->requestRoomKeys($account, $client, $matrixRoom->getMatrixRoomId(), $events, true)];
+			} catch (UnknownTokenException $e) {
+				throw $e;
+			} catch (MatrixException $e) {
+				$this->logger->info('Room keys of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' could not be requested again', ['exception' => $e]);
+			}
+		}
+		return $roomKeys;
+	}
+
+	/**
+	 * Show why the senders withheld the room keys of messages that wait for them
+	 *
+	 * @param list<array{roomId: string, sessionId: string, sender: string, code: string}> $withheld
+	 * @return int Rooms that failed
+	 */
+	protected function applyWithheld(Account $account, array $withheld): int {
+		$failed = 0;
+		foreach ($withheld as $entry) {
+			try {
+				$matrixRoom = $this->findMatrixRoom($account, $entry['roomId']);
+				if ($matrixRoom === null) {
+					continue;
+				}
+				foreach ($this->eventMapMapper->findWaitingForKey((string)$matrixRoom->getId()) as $eventMap) {
+					if ($eventMap->getMegolmSession() === $entry['sessionId'] && $eventMap->getSender() === $entry['sender']) {
+						$this->messageSyncService->updatePlaceholder($eventMap, $entry['code']);
+					}
+				}
+			} catch (\Throwable $e) {
+				$failed++;
+				$this->logger->error('Withheld room key of Matrix room ' . $entry['roomId'] . ' could not be shown for ' . $account->getMxid(), ['exception' => $e]);
+			}
+		}
+		return $failed;
+	}
+
+	/**
+	 * Encrypted event as received, from the event map of the message that waits for its key
+	 */
+	protected static function waitingEvent(EventMap $eventMap): Event {
+		return new Event($eventMap->getEventId(), 'm.room.encrypted', $eventMap->getSender(), json_decode((string)$eventMap->getCiphertext(), true) ?: [], originServerTs: $eventMap->getOriginServerTs());
 	}
 
 	/**
@@ -326,11 +410,20 @@ class RoomSyncService {
 		}
 		$accounts = [$account->getMxid() => $account];
 
+		$room = $this->findTalkRoom($matrixRoom);
+		if ($room === null && $state->encrypted && $this->cryptoService->holdsBackEncryptedRooms($account, $client)) {
+			// Other devices may not share room keys with an unverified device. The room is
+			// synced again once the device is verified, with its latest messages.
+			$matrixRoom->setHeldBack(true);
+			$this->roomMapper->update($matrixRoom);
+			return 0;
+		}
+		$matrixRoom->setHeldBack(false);
+
 		$name = $this->getName($state, $matrixRoom, $account);
 		$description = mb_substr($state->topic ?? '', 0, Room::DESCRIPTION_MAXIMUM_LENGTH);
 		// Messages to encrypted rooms need the sodium extension
 		$readOnly = $state->encrypted && !$this->cryptoService->isAvailable() ? Room::READ_ONLY : Room::READ_WRITE;
-		$room = $this->findTalkRoom($matrixRoom);
 		$created = $room === null;
 		if ($room === null) {
 			$room = $this->roomService->createConversation(
@@ -422,7 +515,7 @@ class RoomSyncService {
 		$members = $this->memberMapper->getForRoom((string)$matrixRoom->getId());
 		$accounts = [$account->getMxid() => $account];
 		foreach ($eventMaps as $eventMap) {
-			$encrypted = new Event($eventMap->getEventId(), 'm.room.encrypted', $eventMap->getSender(), json_decode((string)$eventMap->getCiphertext(), true) ?: [], originServerTs: $eventMap->getOriginServerTs());
+			$encrypted = self::waitingEvent($eventMap);
 			$event = $this->cryptoService->decryptRoomEvent($account, $client, $matrixRoomId, $encrypted);
 			if ($event !== null) {
 				$this->messageSyncService->applyDecrypted($room, $matrixRoom, $eventMap, $event, $members, $accounts);

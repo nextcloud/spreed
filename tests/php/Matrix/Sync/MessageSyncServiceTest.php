@@ -17,6 +17,7 @@ use OCA\Talk\Matrix\Model\EventMap;
 use OCA\Talk\Matrix\Model\EventMapMapper;
 use OCA\Talk\Matrix\Model\MatrixMember;
 use OCA\Talk\Matrix\Model\MatrixRoom;
+use OCA\Talk\Matrix\Service\CryptoService;
 use OCA\Talk\Matrix\Service\MediaService;
 use OCA\Talk\Matrix\Sync\MessageSyncService;
 use OCA\Talk\Model\Attendee;
@@ -49,6 +50,7 @@ class MessageSyncServiceTest extends TestCase {
 	private array $comments = [];
 	private ThreadService&MockObject $threadService;
 	private EventMapMapper&MockObject $eventMapMapper;
+	private CryptoService&MockObject $cryptoService;
 	private MediaService&MockObject $mediaService;
 	private AttachmentService&MockObject $attachmentService;
 	private MessageSyncService $service;
@@ -81,6 +83,7 @@ class MessageSyncServiceTest extends TestCase {
 			return $eventMap?->getMatrixRoomId() === $matrixRoomId ? $eventMap : null;
 		});
 
+		$this->cryptoService = $this->createMock(CryptoService::class);
 		$timeFactory = $this->createMock(ITimeFactory::class);
 		$timeFactory->method('getDateTime')->willReturnCallback(static fn (string $time): \DateTime => new \DateTime($time));
 		$l = $this->createMock(IL10N::class);
@@ -89,7 +92,7 @@ class MessageSyncServiceTest extends TestCase {
 		$this->attachmentService = $this->createMock(AttachmentService::class);
 
 		$this->room = $this->createMock(Room::class);
-		$this->matrixRoom = MatrixRoom::fromRow(['id' => '100', 'room_id' => 23, 'matrix_room_id' => '!room:example.org']);
+		$this->matrixRoom = MatrixRoom::fromRow(['id' => '100', 'account_id' => '7', 'room_id' => 23, 'matrix_room_id' => '!room:example.org']);
 
 		$this->service = new MessageSyncService(
 			$this->chatManager,
@@ -100,6 +103,7 @@ class MessageSyncServiceTest extends TestCase {
 			$this->mediaService,
 			$this->attachmentService,
 			$eventMapMapper,
+			$this->cryptoService,
 			$timeFactory,
 			$l,
 			$this->createMock(LoggerInterface::class),
@@ -273,6 +277,34 @@ class MessageSyncServiceTest extends TestCase {
 		self::assertSame(1791460800000, $this->eventMaps['$encrypted']->getOriginServerTs(), 'Kept to date the event once decrypted');
 		self::assertSame(['algorithm' => 'm.megolm.v1.aes-sha2', 'ciphertext' => 'abc', 'session_id' => 'session'], json_decode((string)$this->eventMaps['$encrypted']->getCiphertext(), true));
 		self::assertNull($this->eventMaps['$emote']->getCiphertext());
+	}
+
+	public function testPlaceholderShowsWhyTheKeyWasWithheld(): void {
+		$this->cryptoService->method('getWithheldCode')->with('7', '!room:example.org', 'session', '@bob:example.org')->willReturn('m.unauthorised');
+		$this->chatManager->expects(self::once())
+			->method('sendMessage')
+			->with($this->room, null, Attendee::ACTOR_MATRIX, '@bob:example.org', 'Encrypted message from before you joined, it can\'t be decrypted')
+			->willReturn($this->comment(11));
+
+		self::assertSame(1, $this->apply([self::event('$encrypted', 'm.room.encrypted', ['algorithm' => 'm.megolm.v1.aes-sha2', 'ciphertext' => 'abc', 'session_id' => 'session'])]));
+	}
+
+	public function testWithheldKeyUpdatesPlaceholder(): void {
+		$placeholder = $this->comment(11);
+		$this->mapped('$secret', 11);
+		$placeholder->expects(self::once())->method('setMessage')->with('Encrypted message, the sender blocked this device');
+		$this->commentsManager->expects(self::once())->method('save')->with($placeholder);
+
+		$this->service->updatePlaceholder($this->eventMaps['$secret'], 'm.blacklisted');
+	}
+
+	public function testWithheldKeyDoesNotReplaceAnEdit(): void {
+		$placeholder = $this->comment(11);
+		$placeholder->method('getMetaData')->willReturn([Message::METADATA_LAST_EDITED_TIME => 1791460800]);
+		$this->mapped('$secret', 11);
+		$this->commentsManager->expects(self::never())->method('save');
+
+		$this->service->updatePlaceholder($this->eventMaps['$secret'], 'm.blacklisted');
 	}
 
 	public function testEncryptedReactionWithoutKeyWaitsWithoutPlaceholder(): void {

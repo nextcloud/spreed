@@ -178,6 +178,10 @@ class AccountServiceTest extends TestCase {
 			'device_id' => 'DEVICE',
 		]);
 
+		$this->cryptoService->expects(self::once())
+			->method('initDevice')
+			->with(self::callback(static fn (Account $account): bool => $account->getDeviceId() === 'DEVICE'), self::isInstanceOf(Client::class));
+
 		$account = $this->service->link($this->user, '42', $input, 'secret');
 
 		self::assertSame('alice', $account->getUserId());
@@ -344,6 +348,7 @@ class AccountServiceTest extends TestCase {
 		$this->notification->expects(self::once())->method('setObject')->with('matrix_account', '7')->willReturnSelf();
 		$this->notificationManager->expects(self::once())->method('markProcessed')->with($this->notification);
 		$this->cryptoService->expects(self::never())->method('wipe');
+		$this->cryptoService->expects(self::never())->method('initDevice');
 
 		$account = $this->service->relogin($this->user, $this->account(Account::STATUS_TOKEN_INVALID), 'secret');
 
@@ -369,6 +374,7 @@ class AccountServiceTest extends TestCase {
 		]);
 		$account = $this->account(Account::STATUS_TOKEN_INVALID);
 		$this->cryptoService->expects(self::once())->method('wipe')->with($account);
+		$this->cryptoService->expects(self::once())->method('initDevice')->with($account);
 
 		self::assertSame('NEWDEVICE', $this->service->relogin($this->user, $account, 'secret')->getDeviceId());
 	}
