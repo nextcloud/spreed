@@ -1,7 +1,8 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2024 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
+
 import type { Conversation } from '../types/index.ts'
 
 import IconCardTextOutline from 'vue-material-design-icons/CardTextOutline.vue'
