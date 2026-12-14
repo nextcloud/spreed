@@ -7,6 +7,10 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import CallView from './CallView.vue'
+import LiveTranscriptionHistory from './shared/LiveTranscriptionHistory.vue'
+import LiveTranscriptionRenderer from './shared/LiveTranscriptionRenderer.vue'
+import { getTalkConfig } from '../../services/CapabilitiesManager.ts'
+import { useCallViewStore } from '../../stores/callView.ts'
 
 vi.mock('@nextcloud/event-bus', () => ({
 	EventBus: {
@@ -39,6 +43,20 @@ vi.mock('../../utils/webrtc/index.js', () => ({
 	},
 }))
 
+vi.mock('../../services/CapabilitiesManager.ts', async (importOriginal) => {
+	const original = await importOriginal()
+	return {
+		...original,
+		getTalkConfig: vi.fn(original.getTalkConfig),
+	}
+})
+
+const { getTalkConfig: originalGetTalkConfig } = await vi.importActual('../../services/CapabilitiesManager.ts')
+
+vi.mock('../../composables/useLiveTranscriptionHistory.ts', () => ({
+	useLiveTranscriptionHistory: vi.fn(),
+}))
+
 describe('CallView.vue', () => {
 	const TOKEN = 'XXTOKENXX'
 	let wrapper
@@ -67,7 +85,12 @@ describe('CallView.vue', () => {
 					PresenterOverlay: true,
 					VideosGrid: true,
 					ReactionToaster: true,
-					LiveTranscriptionRenderer: true,
+					LiveTranscriptionRenderer: {
+						name: 'LiveTranscriptionRenderer',
+						data: () => ({ transcriptBlocks: [] }),
+						template: '<div />',
+					},
+					LiveTranscriptionHistory: true,
 					BottomBar: true,
 				},
 			},
@@ -155,6 +178,107 @@ describe('CallView.vue', () => {
 			await wrapper.find('div#call-container').trigger('mouseleave')
 
 			expect(wrapper.findComponent({ name: 'VideosGrid' }).props('showVideoOverlay')).toBe(false)
+		})
+	})
+
+	describe('live transcription history', () => {
+		/**
+		 * @param hasHistory whether the live transcription service keeps a history
+		 */
+		function mockHistoryCapability(hasHistory) {
+			vi.mocked(getTalkConfig).mockImplementation((token, key1, key2) => {
+				return key1 === 'call' && key2 === 'live-transcription-history'
+					? hasHistory
+					: originalGetTalkConfig(token, key1, key2)
+			})
+		}
+
+		/**
+		 * Enable the live transcription and let it show a text
+		 */
+		async function showLiveTranscriptionText() {
+			useCallViewStore().isLiveTranscriptionEnabled = true
+			await flushPromises()
+			wrapper.findComponent(LiveTranscriptionRenderer).vm.transcriptBlocks.push({ id: 1 })
+			await flushPromises()
+		}
+
+		test('is offered next to the live transcription', async () => {
+			mockHistoryCapability(true)
+			wrapper = mountCallView()
+
+			await showLiveTranscriptionText()
+
+			expect(wrapper.findComponent(LiveTranscriptionRenderer).exists()).toBe(true)
+			expect(wrapper.findComponent(LiveTranscriptionHistory).exists()).toBe(true)
+		})
+
+		test('is not offered before the live transcription shows a text', async () => {
+			mockHistoryCapability(true)
+			wrapper = mountCallView()
+
+			useCallViewStore().isLiveTranscriptionEnabled = true
+			await flushPromises()
+
+			expect(wrapper.findComponent(LiveTranscriptionRenderer).exists()).toBe(true)
+			expect(wrapper.findComponent(LiveTranscriptionHistory).exists()).toBe(false)
+		})
+
+		test('stays offered while it is shown', async () => {
+			mockHistoryCapability(true)
+			wrapper = mountCallView()
+			await showLiveTranscriptionText()
+			await wrapper.findComponent(LiveTranscriptionHistory).vm.$emit('update:expanded', true)
+
+			wrapper.findComponent(LiveTranscriptionRenderer).vm.transcriptBlocks.splice(0)
+			await flushPromises()
+
+			expect(wrapper.findComponent(LiveTranscriptionHistory).exists()).toBe(true)
+		})
+
+		test('is not offered when the service keeps no history', async () => {
+			mockHistoryCapability(false)
+			wrapper = mountCallView()
+
+			await showLiveTranscriptionText()
+
+			expect(wrapper.findComponent(LiveTranscriptionRenderer).exists()).toBe(true)
+			expect(wrapper.findComponent(LiveTranscriptionHistory).exists()).toBe(false)
+		})
+
+		test('is not offered while the live transcription is disabled', async () => {
+			mockHistoryCapability(true)
+			wrapper = mountCallView()
+			await flushPromises()
+
+			expect(wrapper.findComponent(LiveTranscriptionHistory).exists()).toBe(false)
+		})
+
+		test('takes the place of the live transcription while it is shown', async () => {
+			mockHistoryCapability(true)
+			wrapper = mountCallView()
+			await showLiveTranscriptionText()
+			const replacedClass = 'live-transcription__renderer--replaced'
+
+			expect(wrapper.findComponent(LiveTranscriptionRenderer).classes()).not.toContain(replacedClass)
+
+			await wrapper.findComponent(LiveTranscriptionHistory).vm.$emit('update:expanded', true)
+
+			expect(wrapper.findComponent(LiveTranscriptionRenderer).classes()).toContain(replacedClass)
+		})
+
+		test('is closed when the live transcription is disabled', async () => {
+			mockHistoryCapability(true)
+			wrapper = mountCallView()
+			await showLiveTranscriptionText()
+			await wrapper.findComponent(LiveTranscriptionHistory).vm.$emit('update:expanded', true)
+
+			useCallViewStore().isLiveTranscriptionEnabled = false
+			await flushPromises()
+			useCallViewStore().isLiveTranscriptionEnabled = true
+			await flushPromises()
+
+			expect(wrapper.findComponent(LiveTranscriptionRenderer).classes()).not.toContain('live-transcription__renderer--replaced')
 		})
 	})
 })
