@@ -199,6 +199,11 @@ class Listener implements IEventListener {
 	}
 
 	protected function sendSystemMessageAboutConversationCreated(RoomCreatedEvent $event): void {
+		if ($event->getRoom()->getObjectType() === Room::OBJECT_TYPE_MATRIX) {
+			// The Matrix room existed before it was mirrored, its history is imported afterwards.
+			// Clients take this message as the beginning of the chat and would not load its history.
+			return;
+		}
 		if ($event->getRoom()->getType() === Room::TYPE_CHANGELOG || $this->isCreatingNoteToSelfAutomatically($event) || $this->isCreatingSample($event)) {
 			$this->sendSystemMessage($event->getRoom(), 'conversation_created', forceSystemAsActor: true);
 		} else {
@@ -256,6 +261,9 @@ class Listener implements IEventListener {
 		$room = $event->getRoom();
 
 		if ($room->getType() === Room::TYPE_CHANGELOG) {
+			return;
+		}
+		if ($room->getObjectType() === Room::OBJECT_TYPE_MATRIX) {
 			return;
 		}
 

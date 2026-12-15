@@ -16,6 +16,7 @@ use OCA\Talk\Events\ARoomModifiedEvent;
 use OCA\Talk\Events\AttendeesAddedEvent;
 use OCA\Talk\Events\BeforeDuplicateShareSentEvent;
 use OCA\Talk\Events\ParticipantModifiedEvent;
+use OCA\Talk\Events\RoomCreatedEvent;
 use OCA\Talk\Events\RoomModifiedEvent;
 use OCA\Talk\Manager;
 use OCA\Talk\Model\Attendee;
@@ -132,6 +133,34 @@ class ListenerTest extends TestCase {
 			->willReturn($user);
 
 		return $user;
+	}
+
+	public function testConversationCreated(): void {
+		$room = $this->createMock(Room::class);
+		$room->method('getType')->willReturn(Room::TYPE_GROUP);
+		$this->chatManager->expects(self::once())
+			->method('addSystemMessage')
+			->with($room, null, self::anything(), self::anything(), json_encode(['message' => 'conversation_created', 'parameters' => []]));
+
+		$this->listener->handle(new RoomCreatedEvent($room));
+	}
+
+	public function testMirroredMatrixRoomGetsNoConversationCreated(): void {
+		$room = $this->createMock(Room::class);
+		$room->method('getType')->willReturn(Room::TYPE_GROUP);
+		$room->method('getObjectType')->willReturn(Room::OBJECT_TYPE_MATRIX);
+		$this->chatManager->expects(self::never())->method('addSystemMessage');
+
+		$this->listener->handle(new RoomCreatedEvent($room));
+	}
+
+	public function testMirroredMatrixRoomGetsNoReadOnlyMessage(): void {
+		$room = $this->createMock(Room::class);
+		$room->method('getType')->willReturn(Room::TYPE_GROUP);
+		$room->method('getObjectType')->willReturn(Room::OBJECT_TYPE_MATRIX);
+		$this->chatManager->expects(self::never())->method('addSystemMessage');
+
+		$this->listener->handle(new RoomModifiedEvent($room, ARoomModifiedEvent::PROPERTY_READ_ONLY, Room::READ_WRITE, Room::READ_ONLY));
 	}
 
 	public function testAfterUsersAddOneToOne(): void {
