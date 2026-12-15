@@ -864,7 +864,11 @@ class SharingContext implements Context {
 
 		$this->sendingTo('POST', $url);
 
-		$this->lastCreatedShareData = $this->getXmlResponse();
+		// Keep the previous share when no share was created, e.g. on a re-share
+		$response = $this->getXmlResponse();
+		if ((string)$response->data[0]->id !== '') {
+			$this->lastCreatedShareData = $response;
+		}
 	}
 
 	private function sendingTo(string $verb, string $url, ?TableNode $body = null): void {
