@@ -9,7 +9,11 @@ import { computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useStore } from 'vuex'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
+import NcButton from '@nextcloud/vue/components/NcButton'
 import NcListItem from '@nextcloud/vue/components/NcListItem'
+import NcPopover from '@nextcloud/vue/components/NcPopover'
+import NcRichText from '@nextcloud/vue/components/NcRichText'
+import IconChevronDown from 'vue-material-design-icons/ChevronDown.vue'
 import IconClose from 'vue-material-design-icons/Close.vue'
 import IconPin from 'vue-material-design-icons/Pin.vue'
 import IconPinOff from 'vue-material-design-icons/PinOffOutline.vue'
@@ -18,6 +22,7 @@ import { EventBus } from '../../../services/EventBus.ts'
 import { useActorStore } from '../../../stores/actor.ts'
 import { useSharedItemsStore } from '../../../stores/sharedItems.ts'
 import { parseToSimpleMessage } from '../../../utils/textParse.ts'
+import { getRichParameters } from '../MessagesGroup/Message/getRichParameters.ts'
 
 const store = useStore()
 const actorStore = useActorStore()
@@ -83,6 +88,9 @@ const displayNameDetails = computed(() => {
 		actor: metaData.pinnedActorDisplayName || '',
 	})
 })
+
+// Attachments are shown by name: their previews belong to the message in the chat
+const richParameters = computed(() => getRichParameters(pinnedMessage.value!, { mentionOnly: true }))
 
 const isModerator = computed(() => store.getters.isModerator)
 const isInThread = computed(() => pinnedMessage.value?.isThread && pinnedMessage.value.threadId !== pinnedMessage.value.id)
@@ -159,10 +167,47 @@ onMounted(() => {
 				</NcActionButton>
 			</template>
 		</NcListItem>
+		<NcPopover>
+			<template #trigger>
+				<NcButton
+					variant="tertiary"
+					:title="t('spreed', 'Expand')"
+					:aria-label="t('spreed', 'Expand')">
+					<template #icon>
+						<IconChevronDown :size="20" />
+					</template>
+				</NcButton>
+			</template>
+			<div class="pinned-message" tabindex="0">
+				<NcRichText
+					:text="pinnedMessage.message"
+					:arguments="richParameters"
+					dir="auto"
+					:useExtendedMarkdown="pinnedMessage.markdown" />
+			</div>
+		</NcPopover>
 	</div>
 </template>
 
 <style scoped lang="scss">
+@use '../../../assets/markdown.scss' as *;
+
+.pinned-message {
+	padding: calc(var(--default-grid-baseline) * 2);
+	max-width: 50em;
+	max-height: 50vh;
+	overflow: auto;
+
+	:deep(.rich-text--wrapper) {
+		@include markdown;
+	}
+}
+
+.pin_wrapper {
+	display: flex;
+	align-items: center;
+	padding-inline-end: var(--default-grid-baseline);
+}
 
 .pin_wrapper:before {
 	content: '';
@@ -196,6 +241,8 @@ onMounted(() => {
 }
 
 :deep(.list-item__wrapper) {
+	flex: 1;
+	min-width: 0;
 	padding: 0 !important;
 }
 
