@@ -27,6 +27,10 @@ class SyncServiceTest extends TestCase {
 	private AccountService&MockObject $accountService;
 	private RoomSyncService&MockObject $roomSyncService;
 	private Client&MockObject $client;
+	/** @var array{rooms: int, messages: int, failed: int} */
+	private array $historyStats = ['rooms' => 0, 'messages' => 0, 'failed' => 0];
+	/** @var list<int> Deadlines the history was loaded with */
+	private array $historyDeadlines = [];
 	private SyncService $service;
 
 	protected function setUp(): void {
@@ -36,6 +40,10 @@ class SyncServiceTest extends TestCase {
 		$this->roomSyncService = $this->createMock(RoomSyncService::class);
 		$this->client = $this->createMock(Client::class);
 		$this->accountService->method('getClient')->willReturn($this->client);
+		$this->roomSyncService->method('loadHistory')->willReturnCallback(function (Account $account, Client $client, int $deadline): array {
+			$this->historyDeadlines[] = $deadline;
+			return $this->historyStats;
+		});
 		$timeFactory = $this->createMock(ITimeFactory::class);
 		$timeFactory->method('getTime')->willReturn(1000);
 
@@ -268,6 +276,49 @@ class SyncServiceTest extends TestCase {
 
 		self::assertSame(['batches' => 0, 'rooms' => 0, 'messages' => 0, 'failed' => 1], $this->service->syncAccount($account, 10));
 		self::assertSame('Database error', $account->getLastError(), 'The error of the regular sync is kept');
+	}
+
+	public function testHistoryIsLoadedWithTheTimeThatIsLeft(): void {
+		$account = $this->account('first');
+		$this->accountMapper->method('acquireLock')->willReturnArgument(0);
+		$this->client->method('sync')->willReturn(self::batch('second', true));
+		$this->roomSyncService->method('process')->willReturn(['rooms' => 1, 'messages' => 1, 'failed' => 0]);
+		$this->historyStats = ['rooms' => 2, 'messages' => 200, 'failed' => 0];
+
+		self::assertSame(['batches' => 1, 'rooms' => 3, 'messages' => 201, 'failed' => 0], $this->service->syncAccount($account, 10));
+		self::assertSame([1010], $this->historyDeadlines);
+		self::assertNull($account->getLastError());
+	}
+
+	public function testFailedHistoryIsReported(): void {
+		$account = $this->account('first');
+		$this->accountMapper->method('acquireLock')->willReturnArgument(0);
+		$this->client->method('sync')->willReturn(self::batch('second', true));
+		$this->roomSyncService->method('process')->willReturn(['rooms' => 0, 'messages' => 0, 'failed' => 0]);
+		$this->historyStats = ['rooms' => 0, 'messages' => 0, 'failed' => 1];
+
+		$this->service->syncAccount($account, 10);
+
+		self::assertSame('1 rooms failed to load their history, see the log', $account->getLastError());
+	}
+
+	public function testNoHistoryWithoutTimeLeft(): void {
+		$this->accountMapper->method('acquireLock')->willReturnArgument(0);
+		$this->client->method('sync')->willReturn(self::batch('second', true));
+		$this->roomSyncService->method('process')->willReturn(['rooms' => 0, 'messages' => 0, 'failed' => 0]);
+
+		$this->service->syncAccount($this->account('first'), 0);
+
+		self::assertSame([], $this->historyDeadlines);
+	}
+
+	public function testNoHistoryWhenTheSyncFails(): void {
+		$this->accountMapper->method('acquireLock')->willReturnArgument(0);
+		$this->client->method('sync')->willThrowException(new TransportException('Homeserver unreachable'));
+
+		$this->service->syncAccount($this->account('first'), 10);
+
+		self::assertSame([], $this->historyDeadlines, 'The homeserver is likely unavailable for the history as well');
 	}
 
 	public function testNoRetryWithRejectedToken(): void {

@@ -292,6 +292,37 @@ class ClientTest extends TestCase {
 		self::assertSame(['events' => [], 'end' => null], $this->client->getMessages('!room:example.org', 't1', 50));
 	}
 
+	public function testGetMessagesForwardsFromTheFirstVisibleEvent(): void {
+		$this->responses[] = new Response(200, ['Content-Type' => 'application/json'], json_encode([
+			'chunk' => [
+				['event_id' => '$1', 'type' => 'm.room.create', 'sender' => '@bob:example.org', 'state_key' => '', 'content' => []],
+				['event_id' => '$2', 'type' => 'm.room.message', 'sender' => '@bob:example.org', 'content' => ['body' => 'One']],
+			],
+			'start' => 't0',
+			'end' => 't2',
+		]));
+
+		$page = $this->client->getMessages('!room:example.org', null, 100, true);
+
+		self::assertSame(['$1', '$2'], array_map(static fn (Event $event): string => $event->eventId, $page['events']));
+		self::assertSame('t2', $page['end']);
+		self::assertSame(['dir=f&limit=100'], $this->queries);
+	}
+
+	public function testGetTokenAfter(): void {
+		$this->responses[] = new Response(200, ['Content-Type' => 'application/json'], json_encode([
+			'event' => ['event_id' => '$1', 'type' => 'm.room.message', 'sender' => '@bob:example.org', 'content' => []],
+			'start' => 't0',
+			'end' => 't1',
+		]));
+		$this->responses[] = new Response(200, ['Content-Type' => 'application/json'], '{"event":{}}');
+
+		self::assertSame('t1', $this->client->getTokenAfter('!room:example.org', '$1'));
+		self::assertSame(['/_matrix/client/v3/rooms/%21room%3Aexample.org/context/%241'], $this->paths);
+		self::assertSame(['limit=0'], $this->queries);
+		self::assertNull($this->client->getTokenAfter('!room:example.org', '$1'));
+	}
+
 	public function testGetMemberEvents(): void {
 		$members = json_encode(['chunk' => [
 			['event_id' => '$1', 'type' => 'm.room.member', 'sender' => '@bob:example.org', 'state_key' => '@bob:example.org', 'content' => ['membership' => 'join', 'displayname' => 'Bob']],

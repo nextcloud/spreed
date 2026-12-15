@@ -140,6 +140,18 @@ class SyncService {
 					$this->accountMapper->update($account);
 				}
 			}
+
+			// Only with the time that is left, the history is loaded over many runs
+			if ($error === null && $this->timeFactory->getTime() < $start + $budget) {
+				$result = $this->roomSyncService->loadHistory($account, $client, $start + $budget);
+				$stats['rooms'] += $result['rooms'];
+				$stats['messages'] += $result['messages'];
+				$stats['failed'] += $result['failed'];
+				if ($result['failed'] > 0) {
+					$account->setLastError($result['failed'] . ' rooms failed to load their history, see the log');
+					$this->accountMapper->update($account);
+				}
+			}
 		} catch (UnknownTokenException $e) {
 			$this->accountService->markTokenInvalid($account, $e->getMessage());
 		} catch (MatrixException|DoesNotExistException $e) {

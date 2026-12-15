@@ -373,16 +373,20 @@ class Client {
 	}
 
 	/**
-	 * Older events of a room, newest first
+	 * Events of a room, newest first, or oldest first when paging forwards
 	 *
-	 * @param string $from Pagination token, e.g. the prev_batch of a sync timeline
-	 * @return array{events: list<Event>, end: ?string} end is null when the start of the room was reached
+	 * @param ?string $from Pagination token, e.g. the prev_batch of a sync timeline or a
+	 *                      sync position. Without it the homeserver starts at the newest
+	 *                      event, or at the first event visible to the user when paging forwards.
+	 * @param bool $forwards Whether newer events are loaded instead of older ones
+	 * @return array{events: list<Event>, end: ?string} end is null when the start of the room,
+	 *                                                  or the newest event when paging forwards, was reached
 	 * @throws MatrixException
 	 */
-	public function getMessages(string $roomId, string $from, int $limit): array {
+	public function getMessages(string $roomId, ?string $from, int $limit, bool $forwards = false): array {
 		$response = $this->transport->get(self::PREFIX . '/rooms/' . rawurlencode($roomId) . '/messages', [
 			'from' => $from,
-			'dir' => 'b',
+			'dir' => $forwards ? 'f' : 'b', // forwards, backwards
 			'limit' => $limit,
 		]);
 		$events = [];
@@ -392,6 +396,19 @@ class Client {
 			}
 		}
 		return ['events' => $events, 'end' => is_string($response['end'] ?? null) ? $response['end'] : null];
+	}
+
+	/**
+	 * Pagination token to load the events after an event with getMessages()
+	 *
+	 * @return ?string null when the homeserver has no token
+	 * @throws MatrixException
+	 */
+	public function getTokenAfter(string $roomId, string $eventId): ?string {
+		$response = $this->transport->get(self::PREFIX . '/rooms/' . rawurlencode($roomId) . '/context/' . rawurlencode($eventId), [
+			'limit' => 0,
+		]);
+		return is_string($response['end'] ?? null) && $response['end'] !== '' ? $response['end'] : null;
 	}
 
 	/**
