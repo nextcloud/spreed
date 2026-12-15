@@ -1097,6 +1097,49 @@ class RoomSyncServiceTest extends TestCase {
 		self::assertNull($matrixRoom->getHistoryToken());
 	}
 
+	public function testEmptyPageDoesNotEndTheHistory(): void {
+		$matrixRoom = $this->loadingRoom();
+		$this->roomMapper->method('getLoadingHistory')->willReturn([$matrixRoom]);
+		$this->manager->method('getRoomById')->with(23)->willReturn($this->room);
+		$this->client->expects(self::exactly(3))
+			->method('getMessages')
+			->willReturnMap([
+				['!room:example.org', null, RoomSyncService::HISTORY_PAGE_SIZE, true, ['events' => [self::message('$1')], 'end' => 't1']],
+				// Events the user may not see are left out
+				['!room:example.org', 't1', RoomSyncService::HISTORY_PAGE_SIZE, true, ['events' => [], 'end' => 't2']],
+				['!room:example.org', 't2', RoomSyncService::HISTORY_PAGE_SIZE, true, ['events' => [self::message('$3')], 'end' => null]],
+			]);
+		$pages = [];
+		$this->messageSyncService->method('apply')
+			->willReturnCallback(static function (Room $room, MatrixRoom $matrixRoom, array $timeline) use (&$pages): int {
+				$pages[] = self::eventIds($timeline);
+				return count($timeline);
+			});
+
+		$this->service->loadHistory($this->account(), $this->client, 10);
+
+		self::assertSame([['$1'], [], ['$3']], $pages);
+		self::assertSame(MatrixRoom::HISTORY_COMPLETE, $matrixRoom->getHistoryState());
+	}
+
+	public function testHistoryEndsWhenTheHomeserverDoesNotMoveOn(): void {
+		$matrixRoom = $this->loadingRoom();
+		$this->roomMapper->method('getLoadingHistory')->willReturn([$matrixRoom]);
+		$this->manager->method('getRoomById')->with(23)->willReturn($this->room);
+		$this->client->expects(self::exactly(2))
+			->method('getMessages')
+			->willReturnMap([
+				['!room:example.org', null, RoomSyncService::HISTORY_PAGE_SIZE, true, ['events' => [self::message('$1')], 'end' => 't1']],
+				['!room:example.org', 't1', RoomSyncService::HISTORY_PAGE_SIZE, true, ['events' => [], 'end' => 't1']],
+			]);
+		$this->messageSyncService->method('apply')->willReturn(0);
+
+		$this->service->loadHistory($this->account(), $this->client, 10);
+
+		self::assertSame(MatrixRoom::HISTORY_COMPLETE, $matrixRoom->getHistoryState());
+		self::assertNull($matrixRoom->getHistoryToken());
+	}
+
 	public function testHistoryContinuesInTheNextRun(): void {
 		$matrixRoom = $this->loadingRoom(MatrixRoom::HISTORY_IMPORT, 't1');
 		$this->roomMapper->method('getLoadingHistory')->willReturn([$matrixRoom]);

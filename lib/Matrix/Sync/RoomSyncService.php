@@ -628,7 +628,9 @@ class RoomSyncService {
 			if ($import) {
 				$this->markRead($room, $account);
 			}
-			if ($page['end'] === null || $page['events'] === []) {
+			// Pages can be empty when the homeserver hides their events from the user, only a missing end is the end.
+			// The same token again means the homeserver does not move on.
+			if ($page['end'] === null || $page['end'] === $matrixRoom->getHistoryToken()) {
 				$this->finishHistory($matrixRoom, $room, $account);
 				return $messages;
 			}
