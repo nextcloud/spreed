@@ -16,31 +16,33 @@
 				disableMenu
 				disableTooltip />
 		</template>
-		<p class="absence-reminder__caption">{{ userAbsenceCaption }}</p>
-		<p v-if="userAbsencePeriod">{{ userAbsencePeriod }}</p>
-		<div v-if="userAbsence.replacementUserId" class="absence-reminder__replacement">
-			<!-- TRANSLATORS An acting person during the period of absence of the main contact -->
-			<p>{{ t('spreed', 'Replacement:') }}</p>
-			<NcUserBubble
-				:key="isDarkTheme ? 'dark' : 'light'"
-				class="absence-reminder__replacement__bubble"
-				:title="t('spreed', 'Open conversation')"
-				:displayName="userAbsence.replacementUserDisplayName"
-				:user="userAbsence.replacementUserId"
-				@click="openConversationWithReplacementUser" />
-		</div>
+		<p class="absence-reminder__caption">{{ collapsed ? userAbsenceSummary : userAbsenceCaption }}</p>
 		<NcButton
-			v-if="userAbsenceMessage && isTextMoreThanOneLine"
 			class="absence-reminder__button"
 			variant="tertiary"
 			:title="!collapsed ? t('spreed', 'Collapse') : t('spreed', 'Expand')"
 			:aria-label="!collapsed ? t('spreed', 'Collapse') : t('spreed', 'Expand')"
+			:aria-expanded="!collapsed"
 			@click="toggleCollapsed">
 			<template #icon>
 				<IconChevronUp class="icon" :class="{ 'icon--reverted': !collapsed }" :size="20" />
 			</template>
 		</NcButton>
-		<p ref="absenceMessage" class="absence-reminder__message" :class="{ 'absence-reminder__message--collapsed': collapsed }">{{ userAbsenceMessage }}</p>
+		<template v-if="!collapsed">
+			<p v-if="userAbsencePeriod">{{ userAbsencePeriod }}</p>
+			<div v-if="userAbsence.replacementUserId" class="absence-reminder__replacement">
+				<!-- TRANSLATORS An acting person during the period of absence of the main contact -->
+				<p>{{ t('spreed', 'Replacement:') }}</p>
+				<NcUserBubble
+					:key="isDarkTheme ? 'dark' : 'light'"
+					class="absence-reminder__replacement__bubble"
+					:title="t('spreed', 'Open conversation')"
+					:displayName="userAbsence.replacementUserDisplayName"
+					:user="userAbsence.replacementUserId"
+					@click="openConversationWithReplacementUser" />
+			</div>
+			<p class="absence-reminder__message">{{ userAbsenceMessage }}</p>
+		</template>
 	</NcNoteCard>
 </template>
 
@@ -92,8 +94,6 @@ export default {
 	data() {
 		return {
 			collapsed: true,
-			isTextMoreThanOneLine: false,
-			resizeObserver: null,
 		}
 	},
 
@@ -109,40 +109,37 @@ export default {
 			return this.userAbsence.message || this.userAbsence.shortMessage
 		},
 
-		userAbsencePeriod() {
+		absenceDates() {
 			if (!this.userAbsence.startDate || !this.userAbsence.endDate) {
-				return ''
+				return null
 			}
-			return t('spreed', 'Absence period: {startDate} - {endDate}', {
+			return {
 				startDate: formatDateTime(this.userAbsence.startDate * 1000, 'shortDate'),
 				endDate: formatDateTime(this.userAbsence.endDate * 1000, 'shortDate'),
+			}
+		},
+
+		userAbsencePeriod() {
+			return this.absenceDates
+				? t('spreed', 'Absence period: {startDate} - {endDate}', this.absenceDates)
+				: ''
+		},
+
+		userAbsenceSummary() {
+			if (!this.absenceDates) {
+				return this.userAbsenceCaption
+			}
+			return t('spreed', '{user} is out of office: {startDate} - {endDate}', { user: this.displayName, ...this.absenceDates }, undefined, {
+				escape: false,
+				sanitize: false,
 			})
 		},
-	},
-
-	mounted() {
-		this.setIsTextMoreThanOneLine()
-		this.resizeObserver = new ResizeObserver(this.setIsTextMoreThanOneLine)
-		this.resizeObserver.observe(this.$refs.absenceMessage)
-	},
-
-	beforeUnmount() {
-		if (this.resizeObserver) {
-			this.resizeObserver.disconnect()
-		}
 	},
 
 	methods: {
 		t,
 		toggleCollapsed() {
 			this.collapsed = !this.collapsed
-		},
-
-		setIsTextMoreThanOneLine() {
-			if (!this.collapsed) {
-				return
-			}
-			this.isTextMoreThanOneLine = this.$refs.absenceMessage?.scrollHeight > this.$refs.absenceMessage?.clientHeight
 		},
 
 		async openConversationWithReplacementUser() {
@@ -196,20 +193,13 @@ export default {
 		overflow-wrap: break-word;
 		max-height: 30vh;
 		overflow: auto;
-
-		&--collapsed {
-			text-overflow: ellipsis;
-			overflow: hidden;
-			display: -webkit-box;
-			-webkit-line-clamp: 1;
-			-webkit-box-orient: vertical;
-		}
 	}
 
 	&__button {
 		position: absolute !important;
 		top: 4px;
-		inset-inline-end: 20px;
+		// Next to the caption, which keeps this space free
+		inset-inline-end: calc(var(--default-grid-baseline) * 2);
 
 		& .icon {
 			transition: $transition;
