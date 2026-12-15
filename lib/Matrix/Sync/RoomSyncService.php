@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\Talk\Matrix\Sync;
 
+use OCA\Talk\Chat\ChatManager;
 use OCA\Talk\Events\AAttendeeRemovedEvent;
 use OCA\Talk\Exceptions\ParticipantNotFoundException;
 use OCA\Talk\Exceptions\RoomNotFoundException;
@@ -84,6 +85,7 @@ class RoomSyncService {
 		private readonly AttendeeMapper $attendeeMapper,
 		private readonly EventMapMapper $eventMapMapper,
 		private readonly MessageSyncService $messageSyncService,
+		private readonly ChatManager $chatManager,
 		private readonly CryptoService $cryptoService,
 		private readonly AvatarService $avatarService,
 		private readonly INotificationManager $notificationManager,
@@ -338,6 +340,7 @@ class RoomSyncService {
 	 * @param bool $skipFailingEvents Whether events that can not be mirrored are skipped, otherwise the room fails at them
 	 * @return int Number of new messages
 	 * @throws Exception
+	 * @throws \JsonException
 	 */
 	protected function applyJoinedRoom(Account $account, Client $client, JoinedRoom $joined, bool $initial, string $at, ?string $since = null, bool $skipFailingEvents = false): int {
 		$matrixRoom = $this->findMatrixRoom($account, $joined->roomId);
@@ -445,6 +448,7 @@ class RoomSyncService {
 				description: $description,
 			);
 			$matrixRoom->setRoomId($room->getId());
+			$this->postConversationCreated($room, $state);
 		} else {
 			$this->roomService->setName($room, $name);
 			$this->roomService->setDescription($room, $description);
@@ -530,6 +534,24 @@ class RoomSyncService {
 		$fromBackup = $this->cryptoService->requestRoomKeys($account, $client, $matrixRoomId, array_values(array_filter($timeline, static fn (Event $event): bool => $event->type === 'm.room.encrypted')));
 		$this->decryptWaitingEvents($account, $client, $fromBackup);
 		return $messages;
+	}
+
+	/**
+	 * Dated when the Matrix room was created, before all of its events, so the
+	 * history loaded afterwards is ordered after it by time as well as by id.
+	 * The conversation is never empty, clients start polling from this message.
+	 */
+	protected function postConversationCreated(Room $room, RoomState $state): void {
+		$this->chatManager->addSystemMessage(
+			$room,
+			null,
+			Attendee::ACTOR_GUESTS,
+			Attendee::ACTOR_ID_CLI,
+			json_encode(['message' => 'conversation_created', 'parameters' => []], JSON_THROW_ON_ERROR),
+			$this->timeFactory->getDateTime('@' . intdiv($state->createdAt, 1000)),
+			false,
+			silent: true,
+		);
 	}
 
 	/**

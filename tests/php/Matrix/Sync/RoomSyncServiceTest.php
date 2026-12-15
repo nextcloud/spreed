@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace OCA\Talk\Tests\php\Matrix\Sync;
 
 use GuzzleHttp\Psr7\Response as Psr7Response;
+use OCA\Talk\Chat\ChatManager;
 use OCA\Talk\Events\AAttendeeRemovedEvent;
 use OCA\Talk\Exceptions\ParticipantNotFoundException;
 use OCA\Talk\Exceptions\RoomNotFoundException;
@@ -40,6 +41,7 @@ use OCA\Talk\Service\RoomService;
 use OCA\Talk\Webinary;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\Comments\IComment;
 use OCP\IL10N;
 use OCP\Notification\IManager as INotificationManager;
 use OCP\Notification\INotification;
@@ -57,6 +59,7 @@ class RoomSyncServiceTest extends TestCase {
 	private AttendeeMapper&MockObject $attendeeMapper;
 	private EventMapMapper&MockObject $eventMapMapper;
 	private MessageSyncService&MockObject $messageSyncService;
+	private ChatManager&MockObject $chatManager;
 	private CryptoService&MockObject $cryptoService;
 	/** @var list<array{0: string, 1: string}> */
 	private array $roomKeys = [];
@@ -92,6 +95,7 @@ class RoomSyncServiceTest extends TestCase {
 		$this->attendeeMapper = $this->createMock(AttendeeMapper::class);
 		$this->eventMapMapper = $this->createMock(EventMapMapper::class);
 		$this->messageSyncService = $this->createMock(MessageSyncService::class);
+		$this->chatManager = $this->createMock(ChatManager::class);
 		$this->cryptoService = $this->createMock(CryptoService::class);
 		$this->cryptoService->method('processSync')->willReturnCallback(fn (): array => $this->roomKeys);
 		$this->avatarService = $this->createMock(AvatarService::class);
@@ -120,6 +124,7 @@ class RoomSyncServiceTest extends TestCase {
 			$this->attendeeMapper,
 			$this->eventMapMapper,
 			$this->messageSyncService,
+			$this->chatManager,
 			$this->cryptoService,
 			$this->avatarService,
 			$this->notificationManager,
@@ -218,14 +223,27 @@ class RoomSyncServiceTest extends TestCase {
 			->with($this->room, [
 				['actorType' => Attendee::ACTOR_USERS, 'actorId' => 'alice', 'displayName' => 'Alice', 'participantType' => Participant::USER],
 				['actorType' => Attendee::ACTOR_MATRIX, 'actorId' => '@bob:example.org', 'displayName' => 'Bob', 'participantType' => Participant::USER],
-			]);
+			])
+			->willReturnCallback(static function () use (&$posted): array {
+				self::assertTrue($posted, 'Posted before the users are added, so it is not unread');
+				return [];
+			});
 
+		$posted = false;
+		$this->chatManager->expects(self::once())
+			->method('addSystemMessage')
+			->with($this->room, null, Attendee::ACTOR_GUESTS, Attendee::ACTOR_ID_CLI, '{"message":"conversation_created","parameters":[]}', new \DateTime('@1600000000'), false)
+			->willReturnCallback(function () use (&$posted): IComment {
+				$posted = true;
+				return $this->createMock(IComment::class);
+			});
 		// The history is loaded oldest first later on, it reaches the timeline
 		$this->client->expects(self::never())->method('getMessages');
 		$this->messageSyncService->expects(self::never())->method('apply');
 
 		$stats = $this->service->process($this->account(), $this->client, self::batch([
 			'state_after' => ['events' => [
+				['event_id' => '$create', 'type' => 'm.room.create', 'state_key' => '', 'sender' => '@bob:example.org', 'origin_server_ts' => 1600000000123, 'content' => ['room_version' => '11']],
 				self::memberEvent('@alice:example.org', 'join', 'Alice'),
 				self::memberEvent('@bob:example.org', 'join', 'Bob'),
 				self::memberEvent('@carol:example.org', 'invite', 'Carol'),
