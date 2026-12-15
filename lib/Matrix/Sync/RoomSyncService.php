@@ -910,15 +910,34 @@ class RoomSyncService {
 
 	/**
 	 * The conversation only belongs to the account, so it is deleted with the mirror
+	 * @throws Exception
 	 */
 	protected function deleteMirror(MatrixRoom $matrixRoom): void {
 		$room = $this->findTalkRoom($matrixRoom);
-		$this->memberMapper->deleteForRoom((string)$matrixRoom->getId());
-		$this->eventMapMapper->deleteForRoom((string)$matrixRoom->getId());
-		$this->roomMapper->delete($matrixRoom);
+		$this->deleteMirrorData($matrixRoom);
 		if ($room !== null) {
 			$this->roomService->deleteRoom($room);
 		}
+	}
+
+	/**
+	 * @throws Exception
+	 * @throws \JsonException
+	 */
+	public function forgetMirror(Account $account, MatrixRoom $matrixRoom): void {
+		$this->deleteMirrorData($matrixRoom);
+		$failedRooms = $account->getFailedRoomsArray();
+		$failedRooms[$matrixRoom->getMatrixRoomId()] = ['attempts' => 0, 'retryAt' => 0];
+		$account->setFailedRoomsArray($failedRooms);
+	}
+
+	/**
+	 * @throws Exception
+	 */
+	protected function deleteMirrorData(MatrixRoom $matrixRoom): void {
+		$this->memberMapper->deleteForRoom((string)$matrixRoom->getId());
+		$this->eventMapMapper->deleteForRoom((string)$matrixRoom->getId());
+		$this->roomMapper->delete($matrixRoom);
 	}
 
 	/**

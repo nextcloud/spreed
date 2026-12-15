@@ -1004,6 +1004,24 @@ class RoomSyncServiceTest extends TestCase {
 		$this->service->removeAccount($this->account());
 	}
 
+	public function testForgetMirrorSyncsTheRoomAgainOnItsOwn(): void {
+		$account = $this->account();
+		$account->setFailedRoomsArray(['!other:example.org' => ['attempts' => 2, 'retryAt' => 100]]);
+		$matrixRoom = $this->matrixRoom();
+		$this->memberMapper->expects(self::once())->method('deleteForRoom')->with('100');
+		$this->eventMapMapper->expects(self::once())->method('deleteForRoom')->with('100');
+		$this->roomMapper->expects(self::once())->method('delete')->with($matrixRoom);
+		// The conversation is deleted already
+		$this->roomService->expects(self::never())->method('deleteRoom');
+
+		$this->service->forgetMirror($account, $matrixRoom);
+
+		self::assertSame([
+			'!other:example.org' => ['attempts' => 2, 'retryAt' => 100],
+			'!room:example.org' => ['attempts' => 0, 'retryAt' => 0],
+		], $account->getFailedRoomsArray());
+	}
+
 	private static function messageEvent(string $eventId): array {
 		return ['event_id' => $eventId, 'type' => 'm.room.message', 'sender' => '@bob:example.org', 'content' => ['msgtype' => 'm.text', 'body' => $eventId]];
 	}
