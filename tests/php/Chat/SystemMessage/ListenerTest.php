@@ -11,9 +11,12 @@ namespace OCA\Talk\Tests\php\Chat\SystemMessage;
 use OCA\Talk\Chat\ChatManager;
 use OCA\Talk\Chat\MessageParser;
 use OCA\Talk\Chat\SystemMessage\Listener;
+use OCA\Talk\Events\AAttendeeRemovedEvent;
 use OCA\Talk\Events\AParticipantModifiedEvent;
 use OCA\Talk\Events\ARoomModifiedEvent;
+use OCA\Talk\Events\AttendeeRemovedEvent;
 use OCA\Talk\Events\AttendeesAddedEvent;
+use OCA\Talk\Events\AttendeesRemovedEvent;
 use OCA\Talk\Events\BeforeDuplicateShareSentEvent;
 use OCA\Talk\Events\ParticipantModifiedEvent;
 use OCA\Talk\Events\RoomCreatedEvent;
@@ -145,22 +148,50 @@ class ListenerTest extends TestCase {
 		$this->listener->handle(new RoomCreatedEvent($room));
 	}
 
-	public function testMirroredMatrixRoomGetsNoConversationCreated(): void {
-		$room = $this->createMock(Room::class);
-		$room->method('getType')->willReturn(Room::TYPE_GROUP);
-		$room->method('getObjectType')->willReturn(Room::OBJECT_TYPE_MATRIX);
-		$this->chatManager->expects(self::never())->method('addSystemMessage');
-
-		$this->listener->handle(new RoomCreatedEvent($room));
+	public static function dataMirroredRoomState(): array {
+		return [
+			'created' => ['created'],
+			'users added' => ['added'],
+			'user removed' => ['removed'],
+			'users removed' => ['removedMany'],
+			'avatar' => [ARoomModifiedEvent::PROPERTY_AVATAR],
+			'description' => [ARoomModifiedEvent::PROPERTY_DESCRIPTION],
+			'name' => [ARoomModifiedEvent::PROPERTY_NAME],
+			'read-only' => [ARoomModifiedEvent::PROPERTY_READ_ONLY],
+			'promoted' => ['promoted'],
+		];
 	}
 
-	public function testMirroredMatrixRoomGetsNoReadOnlyMessage(): void {
+	#[DataProvider('dataMirroredRoomState')]
+	public function testMirroredMatrixRoomGetsNoRoomStateMessages(string $change): void {
 		$room = $this->createMock(Room::class);
 		$room->method('getType')->willReturn(Room::TYPE_GROUP);
 		$room->method('getObjectType')->willReturn(Room::OBJECT_TYPE_MATRIX);
+		$attendee = Attendee::fromParams(['actorType' => Attendee::ACTOR_USERS, 'actorId' => 'alice', 'participantType' => Participant::USER]);
+		$participant = $this->createMock(Participant::class);
+		$participant->method('getAttendee')->willReturn($attendee);
+		$event = match ($change) {
+			'created' => new RoomCreatedEvent($room),
+			'added' => new AttendeesAddedEvent($room, [$attendee]),
+			'removed' => new AttendeeRemovedEvent($room, $attendee, AAttendeeRemovedEvent::REASON_REMOVED, []),
+			'removedMany' => new AttendeesRemovedEvent($room, [Attendee::fromParams(['actorType' => Attendee::ACTOR_GROUPS, 'actorId' => 'admin'])]),
+			'promoted' => new ParticipantModifiedEvent($room, $participant, AParticipantModifiedEvent::PROPERTY_TYPE, Participant::MODERATOR, Participant::USER),
+			default => new RoomModifiedEvent($room, $change, 'new', 'old'),
+		};
 		$this->chatManager->expects(self::never())->method('addSystemMessage');
 
-		$this->listener->handle(new RoomModifiedEvent($room, ARoomModifiedEvent::PROPERTY_READ_ONLY, Room::READ_WRITE, Room::READ_ONLY));
+		$this->listener->handle($event);
+	}
+
+	public function testMirroredMatrixRoomKeepsMessagesOfTalkSettings(): void {
+		$room = $this->createMock(Room::class);
+		$room->method('getType')->willReturn(Room::TYPE_GROUP);
+		$room->method('getObjectType')->willReturn(Room::OBJECT_TYPE_MATRIX);
+		$this->chatManager->expects(self::once())
+			->method('addSystemMessage')
+			->with($room, null, self::anything(), self::anything(), json_encode(['message' => 'listable_users', 'parameters' => []]));
+
+		$this->listener->handle(new RoomModifiedEvent($room, ARoomModifiedEvent::PROPERTY_LISTABLE, Room::LISTABLE_USERS, Room::LISTABLE_NONE));
 	}
 
 	public function testAfterUsersAddOneToOne(): void {
