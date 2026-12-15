@@ -18,7 +18,7 @@
 								v-model:isFocused="isFocused"
 								:placeholderText="t('spreed', 'Search in app')"
 								:listRef="[scroller, searchResults, searchResultsPossibleConversations]"
-								@input="debounceFetchSearchResults"
+								@input="handleSearchInput"
 								@focus="handleSearchFocus"
 								@abortSearch="abortSearch" />
 						</div>
@@ -407,9 +407,12 @@
 				:conversationsList="isSearching ? conversationsList : filteredConversationsList"
 				:searchResults="searchResultsPossibleConversations"
 				:searchResultsMessages
+				:searchResultsMessagesHasMore
+				:searchResultsMessagesLoadingMore
 				:searchResultsListedConversations
 				@focusout="handleSearchResultsFocusOut"
 				@abortSearch="abortSearch"
+				@loadMoreMessages="handleLoadMoreMessages"
 				@createNewConversation="createConversation"
 				@createAndJoinConversation="createAndJoinConversation" />
 		</template>
@@ -645,9 +648,13 @@ export default {
 			searchResultsPossibleConversations,
 			searchResultsListedConversations,
 			searchResultsMessages,
+			searchResultsMessagesHasMore,
+			searchResultsMessagesLoadingMore,
 			searchResultsLoading,
 			search,
 			toggleFilter,
+			loadMoreMessages,
+			postponeMessagesSearch,
 			abortSearchRequests,
 		} = useSearchConversationsResults()
 
@@ -690,9 +697,13 @@ export default {
 			searchResultsPossibleConversations,
 			searchResultsListedConversations,
 			searchResultsMessages,
+			searchResultsMessagesHasMore,
+			searchResultsMessagesLoadingMore,
 			searchResultsLoading,
 			search,
 			toggleFilter,
+			loadMoreMessages,
+			postponeMessagesSearch,
 			abortSearchRequests,
 		}
 	},
@@ -1031,8 +1042,15 @@ export default {
 			this.$refs.scroller.scrollToItem(this.lastUnreadMentionBelowViewportIndex)
 		},
 
+		handleSearchInput() {
+			// Messages are requested later than the debounce: never for a text that is still being typed
+			this.postponeMessagesSearch()
+			this.debounceFetchSearchResults()
+		},
+
 		async fetchSearchResults() {
 			if (!this.isSearching) {
+				this.abortSearchRequests()
 				return
 			}
 
@@ -1053,9 +1071,21 @@ export default {
 		 * @param {string} filter the toggled search filter
 		 */
 		async handleSearchFilter(filter) {
+			if (filter === 'messages' && !this.searchFilters.includes(filter)) {
+				// Run the pending search before enabling Messages so it cannot replace a loaded page.
+				this.debounceFetchSearchResults.flush()
+			}
 			this.resetNavigation()
 			// Re-initialize navigation only for successful result
 			if (await this.toggleFilter(this.searchText, filter)) {
+				this.$nextTick(() => this.initializeNavigation())
+			}
+		},
+
+		async handleLoadMoreMessages() {
+			await this.loadMoreMessages()
+			// Make the new results reachable with the arrow keys, unless a search is running: it does so itself
+			if (!this.searchResultsLoading) {
 				this.$nextTick(() => this.initializeNavigation())
 			}
 		},
