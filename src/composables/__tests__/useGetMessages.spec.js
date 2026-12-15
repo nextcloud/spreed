@@ -167,6 +167,35 @@ describe('useGetMessages', () => {
 		}))
 	})
 
+	test('does not store cursor 0 when the first forward poll fails with no known messages', async () => {
+		useStore.mockReturnValue({
+			dispatch: dispatchMock,
+			getters: {
+				conversation: () => ({ token: TOKEN, lastReadMessage: 0, lastMessage: undefined }),
+				findParticipant: () => ({ attendeeId: 'attendee-1' }),
+				isInLobby: false,
+				message: () => undefined,
+			},
+		})
+		dispatchMock.mockImplementation(async (action) => {
+			if (action === 'pollNewMessages') {
+				throw new Error('Network Error')
+			}
+			return { data: { ocs: { data: [] } } }
+		})
+
+		await mountGetMessages()
+
+		EventBus.emit('signaling-supported-features', ['chat-relay'])
+		await flushPromises()
+
+		expect(dispatchMock).toHaveBeenCalledWith('pollNewMessages', expect.objectContaining({
+			token: TOKEN,
+			lastKnownMessageId: 0,
+		}))
+		expect(chatStore.getLastServerResponseId(TOKEN)).toBeUndefined()
+	})
+
 	test('does not poll the new conversation before its context is loaded after switching', async () => {
 		dispatchMock.mockImplementation(async (action, payload) => {
 			if (action === 'getMessageContext' && payload.token === 'other-token') {
