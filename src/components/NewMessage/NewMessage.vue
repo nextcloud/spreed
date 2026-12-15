@@ -405,6 +405,7 @@ import {
 	selectRange,
 } from '../../utils/selectionRange.ts'
 import { hasAtAllMention, parseSpecialSymbols } from '../../utils/textParse.ts'
+import { isDoNotDisturb } from '../../utils/userStatus.ts'
 import { mediaDevicesManager } from '../../utils/webrtc/index.js'
 
 const supportScheduleMessages = hasTalkFeature('local', 'scheduled-messages')
@@ -691,6 +692,11 @@ export default {
 				|| this.conversation.type === CONVERSATION.TYPE.ONE_TO_ONE_FORMER
 		},
 
+		absentUserId() {
+			// TODO replace with status message id 'vacationing'
+			return this.isOneToOne && isDoNotDisturb(this.conversation) ? this.conversation.name : null
+		},
+
 		silentSendLabel() {
 			return t('spreed', 'Send without notification')
 		},
@@ -725,7 +731,7 @@ export default {
 		},
 
 		userAbsence() {
-			return this.groupwareStore.absence[this.token]
+			return this.absentUserId ? this.groupwareStore.absence[this.token] : undefined
 		},
 
 		showChatSummary() {
@@ -933,12 +939,21 @@ export default {
 					this.text = ''
 				}
 				this.clearTypingInterval()
-				this.checkAbsenceStatus()
 				this.clearSilentState()
 				this.chatExtrasStore.setScheduleMessageTime(null)
 				if (oldToken && this.hasUpload) {
 					// TODO uploads are not on conversation-level, do not keep staged upload on room change
 					this.uploadStore.discardUpload(this.currentUploadId)
+				}
+			},
+		},
+
+		// Not bound to the token: the conversation data can arrive later
+		absentUserId: {
+			immediate: true,
+			handler(userId) {
+				if (userId) {
+					this.groupwareStore.getUserAbsence({ token: this.token, userId })
 				}
 			},
 		},
@@ -1453,24 +1468,6 @@ export default {
 				message: lastMessageByCurrentUser.message,
 				messageParameters: lastMessageByCurrentUser.messageParameters,
 			})
-		},
-
-		async checkAbsenceStatus() {
-			if (!this.isOneToOne) {
-				return
-			}
-
-			// TODO replace with status message id 'vacationing'
-			if (this.conversation.status === 'dnd') {
-				// Fetch actual absence status from server
-				await this.groupwareStore.getUserAbsence({
-					token: this.token,
-					userId: this.conversation.name,
-				})
-			} else {
-				// Remove stored absence status
-				this.groupwareStore.removeUserAbsence(this.token)
-			}
 		},
 
 		handleAbortEdit() {
