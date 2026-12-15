@@ -71,6 +71,7 @@ class RoomSyncServiceTest extends TestCase {
 	/** @var array<string, MatrixMember> */
 	private array $insertedMembers = [];
 	private int $now = 0;
+	private LoggerInterface&MockObject $logger;
 	private RoomSyncService $service;
 
 	protected function setUp(): void {
@@ -100,6 +101,7 @@ class RoomSyncServiceTest extends TestCase {
 		$this->cryptoService->method('processSync')->willReturnCallback(fn (): array => $this->roomKeys);
 		$this->avatarService = $this->createMock(AvatarService::class);
 		$this->client = $this->createMock(Client::class);
+		$this->logger = $this->createMock(LoggerInterface::class);
 		$this->notification = $this->createMock(INotification::class);
 		foreach (['setApp', 'setUser', 'setObject', 'setSubject', 'setDateTime'] as $setter) {
 			$this->notification->method($setter)->willReturnSelf();
@@ -130,7 +132,7 @@ class RoomSyncServiceTest extends TestCase {
 			$this->notificationManager,
 			$timeFactory,
 			$l,
-			$this->createMock(LoggerInterface::class),
+			$this->logger,
 		);
 	}
 
@@ -1308,6 +1310,46 @@ class RoomSyncServiceTest extends TestCase {
 		$this->service->process($this->account(), $this->client, self::batch([
 			'timeline' => ['events' => [self::messageEvent('$4')], 'limited' => true, 'prev_batch' => 't3'],
 		]), true);
+	}
+
+	public static function dataGapPositionUnavailable(): array {
+		return [
+			'event not available anymore' => [new MatrixException('Event not found', 404, 'M_NOT_FOUND')],
+			'no position after the event' => [null],
+		];
+	}
+
+	#[DataProvider('dataGapPositionUnavailable')]
+	public function testGapWithoutPositionMirrorsTheTimeline(?MatrixException $exception): void {
+		$this->existingRoom(null, ['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
+		$this->eventMapMapper->method('findNewest')->with('100')->willReturn(EventMap::fromRow(['id' => '1', 'event_id' => '$1']));
+		if ($exception !== null) {
+			$this->client->method('getTokenAfter')->willThrowException($exception);
+		} else {
+			$this->client->method('getTokenAfter')->willReturn(null);
+		}
+		$this->client->expects(self::never())->method('getMessages');
+		$this->logger->expects(self::once())->method('warning');
+		$this->messageSyncService->expects(self::once())->method('apply')->with($this->room, self::anything(), self::callback(static fn (array $timeline): bool => self::eventIds($timeline) === ['$4']));
+
+		$stats = $this->service->process($this->account(), $this->client, self::batch([
+			'timeline' => ['events' => [self::messageEvent('$4')], 'limited' => true, 'prev_batch' => 't3'],
+		]), true);
+
+		self::assertSame(0, $stats['failed']);
+	}
+
+	public function testGapFailsOnOtherErrors(): void {
+		$this->existingRoom(null, ['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
+		$this->eventMapMapper->method('findNewest')->willReturn(EventMap::fromRow(['id' => '1', 'event_id' => '$1']));
+		$this->client->method('getTokenAfter')->willThrowException(new MatrixException('Unavailable', 503));
+		$this->messageSyncService->expects(self::never())->method('apply');
+
+		$stats = $this->service->process($this->account(), $this->client, self::batch([
+			'timeline' => ['events' => [self::messageEvent('$4')], 'limited' => true, 'prev_batch' => 't3'],
+		]), true);
+
+		self::assertSame(1, $stats['failed']);
 	}
 
 	public function testReadReceipts(): void {

@@ -494,7 +494,8 @@ class RoomSyncService {
 	 * Load the events the sync skipped like the history, from the position
 	 * before the batch or after the last mirrored event
 	 *
-	 * @return bool Whether there is a position to load the gap from
+	 * @return bool Whether there is a position to load the gap from, otherwise the
+	 *              events in the gap are missing and the timeline is mirrored
 	 * @throws MatrixException
 	 */
 	protected function startGap(Client $client, MatrixRoom $matrixRoom, ?string $since): bool {
@@ -504,8 +505,18 @@ class RoomSyncService {
 			if ($newest === null) {
 				return false;
 			}
-			$token = $client->getTokenAfter($matrixRoom->getMatrixRoomId(), $newest->getEventId());
+			try {
+				$token = $client->getTokenAfter($matrixRoom->getMatrixRoomId(), $newest->getEventId());
+			} catch (MatrixException $e) {
+				if ($e->getHttpStatus() !== 404) {
+					throw $e;
+				}
+				// Purged or not visible anymore, the room would fail at it on every sync
+				$this->logger->warning('Gap of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' is not loaded, the last mirrored event ' . $newest->getEventId() . ' is not available anymore', ['exception' => $e]);
+				return false;
+			}
 			if ($token === null) {
+				$this->logger->warning('Gap of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' is not loaded, the homeserver gave no position after the last mirrored event ' . $newest->getEventId());
 				return false;
 			}
 		}
