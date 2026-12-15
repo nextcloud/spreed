@@ -432,7 +432,7 @@ class RoomSyncService {
 		if ($room === null) {
 			// Messages are ordered by their id, so the history is loaded oldest first before new events are mirrored
 			$matrixRoom->setHistoryState(MatrixRoom::HISTORY_IMPORT);
-			$matrixRoom->setHistoryToken(null);
+			$matrixRoom->setHistoryToken($this->getHistoryStart($client, $matrixRoom, $state));
 			$matrixRoom->setHistoryAttempts(0);
 			$matrixRoom->setHistoryRetryAt(0);
 		}
@@ -488,6 +488,26 @@ class RoomSyncService {
 		}
 		$this->applyReadReceipts($room, $matrixRoom, $joined->readReceipts, $accounts);
 		return $messages;
+	}
+
+	/**
+	 * @throws MatrixException
+	 */
+	protected function getHistoryStart(Client $client, MatrixRoom $matrixRoom, RoomState $state): ?string {
+		if ($state->createEventId === '') {
+			return null;
+		}
+		try {
+			return $client->getTokenBefore($matrixRoom->getMatrixRoomId(), $state->createEventId);
+		} catch (UnknownTokenException $e) {
+			throw $e;
+		} catch (MatrixException $e) {
+			if (!in_array($e->getHttpStatus(), [403, 404], true)) {
+				throw $e;
+			}
+			// The creation is not visible to the user, the history starts later
+			return null;
+		}
 	}
 
 	/**

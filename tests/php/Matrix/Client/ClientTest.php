@@ -323,6 +323,20 @@ class ClientTest extends TestCase {
 		self::assertNull($this->client->getTokenAfter('!room:example.org', '$1'));
 	}
 
+	public function testGetTokenBefore(): void {
+		$this->responses[] = new Response(200, ['Content-Type' => 'application/json'], json_encode([
+			'event' => ['event_id' => '$create', 'type' => 'm.room.create', 'sender' => '@bob:example.org', 'content' => []],
+			'start' => 't0',
+			'end' => 't1',
+		]));
+		$this->responses[] = new Response(200, ['Content-Type' => 'application/json'], '{"event":{}}');
+
+		self::assertSame('t0', $this->client->getTokenBefore('!room:example.org', '$create'));
+		self::assertSame(['/_matrix/client/v3/rooms/%21room%3Aexample.org/context/%24create'], $this->paths);
+		self::assertSame(['limit=0'], $this->queries);
+		self::assertNull($this->client->getTokenBefore('!room:example.org', '$create'));
+	}
+
 	public function testGetMemberEvents(): void {
 		$members = json_encode(['chunk' => [
 			['event_id' => '$1', 'type' => 'm.room.member', 'sender' => '@bob:example.org', 'state_key' => '@bob:example.org', 'content' => ['membership' => 'join', 'displayname' => 'Bob']],

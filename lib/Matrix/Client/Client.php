@@ -399,6 +399,17 @@ class Client {
 	}
 
 	/**
+	 * @return ?string null when the homeserver has no token
+	 * @throws MatrixException
+	 */
+	public function getTokenBefore(string $roomId, string $eventId): ?string {
+		$response = $this->transport->get(self::PREFIX . '/rooms/' . rawurlencode($roomId) . '/context/' . rawurlencode($eventId), [
+			'limit' => 0,
+		]);
+		return is_string($response['start'] ?? null) && $response['start'] !== '' ? $response['start'] : null;
+	}
+
+	/**
 	 * Pagination token to load the events after an event with getMessages()
 	 *
 	 * @return ?string null when the homeserver has no token

@@ -217,8 +217,10 @@ class RoomSyncServiceTest extends TestCase {
 			->method('update')
 			->with(self::callback(static fn (MatrixRoom $matrixRoom): bool => $matrixRoom->getRoomId() === 23
 				&& $matrixRoom->getHistoryState() === MatrixRoom::HISTORY_IMPORT
-				&& $matrixRoom->getHistoryToken() === null))
+				&& $matrixRoom->getHistoryToken() === 'c0'))
 			->willReturnArgument(0);
+		// The history starts before the creation of the room
+		$this->client->expects(self::once())->method('getTokenBefore')->with('!room:example.org', '$create')->willReturn('c0');
 		$this->participantService->method('getParticipantsForRoom')->willReturn([]);
 		$this->participantService->expects(self::once())
 			->method('addUsers')
@@ -258,6 +260,62 @@ class RoomSyncServiceTest extends TestCase {
 		self::assertSame('7', $this->insertedMembers['@alice:example.org']->getAccountId());
 		self::assertNull($this->insertedMembers['@bob:example.org']->getAccountId());
 		self::assertSame('invite', $this->insertedMembers['@carol:example.org']->getMembership());
+	}
+
+	public static function dataHistoryStartNotVisible(): array {
+		return [
+			'forbidden' => [403],
+			'not found' => [404],
+		];
+	}
+
+	#[DataProvider('dataHistoryStartNotVisible')]
+	public function testHistoryStartsAtTheFirstVisibleEventWithoutTheCreation(int $status): void {
+		$this->roomMapper->method('getByMatrixRoomId')->willThrowException(new DoesNotExistException(''));
+		$this->roomMapper->method('insert')->willReturnCallback(static fn (MatrixRoom $matrixRoom): MatrixRoom => MatrixRoom::fromRow([
+			'id' => '100',
+			'account_id' => $matrixRoom->getAccountId(),
+			'room_id' => 0,
+			'matrix_room_id' => $matrixRoom->getMatrixRoomId(),
+		]));
+		$this->roomService->method('createConversation')->willReturn($this->room);
+		$this->client->method('getTokenBefore')->willThrowException(new MatrixException('Not visible', $status));
+		$this->roomMapper->expects(self::once())
+			->method('update')
+			->with(self::callback(static fn (MatrixRoom $matrixRoom): bool => $matrixRoom->getHistoryState() === MatrixRoom::HISTORY_IMPORT
+				&& $matrixRoom->getHistoryToken() === null))
+			->willReturnArgument(0);
+		$this->participantService->method('getParticipantsForRoom')->willReturn([]);
+
+		$stats = $this->service->process($this->account(), $this->client, self::batch([
+			'state_after' => ['events' => [
+				['event_id' => '$create', 'type' => 'm.room.create', 'state_key' => '', 'sender' => '@bob:example.org', 'content' => ['room_version' => '11']],
+				self::memberEvent('@alice:example.org', 'join', 'Alice'),
+			]],
+		]), false);
+
+		self::assertSame(0, $stats['failed']);
+	}
+
+	public function testNewRoomFailsWhenTheHistoryStartCannotBeLoaded(): void {
+		$this->roomMapper->method('getByMatrixRoomId')->willThrowException(new DoesNotExistException(''));
+		$this->roomMapper->method('insert')->willReturnCallback(static fn (MatrixRoom $matrixRoom): MatrixRoom => MatrixRoom::fromRow([
+			'id' => '100',
+			'account_id' => $matrixRoom->getAccountId(),
+			'room_id' => 0,
+			'matrix_room_id' => $matrixRoom->getMatrixRoomId(),
+		]));
+		$this->client->method('getTokenBefore')->willThrowException(new MatrixException('Unavailable', 503));
+		$this->roomService->expects(self::never())->method('createConversation');
+
+		$stats = $this->service->process($this->account(), $this->client, self::batch([
+			'state_after' => ['events' => [
+				['event_id' => '$create', 'type' => 'm.room.create', 'state_key' => '', 'sender' => '@bob:example.org', 'content' => ['room_version' => '11']],
+				self::memberEvent('@alice:example.org', 'join', 'Alice'),
+			]],
+		]), false);
+
+		self::assertSame(1, $stats['failed']);
 	}
 
 	public static function dataConversationCreator(): array {
