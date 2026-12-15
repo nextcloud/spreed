@@ -107,7 +107,7 @@ class RoomSyncServiceTest extends TestCase {
 		$this->notificationManager = $this->createMock(INotificationManager::class);
 		$this->notificationManager->method('createNotification')->willReturn($this->notification);
 		$timeFactory = $this->createMock(ITimeFactory::class);
-		$timeFactory->method('getDateTime')->willReturn(new \DateTime('2026-10-09 12:00:00'));
+		$timeFactory->method('getDateTime')->willReturnCallback(static fn (string $time = 'now'): \DateTime => new \DateTime($time === 'now' ? '2026-10-09 12:00:00' : $time));
 		$timeFactory->method('getTime')->willReturnCallback(fn (): int => $this->now);
 		$this->room = $this->createMock(Room::class);
 		$this->room->method('getId')->willReturn(23);
@@ -222,7 +222,8 @@ class RoomSyncServiceTest extends TestCase {
 			->method('addUsers')
 			->with($this->room, [
 				['actorType' => Attendee::ACTOR_USERS, 'actorId' => 'alice', 'displayName' => 'Alice', 'participantType' => Participant::USER],
-				['actorType' => Attendee::ACTOR_MATRIX, 'actorId' => '@bob:example.org', 'displayName' => 'Bob', 'participantType' => Participant::USER],
+				// The creator is admin while the room has no power levels
+				['actorType' => Attendee::ACTOR_MATRIX, 'actorId' => '@bob:example.org', 'displayName' => 'Bob', 'participantType' => Participant::OWNER],
 			])
 			->willReturnCallback(static function () use (&$posted): array {
 				self::assertTrue($posted, 'Posted before the users are added, so it is not unread');
@@ -232,7 +233,7 @@ class RoomSyncServiceTest extends TestCase {
 		$posted = false;
 		$this->chatManager->expects(self::once())
 			->method('addSystemMessage')
-			->with($this->room, null, Attendee::ACTOR_GUESTS, Attendee::ACTOR_ID_CLI, '{"message":"conversation_created","parameters":[]}', new \DateTime('@1600000000'), false)
+			->with($this->room, null, Attendee::ACTOR_MATRIX, '@bob:example.org', '{"message":"conversation_created","parameters":[]}', new \DateTime('@1600000000'), false)
 			->willReturnCallback(function () use (&$posted): IComment {
 				$posted = true;
 				return $this->createMock(IComment::class);
@@ -255,6 +256,32 @@ class RoomSyncServiceTest extends TestCase {
 		self::assertSame('7', $this->insertedMembers['@alice:example.org']->getAccountId());
 		self::assertNull($this->insertedMembers['@bob:example.org']->getAccountId());
 		self::assertSame('invite', $this->insertedMembers['@carol:example.org']->getMembership());
+	}
+
+	public static function dataConversationCreator(): array {
+		return [
+			'the linked account' => ['@alice:example.org', Attendee::ACTOR_USERS, 'alice'],
+			'another Matrix user' => ['@bob:example.org', Attendee::ACTOR_MATRIX, '@bob:example.org'],
+		];
+	}
+
+	#[DataProvider('dataConversationCreator')]
+	public function testConversationCreatedByTheCreatorOfTheMatrixRoom(string $creator, string $actorType, string $actorId): void {
+		$this->roomMapper->method('getByMatrixRoomId')->willThrowException(new DoesNotExistException(''));
+		$this->roomMapper->method('insert')->willReturnCallback(static fn (MatrixRoom $matrixRoom): MatrixRoom => MatrixRoom::fromRow(['id' => '100', 'account_id' => '7', 'room_id' => 0, 'matrix_room_id' => $matrixRoom->getMatrixRoomId()]));
+		$this->roomService->method('createConversation')->willReturn($this->room);
+		$this->participantService->method('getParticipantsForRoom')->willReturn([]);
+		$this->chatManager->expects(self::once())
+			->method('addSystemMessage')
+			->with($this->room, null, $actorType, $actorId, '{"message":"conversation_created","parameters":[]}');
+
+		$this->service->process($this->account(), $this->client, self::batch([
+			'state_after' => ['events' => [
+				['event_id' => '$create', 'type' => 'm.room.create', 'state_key' => '', 'sender' => $creator, 'origin_server_ts' => 1600000000123, 'content' => ['room_version' => '11']],
+				self::memberEvent('@alice:example.org', 'join', 'Alice'),
+			]],
+			'timeline' => ['events' => []],
+		]), false);
 	}
 
 	public function testEncryptedRoomIsHeldBackUntilVerified(): void {

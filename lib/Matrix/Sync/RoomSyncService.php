@@ -448,7 +448,7 @@ class RoomSyncService {
 				description: $description,
 			);
 			$matrixRoom->setRoomId($room->getId());
-			$this->postConversationCreated($room, $state);
+			$this->postConversationCreated($room, $state, $account);
 		} else {
 			$this->roomService->setName($room, $name);
 			$this->roomService->setDescription($room, $description);
@@ -541,12 +541,17 @@ class RoomSyncService {
 	 * history loaded afterwards is ordered after it by time as well as by id.
 	 * The conversation is never empty, clients start polling from this message.
 	 */
-	protected function postConversationCreated(Room $room, RoomState $state): void {
+	protected function postConversationCreated(Room $room, RoomState $state, Account $account): void {
+		[$actorType, $actorId] = match ($state->creator) {
+			'' => [Attendee::ACTOR_GUESTS, Attendee::ACTOR_ID_CLI],
+			$account->getMxid() => [Attendee::ACTOR_USERS, $account->getUserId()],
+			default => [Attendee::ACTOR_MATRIX, $state->creator],
+		};
 		$this->chatManager->addSystemMessage(
 			$room,
 			null,
-			Attendee::ACTOR_GUESTS,
-			Attendee::ACTOR_ID_CLI,
+			$actorType,
+			$actorId,
 			json_encode(['message' => 'conversation_created', 'parameters' => []], JSON_THROW_ON_ERROR),
 			$this->timeFactory->getDateTime('@' . intdiv($state->createdAt, 1000)),
 			false,
