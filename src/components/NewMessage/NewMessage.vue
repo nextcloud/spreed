@@ -691,6 +691,11 @@ export default {
 				|| this.conversation.type === CONVERSATION.TYPE.ONE_TO_ONE_FORMER
 		},
 
+		absenceCheckKey() {
+			// Conversation data can arrive later than the token (e.g. on page load)
+			return [this.token, this.isOneToOne, this.conversation.status, this.conversation.name].join('|')
+		},
+
 		silentSendLabel() {
 			return t('spreed', 'Send without notification')
 		},
@@ -933,13 +938,19 @@ export default {
 					this.text = ''
 				}
 				this.clearTypingInterval()
-				this.checkAbsenceStatus()
 				this.clearSilentState()
 				this.chatExtrasStore.setScheduleMessageTime(null)
 				if (oldToken && this.hasUpload) {
 					// TODO uploads are not on conversation-level, do not keep staged upload on room change
 					this.uploadStore.discardUpload(this.currentUploadId)
 				}
+			},
+		},
+
+		absenceCheckKey: {
+			immediate: true,
+			handler() {
+				this.checkAbsenceStatus()
 			},
 		},
 
