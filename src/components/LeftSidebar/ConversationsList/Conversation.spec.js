@@ -8,6 +8,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { cloneDeep } from 'es-toolkit'
 import { afterEach, beforeEach, describe, expect, it, test, vi } from 'vitest'
 import { createStore } from 'vuex'
+import NcActions from '@nextcloud/vue/components/NcActions'
 import NcListItem from '@nextcloud/vue/components/NcListItem'
 import IconArchiveOutline from 'vue-material-design-icons/ArchiveOutline.vue'
 import IconBellOffOutline from 'vue-material-design-icons/BellOffOutline.vue'
@@ -33,6 +34,9 @@ vi.mock('@nextcloud/vue/functions/dialog', () => ({
 
 const ComponentStub = {
 	template: '<div><slot /></div>',
+	methods: {
+		clearFocusTrap() {},
+	},
 }
 
 describe('ConversationItem.vue', () => {
@@ -434,6 +438,56 @@ describe('ConversationItem.vue', () => {
 			expect(el.exists()).toBe(true)
 
 			expect(el.vm.$slots.counter).not.toBeDefined()
+		})
+	})
+
+	describe('context menu', () => {
+		/**
+		 * @param {Element} element The element to right-click
+		 * @param {object} options Additional MouseEvent options
+		 */
+		async function rightClick(element, options = {}) {
+			const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, ...options })
+			element.dispatchEvent(event)
+			await flushPromises()
+			return event
+		}
+
+		test('opens the actions menu on right-click', async () => {
+			const wrapper = mountConversation(false)
+
+			const event = await rightClick(wrapper.find('a').element)
+
+			expect(event.defaultPrevented).toBe(true)
+			expect(wrapper.findComponent(NcActions).vm.opened).toBe(true)
+		})
+
+		test('keeps the native menu when holding Shift', async () => {
+			const wrapper = mountConversation(false)
+
+			const event = await rightClick(wrapper.find('a').element, { shiftKey: true })
+
+			expect(event.defaultPrevented).toBe(false)
+			expect(wrapper.findComponent(NcActions).exists()).toBe(false)
+		})
+
+		test('keeps the native menu when the actions menu is already open', async () => {
+			const wrapper = mountConversation(false)
+			await rightClick(wrapper.find('a').element)
+
+			const event = await rightClick(wrapper.find('a').element)
+
+			expect(event.defaultPrevented).toBe(false)
+			expect(wrapper.findComponent(NcActions).vm.opened).toBe(true)
+		})
+
+		test('closes the actions menu on right-click outside of the conversation', async () => {
+			const wrapper = mountConversation(false)
+			await rightClick(wrapper.find('a').element)
+
+			await rightClick(document.body)
+
+			expect(wrapper.findComponent(NcActions).exists()).toBe(false)
 		})
 	})
 

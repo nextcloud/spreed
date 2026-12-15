@@ -24,6 +24,7 @@
 		forceMenu
 		:compact
 		@click="onClick"
+		@contextmenu="handleContextmenu"
 		@update:menuOpen="handleActionsMenuOpen">
 		<template #icon>
 			<ConversationIcon
@@ -464,6 +465,12 @@ export default {
 		}
 	},
 
+	data() {
+		return {
+			isMenuOpen: false,
+		}
+	},
+
 	computed: {
 		canFavorite() {
 			return this.item.participantType !== PARTICIPANT.TYPE.USER_SELF_JOINED
@@ -579,6 +586,21 @@ export default {
 			}
 			return null
 		},
+	},
+
+	watch: {
+		isMenuOpen(value) {
+			// The menu closes on an outside left click only, so also close it on an outside right-click
+			if (value) {
+				document.addEventListener('contextmenu', this.handleOutsideContextmenu)
+			} else {
+				document.removeEventListener('contextmenu', this.handleOutsideContextmenu)
+			}
+		},
+	},
+
+	beforeUnmount() {
+		document.removeEventListener('contextmenu', this.handleOutsideContextmenu)
 	},
 
 	methods: {
@@ -789,7 +811,38 @@ export default {
 				.catch((err) => console.debug(`Error while pushing the new conversation's route: ${err}`))
 		},
 
+		/**
+		 * Open the conversation actions menu on right-click.
+		 * Keep the native menu for Shift+right-click.
+		 *
+		 * @param {MouseEvent} event native contextmenu event
+		 */
+		async handleContextmenu(event) {
+			const listItem = this.$refs.listItem
+			if (event.shiftKey || this.isMenuOpen || !listItem.hasActions) {
+				return
+			}
+
+			event.preventDefault()
+			listItem.showActions()
+			await this.$nextTick()
+			listItem.$refs.actions?.openMenu()
+		},
+
+		/**
+		 * Close the actions menu when right-clicking outside of this conversation
+		 *
+		 * @param {MouseEvent} event native contextmenu event
+		 */
+		handleOutsideContextmenu(event) {
+			if (this.$el.contains(event.target) || event.target.closest?.('.v-popper__popper')) {
+				return
+			}
+			this.$refs.listItem.$refs.actions?.closeMenu(false)
+		},
+
 		handleActionsMenuOpen(open) {
+			this.isMenuOpen = open
 			if (!open) {
 				this.submenu = null
 			}
