@@ -326,7 +326,7 @@ class Manager {
 			->andWhere($query->expr()->lte('r.last_activity', $query->createNamedParameter($inactiveSince, IQueryBuilder::PARAM_DATETIME_MUTABLE)))
 			->andWhere($query->expr()->neq('r.read_only', $query->createNamedParameter(Room::READ_ONLY, IQueryBuilder::PARAM_INT)))
 			->andWhere($query->expr()->in('r.type', $query->createNamedParameter([Room::TYPE_PUBLIC, Room::TYPE_GROUP], IQueryBuilder::PARAM_INT_ARRAY)))
-			->andWhere($query->expr()->emptyString('remoteServer'))
+			->andWhere($query->expr()->isNull('r.remote_server'))
 			->orderBy('r.id', 'ASC');
 		$result = $query->executeQuery();
 
