@@ -582,7 +582,9 @@ export function useGetMessagesProvider() {
 
 			clearTimeout(pollingTimeout)
 			if (chatRelaySupported) {
-				chatStore.setLastServerResponseId(token, chatStore.getLastServerResponseId(token) ?? lastKnownMessageId)
+				if (lastKnownMessageId) {
+					chatStore.setLastServerResponseId(token, chatStore.getLastServerResponseId(token) ?? lastKnownMessageId)
+				}
 				restartFallbackPollNewMessages()
 				return
 			}
