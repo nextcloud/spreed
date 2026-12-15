@@ -143,6 +143,8 @@ export function useGetMessagesProvider() {
 				store.dispatch('cancelPollNewMessages', { requestId: oldToken })
 				chatRelaySupported = null
 				clearInterval(fallbackPollInterval)
+				clearTimeout(pollingTimeout)
+				pollingTimeout = undefined
 			}
 
 			if (newToken && canGetMessages) {
