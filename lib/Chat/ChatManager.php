@@ -1338,16 +1338,20 @@ class ChatManager {
 		return false;
 	}
 
-	/**
-	 * @throws Exception
-	 * @throws \JsonException
-	 */
 	public function deleteExpiredMessages(): void {
 		$now = $this->timeFactory->getDateTime();
 		foreach ($this->commentsManager->getExpiredObjectSharedMessages() as ['token' => $token, 'comment' => $comment]) {
-			$messageData = json_decode($comment->getMessage(), true, 512, JSON_THROW_ON_ERROR) ?? [];
+			try {
+				$messageData = json_decode($comment->getMessage(), true, 512, JSON_THROW_ON_ERROR);
+			} catch (\JsonException) {
+				$this->logger->debug('Could not decode expired message {messageId}', ['messageId' => $comment->getId()]);
+				continue;
+			}
+			if (!is_array($messageData)) {
+				continue;
+			}
 			if (!$this->moveConversationFolderAttachment($comment, $token, $messageData)) {
-				$this->deleteShareOfExpiredMessage($messageData);
+				$this->deleteShareOfExpiredMessage($messageData, $now);
 			}
 		}
 
@@ -1356,15 +1360,21 @@ class ChatManager {
 		$this->pollService->deleteExpired($now);
 	}
 
-	private function deleteShareOfExpiredMessage(array $messageData): void {
+	private function deleteShareOfExpiredMessage(array $messageData, \DateTime $now): void {
 		$shareId = $messageData['parameters']['share'] ?? '';
 		if ($shareId === '') {
 			return;
 		}
 
 		try {
-			$this->shareProvider->delete($this->shareProvider->getShareById((string)$shareId));
+			$share = $this->shareProvider->getShareById((string)$shareId);
+			$shareExpiration = $share->getExpirationDate();
+			if ($shareExpiration !== null && $shareExpiration <= $now) {
+				$this->shareProvider->delete($share);
+			}
 		} catch (ShareNotFound) {
+		} catch (Exception $e) {
+			$this->logger->error('Failed to delete share {shareId} of expired message', ['shareId' => $shareId, 'exception' => $e]);
 		}
 	}
 
