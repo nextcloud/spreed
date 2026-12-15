@@ -5,7 +5,14 @@
 
 import type { Participant } from '../types/index.ts'
 
-import { ATTENDEE } from '../constants.ts'
+import { ATTENDEE, PARTICIPANT } from '../constants.ts'
+
+// Options to filter the participants of a conversation by their permissions
+export const PARTICIPANT_FILTERS: Record<string, (participant: Pick<Participant, 'attendeePermissions' | 'permissions'>) => boolean> = {
+	custom: (participant) => participant.attendeePermissions !== PARTICIPANT.PERMISSIONS.DEFAULT,
+	none: (participant) => (participant.permissions & ~PARTICIPANT.PERMISSIONS.CUSTOM) === 0,
+	lobby: (participant) => (participant.permissions & PARTICIPANT.PERMISSIONS.LOBBY_IGNORE) !== 0,
+}
 
 /**
  * Whether a participant is counted as an individual (not a group, team, bot or bridge)
