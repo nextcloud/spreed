@@ -19,7 +19,8 @@
 		}"
 		tabindex="0"
 		@mouseover="handleMouseover"
-		@mouseleave="handleMouseleave">
+		@mouseleave="handleMouseleave"
+		@contextmenu="handleContextmenu">
 		<div class="message-body">
 			<MessageBody
 				:richParameters
@@ -176,6 +177,10 @@ export default {
 	},
 
 	computed: {
+		isAnyMenuOpen() {
+			return this.isActionMenuOpen || this.isReactionsMenuOpen
+		},
+
 		isScheduledMessage() {
 			return this.message.referenceId?.startsWith('scheduled-')
 		},
@@ -286,6 +291,21 @@ export default {
 		},
 	},
 
+	watch: {
+		isAnyMenuOpen(value) {
+			// Menus close on an outside left click only, so also close them on an outside right-click
+			if (value) {
+				document.addEventListener('contextmenu', this.handleOutsideContextmenu)
+			} else {
+				document.removeEventListener('contextmenu', this.handleOutsideContextmenu)
+			}
+		},
+	},
+
+	beforeUnmount() {
+		document.removeEventListener('contextmenu', this.handleOutsideContextmenu)
+	},
+
 	methods: {
 		t,
 
@@ -299,6 +319,45 @@ export default {
 			if (this.isHovered) {
 				this.isHovered = false
 			}
+		},
+
+		/**
+		 * Open the message actions menu on right-click.
+		 * Keep the native menu for Shift+right-click, links, media, inputs and selected text.
+		 *
+		 * @param {MouseEvent} event native contextmenu event
+		 */
+		handleContextmenu(event) {
+			if (event.shiftKey || this.isActionMenuOpen || this.isReactionsMenuOpen || this.isDeletedMessage || this.isTemporary) {
+				return
+			}
+
+			const target = event.target
+			if (target instanceof Element && target.closest('a, img, video, audio, input, textarea, [contenteditable]')) {
+				return
+			}
+
+			const selection = window.getSelection()
+			if (selection && !selection.isCollapsed && target instanceof Node && selection.containsNode(target, true)) {
+				return
+			}
+
+			event.preventDefault()
+			this.isActionMenuOpen = true
+		},
+
+		/**
+		 * Close the actions menu when right-clicking outside of this message
+		 *
+		 * @param {MouseEvent} event native contextmenu event
+		 */
+		handleOutsideContextmenu(event) {
+			if (this.$el.contains(event.target) || event.target.closest?.('.v-popper__popper')) {
+				return
+			}
+			this.isActionMenuOpen = false
+			this.isReactionsMenuOpen = false
+			this.isEmojiPickerOpen = false
 		},
 
 		handleReply() {
