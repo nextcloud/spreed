@@ -327,6 +327,7 @@ class Manager {
 			->andWhere($query->expr()->neq('r.read_only', $query->createNamedParameter(Room::READ_ONLY, IQueryBuilder::PARAM_INT)))
 			->andWhere($query->expr()->in('r.type', $query->createNamedParameter([Room::TYPE_PUBLIC, Room::TYPE_GROUP], IQueryBuilder::PARAM_INT_ARRAY)))
 			->andWhere($query->expr()->isNull('r.remote_server'))
+			->andWhere($query->expr()->neq('r.object_type', $query->createNamedParameter(Room::OBJECT_TYPE_MATRIX)))
 			->orderBy('r.id', 'ASC');
 		$result = $query->executeQuery();
 
