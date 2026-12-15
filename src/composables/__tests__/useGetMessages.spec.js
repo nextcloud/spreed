@@ -166,4 +166,23 @@ describe('useGetMessages', () => {
 			includeLastKnown: false,
 		}))
 	})
+
+	test('does not poll the new conversation before its context is loaded after switching', async () => {
+		dispatchMock.mockImplementation(async (action, payload) => {
+			if (action === 'getMessageContext' && payload.token === 'other-token') {
+				return new Promise(() => {})
+			}
+			return { data: { ocs: { data: [] } } }
+		})
+
+		await mountGetMessages()
+
+		mocks.token.current.value = 'other-token'
+		await flushPromises()
+
+		EventBus.emit('signaling-supported-features', ['chat-relay'])
+		await flushPromises()
+
+		expect(dispatchMock).not.toHaveBeenCalledWith('pollNewMessages', expect.anything())
+	})
 })
