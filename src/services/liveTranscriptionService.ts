@@ -8,6 +8,7 @@ import type {
 	liveTranscriptionEnableResponse,
 	liveTranscriptionGetAvailableLanguagesResponse,
 	liveTranscriptionGetAvailableTranslationLanguagesResponse,
+	liveTranscriptionGetHistoryResponse,
 	liveTranscriptionSetLanguageResponse,
 	liveTranscriptionSetTargetLanguageResponse,
 } from '../types/index.ts'
@@ -48,6 +49,18 @@ async function getLiveTranscriptionTranslationLanguages(): liveTranscriptionGetA
 }
 
 /**
+ * Get the history of the live transcription of the current call
+ *
+ * @param token conversation token
+ * @param since position ("seq") of the last known entry, 0 to get the whole history
+ */
+async function getLiveTranscriptionHistory(token: string, since: number): liveTranscriptionGetHistoryResponse {
+	return axios.get(generateOcsUrl('apps/spreed/api/v1/live-transcription/{token}/history', { token }), {
+		params: { since },
+	})
+}
+
+/**
  * Set language for live transcription
  *
  * @param token conversation token
@@ -74,6 +87,7 @@ async function setLiveTranscriptionTargetLanguage(token: string, targetLanguageI
 export {
 	disableLiveTranscription,
 	enableLiveTranscription,
+	getLiveTranscriptionHistory,
 	getLiveTranscriptionLanguages,
 	getLiveTranscriptionTranslationLanguages,
 	setLiveTranscriptionLanguage,

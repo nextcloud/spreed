@@ -408,10 +408,6 @@ export default {
 	 * font size.
 	 */
 	--line-height: calc(var(--default-font-size) * 2);
-	position: absolute;
-	bottom: 20px;
-	inset-inline: 20%;
-
 	line-height: var(--line-height);
 	max-height: calc(var(--line-height) * 4);
 	overflow: hidden;
@@ -429,16 +425,6 @@ export default {
 @media (height <= calc(var(--line-height) * 8)) {
 	.transcript {
 		max-height: calc(var(--line-height) * 2);
-	}
-}
-@media (max-width: 768px) {
-	.transcript {
-		inset-inline: 10%;
-	}
-}
-@media (max-width: 512px) {
-	.transcript {
-		inset-inline: 5%;
 	}
 }
 </style>

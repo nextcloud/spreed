@@ -141,10 +141,23 @@
 					:supportedReactions
 					:callParticipantModels />
 
-				<LiveTranscriptionRenderer
+				<div
 					v-if="isLiveTranscriptionEnabled"
-					:token
-					:callParticipantModels />
+					class="live-transcription"
+					:class="{ 'live-transcription--with-history': isLiveTranscriptionHistoryOffered }">
+					<LiveTranscriptionRenderer
+						ref="liveTranscriptionRenderer"
+						:class="{ 'live-transcription__renderer--replaced': isLiveTranscriptionHistoryExpanded }"
+						:token
+						:callParticipantModels />
+
+					<LiveTranscriptionHistory
+						v-if="isLiveTranscriptionHistoryOffered"
+						v-model:expanded="isLiveTranscriptionHistoryExpanded"
+						:token
+						:callParticipantModels
+						:ownSignalingSessionId="localCallParticipantModel.attributes.peerId" />
+				</div>
 
 				<!-- Local video if sidebar -->
 				<LocalVideo
@@ -172,11 +185,12 @@ import { subscribe, unsubscribe } from '@nextcloud/event-bus'
 import { loadState } from '@nextcloud/initial-state'
 import { t } from '@nextcloud/l10n'
 import debounce from 'debounce'
-import { computed, provide, ref } from 'vue'
+import { computed, provide, ref, useTemplateRef } from 'vue'
 import BottomBar from './BottomBar.vue'
 import SpeakersGrid from './Grid/SpeakersGrid.vue'
 import VideosGrid from './Grid/VideosGrid.vue'
 import EmptyCallView from './shared/EmptyCallView.vue'
+import LiveTranscriptionHistory from './shared/LiveTranscriptionHistory.vue'
 import LiveTranscriptionRenderer from './shared/LiveTranscriptionRenderer.vue'
 import LocalVideo from './shared/LocalVideo.vue'
 import PresenterOverlay from './shared/PresenterOverlay.vue'
@@ -185,6 +199,7 @@ import ScreenShare from './shared/ScreenShare.vue'
 import VideoBottomBar from './shared/VideoBottomBar.vue'
 import VideoVue from './shared/VideoVue.vue'
 import ViewerOverlayCallView from './shared/ViewerOverlayCallView.vue'
+import { useLiveTranscriptionHistory } from '../../composables/useLiveTranscriptionHistory.ts'
 import { SIMULCAST } from '../../constants.ts'
 import { fetchPeers } from '../../services/callsService.ts'
 import { getTalkConfig } from '../../services/CapabilitiesManager.ts'
@@ -209,6 +224,7 @@ export default {
 		BottomBar,
 		EmptyCallView,
 		VideosGrid,
+		LiveTranscriptionHistory,
 		LiveTranscriptionRenderer,
 		LocalVideo,
 		PresenterOverlay,
@@ -243,6 +259,15 @@ export default {
 		// Prevent the screen from turning off
 		useWakeLock()
 
+		useLiveTranscriptionHistory(() => props.token)
+
+		// The history is reached from the live transcription, so it is only
+		// offered once that shows a text
+		const liveTranscriptionRenderer = useTemplateRef('liveTranscriptionRenderer')
+		const isLiveTranscriptionShowingText = computed(() => {
+			return !!liveTranscriptionRenderer.value?.transcriptBlocks.length
+		})
+
 		// For debug and screenshot purposes. Set to true to enable
 		const devMode = ref(false)
 		provide('CallView:devModeEnabled', devMode)
@@ -275,6 +300,7 @@ export default {
 		})
 
 		return {
+			isLiveTranscriptionShowingText,
 			localMediaModel,
 			localCallParticipantModel,
 			callParticipantCollection,
@@ -300,6 +326,7 @@ export default {
 			},
 
 			showPresenterOverlay: true,
+			isLiveTranscriptionHistoryExpanded: false,
 			debounceFetchPeers: () => {},
 			forcePromotedModel: null,
 			// Videos controls and name
@@ -542,9 +569,24 @@ export default {
 		isLiveTranscriptionEnabled() {
 			return this.callViewStore.isLiveTranscriptionEnabled
 		},
+
+		hasLiveTranscriptionHistory() {
+			return getTalkConfig(this.token, 'call', 'live-transcription-history')
+		},
+
+		isLiveTranscriptionHistoryOffered() {
+			return this.hasLiveTranscriptionHistory
+				&& (this.isLiveTranscriptionShowingText || this.isLiveTranscriptionHistoryExpanded)
+		},
 	},
 
 	watch: {
+		isLiveTranscriptionEnabled(isLiveTranscriptionEnabled) {
+			if (!isLiveTranscriptionEnabled) {
+				this.isLiveTranscriptionHistoryExpanded = false
+			}
+		},
+
 		'localCallParticipantModel.attributes.peerId': function(newValue, previousValue) {
 			const index = this.screens.indexOf(previousValue)
 			if (index !== -1) {
@@ -1022,6 +1064,43 @@ export default {
 
 <style lang="scss" scoped>
 @use '../../assets/variables.scss' as *;
+
+// Holds the live transcription and, if there is one, its history. It is as
+// high as what it shows, so the button of the history can follow its top.
+.live-transcription {
+	position: absolute;
+	bottom: 20px;
+	inset-inline: 20%;
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-end;
+
+	// Room for the button of the history
+	&--with-history {
+		min-height: var(--default-clickable-area);
+	}
+
+	// The live transcription measures its lines, so it has to keep its layout
+	// while the history is shown in its place
+	&__renderer--replaced {
+		position: absolute;
+		bottom: 0;
+		inset-inline: 0;
+		visibility: hidden;
+	}
+}
+
+@media (max-width: 768px) {
+	.live-transcription {
+		inset-inline: 10%;
+	}
+}
+
+@media (max-width: $breakpoint-mobile-small) {
+	.live-transcription {
+		inset-inline: 5%;
+	}
+}
 
 #call-container {
 	width: 100%;
