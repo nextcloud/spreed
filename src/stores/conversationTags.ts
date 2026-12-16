@@ -132,7 +132,7 @@ export const useConversationTagsStore = defineStore('conversationTags', () => {
 
 	/**
 	 * Toggle the collapsed state of a tag (including built-in favorites/other).
-	 * Syncs the new state with the server.
+	 * Syncs the new state with the server, but keeps it locally if that fails.
 	 *
 	 * @param tagId DB ID string, or built-in type name ('favorites' | 'other')
 	 */
@@ -146,8 +146,6 @@ export const useConversationTagsStore = defineStore('conversationTags', () => {
 			const updated = response.data.ocs.data
 			tags[updated.id] = updated
 		} catch (error) {
-			// Revert on failure
-			tag.collapsed = !newCollapsed
 			console.error('Failed to update collapsed state:', error)
 		}
 	}
