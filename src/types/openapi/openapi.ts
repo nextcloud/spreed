@@ -8616,6 +8616,20 @@ export interface operations {
                     };
                 };
             };
+            /** @description Live transcription is not available in Matrix conversations */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ocs: {
+                            meta: components["schemas"]["OCSMeta"];
+                            data: unknown;
+                        };
+                    };
+                };
+            };
         };
     };
     "live_transcription-disable": {
