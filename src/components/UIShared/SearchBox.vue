@@ -16,6 +16,7 @@
 		labelOutside
 		@focus="handleFocus"
 		@blur="handleBlur"
+		@click="handleClick"
 		@trailingButtonClick="abortSearch"
 		@keydown.esc="abortSearch">
 		<template #icon>
@@ -120,6 +121,10 @@ export default {
 		},
 	},
 
+	beforeUnmount() {
+		document.removeEventListener('click', this.handleClickAfterBlur, { capture: true })
+	},
+
 	methods: {
 		t,
 		updateValue(value) {
@@ -147,7 +152,7 @@ export default {
 		},
 
 		/**
-		 * Emits the abortSearch event and blurs the input
+		 * Clears the input and emits the abortSearch event
 		 */
 		abortSearch() {
 			this.updateValue('')
@@ -158,6 +163,13 @@ export default {
 		handleFocus(event) {
 			this.$emit('update:isFocused', true)
 			this.$emit('focus', event)
+		},
+
+		// Input keeps focus after Esc, so a click doesn't fire focus again
+		handleClick(event) {
+			if (!this.isFocused) {
+				this.handleFocus(event)
+			}
 		},
 
 		handleBlur(event) {
@@ -175,10 +187,28 @@ export default {
 				return
 			}
 
+			// Safari doesn't focus clicked links: check the click target after the click
+			if (!event.relatedTarget && this.listRef?.length) {
+				document.addEventListener('click', this.handleClickAfterBlur, { capture: true, once: true })
+				return
+			}
+
 			// Blur in other cases
 			this.$emit('blur', event)
 			if (!this.isSearching) {
 				this.$emit('update:isFocused', false)
+			}
+		},
+
+		handleClickAfterBlur(event) {
+			if (this.$el.contains(document.activeElement)) {
+				return
+			}
+			if (!this.listRef.some((list) => list?.$el?.contains(event.target))) {
+				this.$emit('blur', event)
+				if (!this.isSearching) {
+					this.$emit('update:isFocused', false)
+				}
 			}
 		},
 
