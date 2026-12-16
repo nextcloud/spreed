@@ -43,6 +43,7 @@ use OCP\Collaboration\Reference\IReferenceManager;
 use OCP\Comments\IComment;
 use OCP\Comments\MessageTooLongException;
 use OCP\Comments\NotFoundException;
+use OCP\DB\Exception;
 use OCP\EventDispatcher\IEventDispatcher;
 use OCP\ICache;
 use OCP\ICacheFactory;
@@ -1406,12 +1407,41 @@ class ChatManager {
 	public function deleteExpiredMessages(): void {
 		$now = $this->timeFactory->getDateTime();
 		foreach ($this->commentsManager->getExpiredObjectSharedMessages() as ['token' => $token, 'comment' => $comment]) {
-			$this->moveConversationFolderAttachment($comment, $token, json_decode($comment->getMessage(), true) ?? []);
+			try {
+				$messageData = json_decode($comment->getMessage(), true, 512, JSON_THROW_ON_ERROR);
+			} catch (\JsonException) {
+				$this->logger->debug('Could not decode expired message {messageId}', ['messageId' => $comment->getId()]);
+				continue;
+			}
+			if (!is_array($messageData)) {
+				continue;
+			}
+			if (!$this->moveConversationFolderAttachment($comment, $token, $messageData)) {
+				$this->deleteShareOfExpiredMessage($messageData, $now);
+			}
 		}
 
 		$this->commentsManager->deleteCommentsExpiredAtObject('chat', '');
 		$this->attachmentService->deleteExpired($now);
 		$this->pollService->deleteExpired($now);
+	}
+
+	private function deleteShareOfExpiredMessage(array $messageData, \DateTime $now): void {
+		$shareId = $messageData['parameters']['share'] ?? '';
+		if ($shareId === '') {
+			return;
+		}
+
+		try {
+			$share = $this->shareProvider->getShareById((string)$shareId);
+			$shareExpiration = $share->getExpirationDate();
+			if ($shareExpiration !== null && $shareExpiration <= $now) {
+				$this->shareProvider->delete($share);
+			}
+		} catch (ShareNotFound) {
+		} catch (Exception $e) {
+			$this->logger->error('Failed to delete share {shareId} of expired message', ['shareId' => $shareId, 'exception' => $e]);
+		}
 	}
 
 	public function fileOfMessageExists(string $message): bool {

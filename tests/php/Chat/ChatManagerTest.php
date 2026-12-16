@@ -32,6 +32,7 @@ use OCP\BackgroundJob\IJobList;
 use OCP\Collaboration\Reference\IReferenceManager;
 use OCP\Comments\IComment;
 use OCP\Comments\ICommentsManager;
+use OCP\DB\Exception as DBException;
 use OCP\EventDispatcher\IEventDispatcher;
 use OCP\ICache;
 use OCP\ICacheFactory;
@@ -793,6 +794,49 @@ class ChatManagerTest extends TestCase {
 
 		$this->chatManager->deleteExpiredMessages();
 		$this->assertSame([['user', 'T0k3N', 42], ['alice', 'T0k3N', 43]], $calls);
+	}
+
+	public function testDeleteExpiredMessagesContinuesAfterShareDeletionFailure(): void {
+		$now = new \DateTime();
+		$this->timeFactory->method('getDateTime')
+			->willReturn($now);
+
+		$fileShare = $this->createMock(IComment::class);
+		$fileShare->method('getActorType')->willReturn(Attendee::ACTOR_USERS);
+		$fileShare->method('getActorId')->willReturn('user');
+		$fileShare->method('getMessage')
+			->willReturn(json_encode(['message' => 'file_shared', 'parameters' => ['share' => '23']]));
+
+		$this->commentsManager->method('getExpiredObjectSharedMessages')
+			->willReturn([['token' => 'T0k3N', 'comment' => $fileShare]]);
+
+		$share = $this->createMock(IShare::class);
+		$share->method('getExpirationDate')
+			->willReturn((clone $now)->sub(new \DateInterval('PT1S')));
+		$this->shareProvider->method('getShareById')
+			->with('23')
+			->willReturn($share);
+		$exception = new DBException('Deadlock');
+		$this->shareProvider->expects($this->once())
+			->method('delete')
+			->with($share)
+			->willThrowException($exception);
+
+		$this->logger->expects($this->once())
+			->method('error')
+			->with('Failed to delete share {shareId} of expired message', ['shareId' => '23', 'exception' => $exception]);
+
+		$this->commentsManager->expects($this->once())
+			->method('deleteCommentsExpiredAtObject')
+			->with('chat', '');
+		$this->attachmentService->expects($this->once())
+			->method('deleteExpired')
+			->with($now);
+		$this->pollService->expects($this->once())
+			->method('deleteExpired')
+			->with($now);
+
+		$this->chatManager->deleteExpiredMessages();
 	}
 
 	public function testDeleteMessageFileShareNotFound(): void {
