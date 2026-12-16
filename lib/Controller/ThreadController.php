@@ -16,11 +16,13 @@ use OCA\Talk\Middleware\Attribute\RequireModeratorOrNoLobby;
 use OCA\Talk\Middleware\Attribute\RequireParticipant;
 use OCA\Talk\Middleware\Attribute\RequirePermission;
 use OCA\Talk\Middleware\Attribute\RequireReadWriteConversation;
+use OCA\Talk\Middleware\Exceptions\MatrixUnsupportedFeatureException;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Model\Thread;
 use OCA\Talk\Model\ThreadAttendee;
 use OCA\Talk\Participant;
 use OCA\Talk\ResponseDefinitions;
+use OCA\Talk\Room;
 use OCA\Talk\Service\ParticipantService;
 use OCA\Talk\Service\ThreadService;
 use OCA\Talk\Share\Helper\Preloader;
@@ -206,6 +208,11 @@ class ThreadController extends AEnvironmentAwareOCSController {
 		'threadId' => '[0-9]+',
 	])]
 	public function renameThread(int $threadId, string $threadTitle): DataResponse {
+		if ($this->room->getObjectType() === Room::OBJECT_TYPE_MATRIX) {
+			// Matrix has no thread titles, the new title would only exist in Talk
+			throw new MatrixUnsupportedFeatureException();
+		}
+
 		$threadTitle = trim($threadTitle);
 		if ($this->room->isFederatedConversation()) {
 			/** @var \OCA\Talk\Federation\Proxy\TalkV1\Controller\ThreadController $proxy */
