@@ -4,7 +4,7 @@
  */
 
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { computed, ref } from 'vue'
 import { useStore } from 'vuex'
 import { ATTENDEE, CONVERSATION, MESSAGE } from '../../constants.ts'
@@ -77,6 +77,10 @@ describe('message actions', () => {
 		}
 
 		useConversationInfo.mockReturnValue(mockConversationInfo)
+	})
+
+	afterEach(() => {
+		delete mockCapabilities.spreed.config.chat['moderators-edit-messages']
 	})
 
 	test('message is not deleteable when it is older than 6 hours and unlimited capability is disabled', () => {
@@ -219,7 +223,6 @@ describe('message actions', () => {
 		expect(result.isEditable.value).toBe(false)
 		message.value.actorId = 'user-id-1'
 		expect(result.isEditable.value).toBe(true)
-		delete mockCapabilities.spreed.config.chat['moderators-edit-messages']
 	})
 
 	test('user can not edit other people messages', () => {
@@ -237,6 +240,30 @@ describe('message actions', () => {
 		// Assert
 		expect(result.isCurrentUserOwnMessage.value).toBe(false)
 		expect(result.isEditable.value).toBe(false)
+	})
+
+	describe('in one-to-one conversation as moderator', () => {
+		beforeEach(() => {
+			conversationProps.type = CONVERSATION.TYPE.ONE_TO_ONE
+			mockConversationInfo.isOneToOneConversation = computed(() => true)
+			useStore.mockReturnValue({
+				getters: {
+					conversation: () => conversationProps,
+					isModerator: true,
+				},
+			})
+		})
+
+		test('can not edit other people messages', () => {
+			message.value.actorId = 'another-user'
+			expect(useMessageInfo(message).isEditable.value).toBe(false)
+		})
+
+		test('can edit bot messages', () => {
+			message.value.actorType = ATTENDEE.ACTOR_TYPE.BOTS
+			message.value.actorId = 'bot-test'
+			expect(useMessageInfo(message).isEditable.value).toBe(true)
+		})
 	})
 
 	test('system message is not editable', () => {

@@ -97,10 +97,18 @@ export function useMessageInfo(item: MaybeRef<ChatMessage | undefined> = undefin
 		&& (conversation.value.type === CONVERSATION.TYPE.ONE_TO_ONE
 			|| conversation.value.type === CONVERSATION.TYPE.ONE_TO_ONE_FORMER))
 
+	const canEditAsAuthor = computed(() => isCurrentUserOwnMessage.value || isBotInOneToOne.value)
+	const canEditAsModerator = computed(() => store.getters.isModerator
+		&& !isOneToOneConversation.value
+		&& getTalkConfig(message.value.token, 'chat', 'moderators-edit-messages') !== false)
+
 	const isEditable = computed(() => {
-		if (!hasTalkFeature(message.value.token, 'edit-messages') || !isConversationModifiable.value || isObjectShare.value || message.value.systemMessage
-			|| ((!store.getters.isModerator || isOneToOneConversation.value || getTalkConfig(message.value.token, 'chat', 'moderators-edit-messages') === false)
-				&& !(isCurrentUserOwnMessage.value || isBotInOneToOne.value))) {
+		if (!hasTalkFeature(message.value.token, 'edit-messages') || !isConversationModifiable.value
+			|| isObjectShare.value || message.value.systemMessage) {
+			return false
+		}
+
+		if (!canEditAsAuthor.value && !canEditAsModerator.value) {
 			return false
 		}
 
