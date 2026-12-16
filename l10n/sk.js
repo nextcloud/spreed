@@ -2473,6 +2473,7 @@ OC.L10N.register(
     "You are not allowed to upload files in this conversation" : "V tejto konverzácii nemôžete nahrávať súbory.",
     "Error while uploading file \"{fileName}\"" : "Chyba pri nahrávaní súboru \"{fileName}\"",
     "Not enough free space to upload file \"{fileName}\"" : "Na nahranie súboru \"{fileName}\" nie je dostatok voľného miesta",
+    "You are not allowed to upload file \"{fileName}\"" : "Nemáte povolené nahrať súbor \"{fileName}\"",
     "You are not allowed to share files" : "Nemáte oprávnenie zdieľať súbory",
     "Error while sharing file" : "Pri zdieľaní súboru došlo k chybe",
     "The browser you're using is not fully supported by Nextcloud Talk. Please use the latest version of Mozilla Firefox, Microsoft Edge, Google Chrome, Opera or Apple Safari." : "Prehliadač, ktorý používate, nie je službou Nextcloud Talk plne podporovaný. Použite najnovšiu verziu prehliadača Mozilla Firefox, Microsoft Edge, Google Chrome, Opera alebo Apple Safari.",
