@@ -2473,6 +2473,7 @@ OC.L10N.register(
     "You are not allowed to upload files in this conversation" : "В этом обсуждении нельзя загружать файлы",
     "Error while uploading file \"{fileName}\"" : "Не удалось передать на сервер файл «{fileName}»",
     "Not enough free space to upload file \"{fileName}\"" : "Недостаточно свободного места для загрузки файла «{fileName}»",
+    "You are not allowed to upload file \"{fileName}\"" : "Нет прав на загрузку файла «{fileName}»",
     "You are not allowed to share files" : "Вам не разрешено публиковать файлы",
     "Error while sharing file" : "Не удалось поделиться файлом",
     "The browser you're using is not fully supported by Nextcloud Talk. Please use the latest version of Mozilla Firefox, Microsoft Edge, Google Chrome, Opera or Apple Safari." : "Используемый браузер не полностью поддерживается приложением «Конференции». Используйте последнюю версию Mozilla Firefox, Microsoft Edge, Google Chrome, Opera или Apple Safari.",

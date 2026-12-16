@@ -2473,6 +2473,7 @@ OC.L10N.register(
     "You are not allowed to upload files in this conversation" : "Du darfst in dieser Unterhaltung keine Dateien hochladen",
     "Error while uploading file \"{fileName}\"" : "Fehler beim Hochladen der Datei \"{fileName}\"",
     "Not enough free space to upload file \"{fileName}\"" : "Nicht genügend freier Speicherplatz zum Hochladen von \"{fileName}\"",
+    "You are not allowed to upload file \"{fileName}\"" : "Du darfst die Datei \"{fileName}\" nicht hochladen",
     "You are not allowed to share files" : "Keine Berechtigung, Dateien zu teilen",
     "Error while sharing file" : "Fehler beim Teilen der Datei",
     "The browser you're using is not fully supported by Nextcloud Talk. Please use the latest version of Mozilla Firefox, Microsoft Edge, Google Chrome, Opera or Apple Safari." : "Der von dir verwendete Browser wird von Nextcloud Talk nicht vollständig unterstützt. Bitte verwende die neueste Version von Mozilla Firefox, Microsoft Edge, Google Chrome, Opera oder Apple Safari.",
