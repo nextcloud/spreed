@@ -16,7 +16,6 @@ use OCA\Talk\Middleware\Attribute\RequireModeratorOrNoLobby;
 use OCA\Talk\Middleware\Attribute\RequireParticipant;
 use OCA\Talk\Middleware\Attribute\RequirePermission;
 use OCA\Talk\Middleware\Attribute\RequireReadWriteConversation;
-use OCA\Talk\Middleware\Exceptions\MatrixUnsupportedFeatureException;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Model\Thread;
 use OCA\Talk\Model\ThreadAttendee;
@@ -188,12 +187,13 @@ class ThreadController extends AEnvironmentAwareOCSController {
 	 * @param int $threadId The thread ID to get the info for
 	 * @psalm-param non-negative-int $threadId
 	 * @param string $threadTitle New thread title, must not be empty
-	 * @return DataResponse<Http::STATUS_OK, TalkThreadInfo, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{error: 'title'}, array{}>|DataResponse<Http::STATUS_FORBIDDEN, array{error: 'permission'}, array{}>|DataResponse<Http::STATUS_NOT_FOUND, array{error: 'thread'}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TalkThreadInfo, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{error: 'title'}, array{}>|DataResponse<Http::STATUS_FORBIDDEN, array{error: 'permission'}, array{}>|DataResponse<Http::STATUS_NOT_FOUND, array{error: 'thread'}, array{}>|DataResponse<Http::STATUS_NOT_ACCEPTABLE, null, array{}>
 	 *
 	 * 200: Thread renamed successfully
 	 * 400: When the provided title is empty
 	 * 403: Not allowed, either not the original author or not a moderator
 	 * 404: Thread not found
+	 * 406: Threads can not be renamed in Matrix conversations
 	 */
 	#[FederationSupported]
 	#[PublicPage]
@@ -210,7 +210,7 @@ class ThreadController extends AEnvironmentAwareOCSController {
 	public function renameThread(int $threadId, string $threadTitle): DataResponse {
 		if ($this->room->getObjectType() === Room::OBJECT_TYPE_MATRIX) {
 			// Matrix has no thread titles, the new title would only exist in Talk
-			throw new MatrixUnsupportedFeatureException();
+			return new DataResponse(null, Http::STATUS_NOT_ACCEPTABLE);
 		}
 
 		$threadTitle = trim($threadTitle);

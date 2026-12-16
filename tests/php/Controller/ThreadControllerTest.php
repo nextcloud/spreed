@@ -12,12 +12,12 @@ use OCA\Talk\Chat\ChatManager;
 use OCA\Talk\Chat\MessageParser;
 use OCA\Talk\Controller\ThreadController;
 use OCA\Talk\Manager;
-use OCA\Talk\Middleware\Exceptions\MatrixUnsupportedFeatureException;
 use OCA\Talk\Participant;
 use OCA\Talk\Room;
 use OCA\Talk\Service\ParticipantService;
 use OCA\Talk\Service\ThreadService;
 use OCA\Talk\Share\Helper\Preloader;
+use OCP\AppFramework\Http;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\IL10N;
 use OCP\IRequest;
@@ -57,7 +57,8 @@ class ThreadControllerTest extends TestCase {
 		$this->threadService->expects(self::never())->method('renameThread');
 		$this->chatManager->expects(self::never())->method('addSystemMessage');
 
-		$this->expectException(MatrixUnsupportedFeatureException::class);
-		$this->controller->renameThread(42, 'New title');
+		$response = $this->controller->renameThread(42, 'New title');
+
+		self::assertSame(Http::STATUS_NOT_ACCEPTABLE, $response->getStatus());
 	}
 }

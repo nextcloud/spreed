@@ -16777,6 +16777,20 @@ export interface operations {
                     };
                 };
             };
+            /** @description Threads can not be renamed in Matrix conversations */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ocs: {
+                            meta: components["schemas"]["OCSMeta"];
+                            data: unknown;
+                        };
+                    };
+                };
+            };
         };
     };
     "thread-set-notification-level": {
