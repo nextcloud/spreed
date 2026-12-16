@@ -12,8 +12,6 @@ namespace OCA\Talk\Matrix\Client\Model;
  * Current state of a room, built by applying state events in order
  */
 final class RoomState {
-	public const TYPE_SPACE = 'm.space';
-
 	public ?string $name = null;
 	public ?string $topic = null;
 	public ?string $canonicalAlias = null;
@@ -100,8 +98,12 @@ final class RoomState {
 		return new PowerLevels($this->powerLevels, $this->creator, $this->creators);
 	}
 
-	public function isSpace(): bool {
-		return $this->roomType === self::TYPE_SPACE;
+	/**
+	 * Rooms without a type are conversations, typed rooms such as spaces
+	 * serve other purposes and are not mirrored
+	 */
+	public function isConversation(): bool {
+		return $this->roomType === null;
 	}
 
 	/** @return array<string, Member> */

@@ -43,6 +43,20 @@ class MatrixRoomMapper extends QBMapper {
 	}
 
 	/**
+	 * Encrypted rooms of the account that wait for the device to be verified
+	 *
+	 * @return list<MatrixRoom>
+	 */
+	public function getHeldBack(string $accountId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('account_id', $qb->createNamedParameter($accountId)))
+			->andWhere($qb->expr()->eq('held_back', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)));
+		return $this->findEntities($qb);
+	}
+
+	/**
 	 * @throws DoesNotExistException
 	 */
 	public function getByMatrixRoomId(string $accountId, string $matrixRoomId): MatrixRoom {

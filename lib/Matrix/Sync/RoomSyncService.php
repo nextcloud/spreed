@@ -14,6 +14,8 @@ use OCA\Talk\Exceptions\RoomNotFoundException;
 use OCA\Talk\Manager;
 use OCA\Talk\Matrix\Client\Client;
 use OCA\Talk\Matrix\Client\Exception\MatrixException;
+use OCA\Talk\Matrix\Client\Exception\RateLimitedException;
+use OCA\Talk\Matrix\Client\Exception\UnknownTokenException;
 use OCA\Talk\Matrix\Client\Model\Event;
 use OCA\Talk\Matrix\Client\Model\JoinedRoom;
 use OCA\Talk\Matrix\Client\Model\Member;
@@ -38,6 +40,7 @@ use OCA\Talk\Service\ParticipantService;
 use OCA\Talk\Service\RoomService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\DB\Exception;
 use OCP\IL10N;
 use OCP\Notification\IManager as INotificationManager;
 use OCP\Notification\INotification;
@@ -61,6 +64,14 @@ class RoomSyncService {
 	public const MEMBERS_RETRY_FETCH_COOLDOWN = 300;
 	/** Pages of history loaded at most, in case they only contain state events */
 	public const HISTORY_PAGES = 3;
+	/** Seconds before a room that failed to sync is synced again, doubled with every failed retry */
+	public const FAILED_ROOM_RETRY_DELAY = 60;
+	/** Seconds between two retries of a failed room at most */
+	public const FAILED_ROOM_MAX_RETRY_DELAY = 86400;
+	/** Failed retries after which events that can not be mirrored are skipped, so one event does not block the room */
+	public const FAILED_ROOM_SKIP_EVENTS_AFTER = 3;
+	/** Failed rooms synced again in one run at most */
+	public const FAILED_ROOMS_PER_RUN = 5;
 
 	public function __construct(
 		private readonly Manager $manager,
@@ -96,7 +107,7 @@ class RoomSyncService {
 			} catch (\Throwable $e) {
 				$stats['failed']++;
 				$this->logger->error('Matrix room ' . $roomId . ' could not be synced for ' . $account->getMxid(), ['exception' => $e]);
-				$this->markMembersOutdated($account, (string)$roomId);
+				$this->recordFailedRoom($account, (string)$roomId);
 			}
 		}
 
@@ -117,6 +128,7 @@ class RoomSyncService {
 			} catch (\Throwable $e) {
 				$stats['failed']++;
 				$this->logger->error('Matrix invite to ' . $roomId . ' could not be handled for ' . $account->getMxid(), ['exception' => $e]);
+				$this->recordFailedRoom($account, (string)$roomId);
 			}
 		}
 
@@ -132,6 +144,98 @@ class RoomSyncService {
 	}
 
 	/**
+	 * Sync the rooms that failed before on their own, with the full state
+	 * and the latest events, so changes they missed are applied. The
+	 * messages they missed are filled up to the history limit.
+	 *
+	 * @param int $deadline Time after which no further room is started, one
+	 *                      due room is always synced so a sync that used up
+	 *                      its budget, like a long poll, still retries
+	 * @return array{rooms: int, messages: int, failed: int}
+	 * @throws UnknownTokenException
+	 */
+	public function retryFailedRooms(Account $account, Client $client, int $deadline): array {
+		$stats = ['rooms' => 0, 'messages' => 0, 'failed' => 0];
+		$failedRooms = $account->getFailedRoomsArray();
+		$now = $this->timeFactory->getTime();
+		$due = array_slice(array_filter($failedRooms, static fn (array $room): bool => $room['retryAt'] <= $now), 0, self::FAILED_ROOMS_PER_RUN, true);
+		foreach ($due as $roomId => $room) {
+			if ($stats['rooms'] + $stats['failed'] > 0 && $this->timeFactory->getTime() >= $deadline) {
+				break;
+			}
+			$roomId = (string)$roomId;
+			try {
+				$filter = SyncService::FILTER;
+				$filter['room']['rooms'] = [$roomId];
+				$batch = $client->sync('', json_encode($filter, JSON_THROW_ON_ERROR));
+				$stats['messages'] += $this->resyncRoom($account, $client, $roomId, $batch, $room['attempts'] >= self::FAILED_ROOM_SKIP_EVENTS_AFTER);
+				$stats['rooms']++;
+				unset($failedRooms[$roomId]);
+			} catch (UnknownTokenException $e) {
+				throw $e;
+			} catch (\Throwable $e) {
+				$stats['failed']++;
+				if (self::isHomeserverUnavailable($e)) {
+					// Not the room's fault, so it doesn't bring skipping its events closer,
+					// and the other rooms would fail the same way
+					$this->logger->warning('Matrix room ' . $roomId . ' could not be synced again for ' . $account->getMxid() . ', the homeserver is unavailable', ['exception' => $e]);
+					$failedRooms[$roomId]['retryAt'] = $now + self::getRetryDelay($room['attempts']);
+					break;
+				}
+				$this->logger->error('Matrix room ' . $roomId . ' could not be synced again for ' . $account->getMxid(), ['exception' => $e]);
+				$attempts = $room['attempts'] + 1;
+				$failedRooms[$roomId] = ['attempts' => $attempts, 'retryAt' => $now + self::getRetryDelay($attempts)];
+			}
+		}
+		$account->setFailedRoomsArray($failedRooms);
+		return $stats;
+	}
+
+	/**
+	 * @param SyncBatch $batch Initial sync of only this room
+	 * @param bool $skipFailingEvents Whether events that can not be mirrored are skipped
+	 * @return int Number of new messages
+	 */
+	protected function resyncRoom(Account $account, Client $client, string $roomId, SyncBatch $batch, bool $skipFailingEvents): int {
+		if (isset($batch->joined[$roomId])) {
+			// The member list may have missed changes as well
+			$this->markMembersOutdated($account, $roomId);
+			return $this->applyJoinedRoom($account, $client, $batch->joined[$roomId], false, $batch->nextBatch, $skipFailingEvents);
+		}
+		if (isset($batch->invited[$roomId])) {
+			$this->applyInvite($account, $roomId, $batch->invited[$roomId]);
+			return 0;
+		}
+		// Not joined or invited anymore, the leave arrives with the regular sync
+		$this->logger->debug('Matrix room ' . $roomId . ' is not synced again for ' . $account->getMxid() . ', the account is not in it anymore');
+		return 0;
+	}
+
+	/**
+	 * Remember a room to sync it again on its own, a room that already
+	 * failed keeps its retry time
+	 */
+	protected function recordFailedRoom(Account $account, string $matrixRoomId): void {
+		$failedRooms = $account->getFailedRoomsArray();
+		if (!isset($failedRooms[$matrixRoomId])) {
+			$failedRooms[$matrixRoomId] = ['attempts' => 0, 'retryAt' => $this->timeFactory->getTime() + self::FAILED_ROOM_RETRY_DELAY];
+			$account->setFailedRoomsArray($failedRooms);
+		}
+	}
+
+	private static function isHomeserverUnavailable(\Throwable $e): bool {
+		return $e instanceof RateLimitedException
+			|| ($e instanceof MatrixException && ($e->getHttpStatus() === 0 || ($e->getHttpStatus() >= 500 && $e->getHttpStatus() < 600)));
+	}
+
+	/**
+	 * @param int $attempts Failed retries so far
+	 */
+	public static function getRetryDelay(int $attempts): int {
+		return min(self::FAILED_ROOM_RETRY_DELAY << min(max($attempts, 0), 20), self::FAILED_ROOM_MAX_RETRY_DELAY);
+	}
+
+	/**
 	 * Delete the mirrored rooms and invites of the account
 	 */
 	public function removeAccount(Account $account): void {
@@ -143,9 +247,11 @@ class RoomSyncService {
 
 	/**
 	 * @param string $at Sync position after the batch
+	 * @param bool $skipFailingEvents Whether events that can not be mirrored are skipped, otherwise the room fails at them
 	 * @return int Number of new messages
+	 * @throws Exception
 	 */
-	protected function applyJoinedRoom(Account $account, Client $client, JoinedRoom $joined, bool $initial, string $at): int {
+	protected function applyJoinedRoom(Account $account, Client $client, JoinedRoom $joined, bool $initial, string $at, bool $skipFailingEvents = false): int {
 		$matrixRoom = $this->findMatrixRoom($account, $joined->roomId);
 		$state = new RoomState($joined->roomId);
 		$members = [];
@@ -155,7 +261,8 @@ class RoomSyncService {
 		}
 		$state->applyAll($joined->stateEvents);
 
-		if ($state->isSpace()) {
+		if (!$state->isConversation()) {
+			$this->rememberSkippedRoom($account, $joined->roomId, $matrixRoom, $state);
 			return 0;
 		}
 
@@ -164,6 +271,16 @@ class RoomSyncService {
 			$matrixRoom->setAccountId((string)$account->getId());
 			$matrixRoom->setMatrixRoomId($joined->roomId);
 			$matrixRoom = $this->roomMapper->insert($matrixRoom);
+		}
+		// Incremental syncs only contain the summary when it changed
+		if ($joined->heroes !== null) {
+			$matrixRoom->setHeroes(json_encode($joined->heroes, JSON_THROW_ON_ERROR));
+		}
+		if ($joined->joinedMemberCount !== null) {
+			$matrixRoom->setJoinedMemberCount($joined->joinedMemberCount);
+		}
+		if ($joined->invitedMemberCount !== null) {
+			$matrixRoom->setInvitedMemberCount($joined->invitedMemberCount);
 		}
 		$matrixRoom->setName($state->name !== null ? mb_substr($state->name, 0, 255) : null);
 		$matrixRoom->setTopic($state->topic);
@@ -209,7 +326,7 @@ class RoomSyncService {
 		}
 		$accounts = [$account->getMxid() => $account];
 
-		$name = $this->getName($state, $joined, $account);
+		$name = $this->getName($state, $matrixRoom, $account);
 		$description = mb_substr($state->topic ?? '', 0, Room::DESCRIPTION_MAXIMUM_LENGTH);
 		// Messages to encrypted rooms need the sodium extension
 		$readOnly = $state->encrypted && !$this->cryptoService->isAvailable() ? Room::READ_ONLY : Room::READ_WRITE;
@@ -248,7 +365,7 @@ class RoomSyncService {
 		$timeline = array_map(fn (Event $event): Event => $event->type === 'm.room.encrypted'
 			? $this->cryptoService->decryptRoomEvent($account, $client, $joined->roomId, $event) ?? $event
 			: $event, $timeline);
-		$messages = $this->messageSyncService->apply($room, $matrixRoom, $timeline, $members, $accounts, $initial || $created);
+		$messages = $this->messageSyncService->apply($room, $matrixRoom, $timeline, $members, $accounts, $initial || $created, $skipFailingEvents);
 		$fromBackup = $this->cryptoService->requestRoomKeys($account, $client, $joined->roomId, array_values(array_filter($timeline, static fn (Event $event): bool => $event->type === 'm.room.encrypted')));
 		$this->decryptWaitingEvents($account, $client, $fromBackup);
 		$this->applyReadReceipts($room, $matrixRoom, $joined->readReceipts, $accounts);
@@ -305,7 +422,7 @@ class RoomSyncService {
 		$members = $this->memberMapper->getForRoom((string)$matrixRoom->getId());
 		$accounts = [$account->getMxid() => $account];
 		foreach ($eventMaps as $eventMap) {
-			$encrypted = new Event($eventMap->getEventId(), 'm.room.encrypted', $eventMap->getSender(), json_decode((string)$eventMap->getCiphertext(), true) ?: []);
+			$encrypted = new Event($eventMap->getEventId(), 'm.room.encrypted', $eventMap->getSender(), json_decode((string)$eventMap->getCiphertext(), true) ?: [], originServerTs: $eventMap->getOriginServerTs());
 			$event = $this->cryptoService->decryptRoomEvent($account, $client, $matrixRoomId, $encrypted);
 			if ($event !== null) {
 				$this->messageSyncService->applyDecrypted($room, $matrixRoom, $eventMap, $event, $members, $accounts);
@@ -449,7 +566,7 @@ class RoomSyncService {
 		$state = new RoomState($matrixRoomId);
 		$state->applyAll($strippedState);
 		$invite = $state->getMembers()[$account->getMxid()] ?? null;
-		if ($state->isSpace() || $invite === null || !$invite->isInvited()) {
+		if (!$state->isConversation() || $invite === null || !$invite->isInvited()) {
 			return;
 		}
 
@@ -505,6 +622,29 @@ class RoomSyncService {
 	}
 
 	/**
+	 * Keep the type of a room that is not mirrored, incremental syncs do not
+	 * contain m.room.create again. An invite from before the type was known
+	 * is dropped.
+	 * @throws Exception
+	 */
+	protected function rememberSkippedRoom(Account $account, string $matrixRoomId, ?MatrixRoom $matrixRoom, RoomState $state): void {
+		if ($matrixRoom === null) {
+			$matrixRoom = new MatrixRoom();
+			$matrixRoom->setAccountId((string)$account->getId());
+			$matrixRoom->setMatrixRoomId($matrixRoomId);
+			$matrixRoom->setRoomType(mb_substr((string)$state->roomType, 0, 255));
+			$this->roomMapper->insert($matrixRoom);
+			return;
+		}
+		if ($matrixRoom->getRoomType() === null) {
+			$this->notificationManager->markProcessed($this->getInviteNotification($account, (string)$matrixRoom->getId()));
+			$this->memberMapper->deleteForRoom((string)$matrixRoom->getId());
+			$matrixRoom->setRoomType(mb_substr((string)$state->roomType, 0, 255));
+			$this->roomMapper->update($matrixRoom);
+		}
+	}
+
+	/**
 	 * The conversation only belongs to the account, so it is deleted with the mirror
 	 */
 	protected function deleteMirror(MatrixRoom $matrixRoom): void {
@@ -534,11 +674,15 @@ class RoomSyncService {
 		if ($matrixRoom->getCanonicalAlias() !== null) {
 			$events[] = new Event('', 'm.room.canonical_alias', '', ['alias' => $matrixRoom->getCanonicalAlias()], '');
 		}
-		if ($matrixRoom->getCreator() !== null) {
+		if ($matrixRoom->getCreator() !== null || $matrixRoom->getRoomType() !== null) {
 			$creators = $matrixRoom->getCreatorsArray();
-			$events[] = new Event('', 'm.room.create', $creators[0] ?? $matrixRoom->getCreator(), $creators !== []
+			$content = $creators !== []
 				? ['room_version' => '12', 'additional_creators' => array_slice($creators, 1)]
-				: ['creator' => $matrixRoom->getCreator()], '');
+				: ['creator' => (string)$matrixRoom->getCreator()];
+			if ($matrixRoom->getRoomType() !== null) {
+				$content['type'] = $matrixRoom->getRoomType();
+			}
+			$events[] = new Event('', 'm.room.create', $creators[0] ?? (string)$matrixRoom->getCreator(), $content, '');
 		}
 		if ($matrixRoom->getEncrypted()) {
 			$events[] = new Event('', 'm.room.encryption', '', array_filter([
@@ -593,13 +737,13 @@ class RoomSyncService {
 	/**
 	 * Unnamed rooms are named after their members as seen by the account
 	 */
-	protected function getName(RoomState $state, JoinedRoom $joined, Account $account): string {
+	protected function getName(RoomState $state, MatrixRoom $matrixRoom, Account $account): string {
 		$name = NameCalculator::calculate(
 			$state,
 			$account->getMxid(),
-			$joined->heroes,
-			$joined->joinedMemberCount,
-			$joined->invitedMemberCount,
+			$matrixRoom->getHeroesArray(),
+			$matrixRoom->getJoinedMemberCount(),
+			$matrixRoom->getInvitedMemberCount(),
 			fn (string $text): string => match ($text) {
 				'Empty room' => $this->l->t('Empty room'),
 				// TRANSLATORS %s is the list of former members of a Matrix room

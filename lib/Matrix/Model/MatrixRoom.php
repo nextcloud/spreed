@@ -51,6 +51,16 @@ use OCP\DB\Types;
  * @method int getMembersFetchedAt()
  * @method void setMembersOutdated(bool $membersOutdated)
  * @method bool getMembersOutdated()
+ * @method void setRoomType(?string $roomType)
+ * @method ?string getRoomType()
+ * @method void setHeroes(?string $heroes)
+ * @method ?string getHeroes()
+ * @method void setJoinedMemberCount(?int $joinedMemberCount)
+ * @method ?int getJoinedMemberCount()
+ * @method void setInvitedMemberCount(?int $invitedMemberCount)
+ * @method ?int getInvitedMemberCount()
+ * @method void setHeldBack(bool $heldBack)
+ * @method bool getHeldBack()
  */
 class MatrixRoom extends SnowflakeAwareEntity {
 	/** Id of the linked account the room is mirrored for */
@@ -79,6 +89,15 @@ class MatrixRoom extends SnowflakeAwareEntity {
 	protected int $membersFetchedAt = 0;
 	/** The lazy-loading sync only brings some members, the full list is fetched while this is set */
 	protected bool $membersOutdated = true;
+	/** Type of m.room.create, rooms with a type such as spaces are not mirrored */
+	protected ?string $roomType = null;
+	/** JSON list of the heroes of the room summary, which the homeserver only sends when they change */
+	protected ?string $heroes = null;
+	/** Member counts of the room summary, which the homeserver only sends when they change */
+	protected ?int $joinedMemberCount = null;
+	protected ?int $invitedMemberCount = null;
+	/** Encrypted room that is mirrored once the device is verified, other devices may not share room keys with it before */
+	protected bool $heldBack = false;
 
 	public function __construct() {
 		$this->addType('accountId', Types::STRING);
@@ -97,17 +116,39 @@ class MatrixRoom extends SnowflakeAwareEntity {
 		$this->addType('avatarUrl', Types::STRING);
 		$this->addType('membersFetchedAt', Types::BIGINT);
 		$this->addType('membersOutdated', Types::BOOLEAN);
+		$this->addType('roomType', Types::STRING);
+		$this->addType('heroes', Types::STRING);
+		$this->addType('joinedMemberCount', Types::INTEGER);
+		$this->addType('invitedMemberCount', Types::INTEGER);
+		$this->addType('heldBack', Types::BOOLEAN);
 	}
 
-	/** @return array<string, mixed> */
+	/** @return array<string, mixed>
+	 * @throws \JsonException
+	 */
 	public function getPowerLevelsArray(): array {
-		$decoded = $this->powerLevels !== null ? json_decode($this->powerLevels, true) : null;
+		$decoded = $this->powerLevels !== null ? json_decode($this->powerLevels, true, 512, JSON_THROW_ON_ERROR) : null;
 		return is_array($decoded) ? $decoded : [];
 	}
 
-	/** @return list<string> */
+	/** @return list<string>
+	 * @throws \JsonException
+	 */
 	public function getCreatorsArray(): array {
-		$decoded = $this->creators !== null ? json_decode($this->creators, true) : null;
+		$decoded = $this->creators !== null ? json_decode($this->creators, true, 512, JSON_THROW_ON_ERROR) : null;
+		return is_array($decoded) ? array_values(array_filter($decoded, 'is_string')) : [];
+	}
+
+	/**
+	 * Heroes are at most five users, decided by the matrix homeserver. They are
+	 * used to name rooms after participant and ownership changes to create new
+	 * rooms names like "Alice, Bob and 3 others".
+	 *
+	 * @return list<string>
+	 * @throws \JsonException
+	 */
+	public function getHeroesArray(): array {
+		$decoded = $this->heroes !== null ? json_decode($this->heroes, true, 512, JSON_THROW_ON_ERROR) : null;
 		return is_array($decoded) ? array_values(array_filter($decoded, 'is_string')) : [];
 	}
 
