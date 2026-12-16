@@ -97,24 +97,6 @@ class AccountMapper extends QBMapper {
 		return $this->findEntities($qb);
 	}
 
-	/**
-	 * @param list<string> $mxids
-	 * @return array<string, Account> indexed by Matrix user id
-	 */
-	public function getByMxids(array $mxids): array {
-		$accounts = [];
-		foreach (array_chunk($mxids, IQueryBuilder::MAX_IN_PARAMETERS) as $chunk) {
-			$qb = $this->db->getQueryBuilder();
-			$qb->select('*')
-				->from($this->getTableName())
-				->where($qb->expr()->in('mxid', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_STR_ARRAY)));
-			foreach ($this->findEntities($qb) as $account) {
-				$accounts[$account->getMxid()] = $account;
-			}
-		}
-		return $accounts;
-	}
-
 	/** @return list<Account> */
 	public function getByHomeserver(string $homeserverId, int $limit): array {
 		$qb = $this->db->getQueryBuilder();

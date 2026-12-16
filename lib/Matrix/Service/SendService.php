@@ -504,6 +504,9 @@ class SendService {
 		if ($account === null || $account->getStatus() !== Account::STATUS_ACTIVE) {
 			throw new SendException('account', Http::STATUS_FORBIDDEN);
 		}
+		if ($matrixRoom->getAccountId() !== (string)$account->getId()) {
+			throw new SendException('account', Http::STATUS_FORBIDDEN);
+		}
 		return [$matrixRoom, $account];
 	}
 
