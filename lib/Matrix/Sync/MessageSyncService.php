@@ -21,6 +21,7 @@ use OCA\Talk\Matrix\Model\EventMap;
 use OCA\Talk\Matrix\Model\EventMapMapper;
 use OCA\Talk\Matrix\Model\MatrixMember;
 use OCA\Talk\Matrix\Model\MatrixRoom;
+use OCA\Talk\Matrix\Service\CryptoService;
 use OCA\Talk\Matrix\Service\MediaService;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Model\Message;
@@ -53,6 +54,7 @@ class MessageSyncService {
 		private readonly MediaService $mediaService,
 		private readonly AttachmentService $attachmentService,
 		private readonly EventMapMapper $eventMapMapper,
+		private readonly CryptoService $cryptoService,
 		private readonly ITimeFactory $timeFactory,
 		private readonly IL10N $l,
 		private readonly LoggerInterface $logger,
@@ -175,7 +177,10 @@ class MessageSyncService {
 		}
 
 		if ($event->type === 'm.room.encrypted') {
-			$message = $this->l->t('Encrypted message, waiting for the key to decrypt it');
+			$sessionId = $event->content['session_id'] ?? null;
+			$message = $this->getPlaceholder(is_string($sessionId)
+				? $this->cryptoService->getWithheldCode($matrixRoom->getAccountId(), $matrixRoom->getMatrixRoomId(), $sessionId, $event->sender)
+				: null);
 		} else {
 			$message = $this->convertMessage($event, $members, $accounts);
 		}
@@ -198,6 +203,35 @@ class MessageSyncService {
 			rateLimitGuestMentions: false,
 			threadId: $threadId,
 		);
+	}
+
+	/**
+	 * Text for an encrypted message that waits for its key
+	 *
+	 * @param ?string $withheldCode Why the sender withheld the key, if they told
+	 */
+	protected function getPlaceholder(?string $withheldCode): string {
+		return match ($withheldCode) {
+			'm.unauthorised' => $this->l->t('Encrypted message from before you joined, it can\'t be decrypted'),
+			'm.unverified' => $this->l->t('Encrypted message, the sender only shares keys with verified devices'),
+			'm.blacklisted' => $this->l->t('Encrypted message, the sender blocked this device'),
+			default => $this->l->t('Encrypted message, waiting for the key to decrypt it'),
+		};
+	}
+
+	/**
+	 * Show why the sender withheld the key in the placeholder of a message that
+	 * waits for it. Open chats show it after reloading, the key may still arrive.
+	 */
+	public function updatePlaceholder(EventMap $eventMap, string $withheldCode): void {
+		$comment = $this->getComment($eventMap);
+		if ($comment === null || $comment->getVerb() !== ChatManager::VERB_MESSAGE
+			|| isset(($comment->getMetaData() ?? [])[Message::METADATA_LAST_EDITED_TIME])) {
+			// No placeholder, or an edit replaced it already
+			return;
+		}
+		$comment->setMessage($this->getPlaceholder($withheldCode));
+		$this->commentsManager->save($comment);
 	}
 
 	/**

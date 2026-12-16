@@ -98,7 +98,9 @@ class AccountService {
 		$client = $this->clientFactory->forHomeserver($homeserver);
 		$login = $client->loginWithPassword(Identifier::localpart($mxid), $password, $this->getDeviceName());
 
-		return $this->insertAccount($user, $homeserver, $client, $login->userId !== '' ? $login->userId : $mxid, $login);
+		$account = $this->insertAccount($user, $homeserver, $client, $login->userId !== '' ? $login->userId : $mxid, $login);
+		$this->cryptoService->initDevice($account, $client->withAccessToken($login->accessToken));
+		return $account;
 	}
 
 	/**
@@ -118,7 +120,9 @@ class AccountService {
 			throw new \InvalidArgumentException('user');
 		}
 
-		return $this->insertAccount($user, $homeserver, $client, $login->userId, $login);
+		$account = $this->insertAccount($user, $homeserver, $client, $login->userId, $login);
+		$this->cryptoService->initDevice($account, $client->withAccessToken($login->accessToken));
+		return $account;
 	}
 
 	/**
@@ -239,7 +243,8 @@ class AccountService {
 			throw new \InvalidArgumentException('user');
 		}
 
-		if ($login->deviceId !== $account->getDeviceId()) {
+		$newDevice = $login->deviceId !== $account->getDeviceId();
+		if ($newDevice) {
 			// The keys belong to the old device
 			$this->cryptoService->wipe($account);
 		}
@@ -250,6 +255,9 @@ class AccountService {
 		$account = $this->mapper->update($account);
 		$this->notificationManager->markProcessed($this->getReloginNotification($account));
 		$this->connectionCache->set((string)$account->getId(), 1, self::CONNECTION_CHECK_TTL);
+		if ($newDevice) {
+			$this->cryptoService->initDevice($account, $client->withAccessToken($login->accessToken));
+		}
 		return $account;
 	}
 

@@ -73,11 +73,29 @@ class CryptoService {
 	public const KEY_REQUEST_TTL = 24 * 3600;
 	/** Seconds a device is remembered as told that no Olm session could be started, it is not told again meanwhile */
 	public const NO_OLM_TTL = 30 * 24 * 3600;
+	/** Seconds the reason why the sender withheld a room key is kept for the placeholder of its messages */
+	public const WITHHELD_TTL = 30 * 24 * 3600;
+	/**
+	 * Reasons for withheld room keys that are shown, m.unavailable only answers a
+	 * key request of a device that does not have the key either
+	 */
+	public const WITHHELD_CODES = ['m.unauthorised', 'm.unverified', 'm.blacklisted'];
+
+	/** The device of the server is cross-signed by the verified master key of the user */
+	public const VERIFICATION_VERIFIED = 'verified';
+	/** The user has cross-signing keys, but the device of the server is not signed by them */
+	public const VERIFICATION_UNVERIFIED = 'unverified';
+	/** The user has no cross-signing keys, so the device can not be verified */
+	public const VERIFICATION_NO_CROSS_SIGNING = 'no-cross-signing';
 
 	private ICache $verifiedCache;
 	private ICache $unwedgeCache;
 	private ICache $keyRequestCache;
 	private ICache $noOlmCache;
+	private ICache $keyRerequestCache;
+	private ICache $withheldCache;
+	/** @var array<string, list<array{roomId: string, sessionId: string, sender: string, code: string}>> Withheld room keys of the current sync, indexed by account id */
+	private array $receivedWithheld = [];
 
 	public function __construct(
 		private readonly AccountMapper $accountMapper,
@@ -97,6 +115,8 @@ class CryptoService {
 		$this->unwedgeCache = $cacheFactory->createDistributed(CachePrefix::MATRIX_UNWEDGE);
 		$this->keyRequestCache = $cacheFactory->createDistributed(CachePrefix::MATRIX_KEY_REQUEST);
 		$this->noOlmCache = $cacheFactory->createDistributed(CachePrefix::MATRIX_NO_OLM);
+		$this->keyRerequestCache = $cacheFactory->createDistributed(CachePrefix::MATRIX_KEY_REREQUEST);
+		$this->withheldCache = $cacheFactory->createDistributed(CachePrefix::MATRIX_WITHHELD);
 	}
 
 	/**
@@ -118,6 +138,30 @@ class CryptoService {
 			return [];
 		}
 		return $this->lock->run('crypto/' . $account->getId(), fn (): array => $this->processSyncLocked($account, $client, $batch));
+	}
+
+	/**
+	 * Create the keys of a new device and publish them right away, so other
+	 * users share the keys of their messages with it before the first sync.
+	 * A failed upload is repeated by the next sync, linking does not fail.
+	 */
+	public function initDevice(Account $account, Client $client): void {
+		if (!$this->isAvailable()) {
+			return;
+		}
+		try {
+			$this->lock->run('crypto/' . $account->getId(), function () use ($account, $client): void {
+				// A sync may have created the keys in the meantime
+				if ($this->accountMapper->getById((string)$account->getId())->getOlmAccount() !== null) {
+					return;
+				}
+				$olm = OlmAccount::create();
+				$this->publishKeys($account, $client, $olm, new SyncBatch(''), true);
+				$this->saveOlmAccount($account, $olm);
+			});
+		} catch (\Throwable $e) {
+			$this->logger->warning('Keys of the new device could not be published for ' . $account->getMxid() . ', the next sync tries again', ['exception' => $e]);
+		}
 	}
 
 	/**
@@ -320,25 +364,44 @@ class CryptoService {
 
 	/**
 	 * Whether another device of the user cross-signed the device of the server, so
-	 * MSC4153-compliant clients keep sharing room keys with it. The result is reused
-	 * for VERIFIED_CHECK_TTL seconds unless $force is set.
+	 * MSC4153-compliant clients keep sharing room keys with it
 	 *
 	 * @return ?bool null when encryption is not available on the server
 	 */
 	public function isVerified(Account $account, Client $client, bool $force = false): ?bool {
+		$status = $this->getVerificationStatus($account, $client, $force);
+		return $status !== null ? $status === self::VERIFICATION_VERIFIED : null;
+	}
+
+	/**
+	 * Whether encrypted rooms are not mirrored yet, because the user can verify
+	 * the device of the server, but did not verify it (yet). Other devices may
+	 * not share room keys with it before a successful verification. Users
+	 * without cross-signing keys can not verify it, their rooms are mirrored.
+	 */
+	public function holdsBackEncryptedRooms(Account $account, Client $client): bool {
+		return $this->getVerificationStatus($account, $client) === self::VERIFICATION_UNVERIFIED;
+	}
+
+	/**
+	 * The result is reused for VERIFIED_CHECK_TTL seconds unless $force is set
+	 *
+	 * @return ?self::VERIFICATION_* null when encryption is not available on the server
+	 */
+	protected function getVerificationStatus(Account $account, Client $client, bool $force = false): ?string {
 		if (!$this->isAvailable()) {
 			return null;
 		}
 		$cacheKey = (string)$account->getId();
 		if (!$force) {
 			$cached = $this->verifiedCache->get($cacheKey);
-			if ($cached !== null) {
-				return (bool)$cached;
+			if (in_array($cached, [self::VERIFICATION_VERIFIED, self::VERIFICATION_UNVERIFIED, self::VERIFICATION_NO_CROSS_SIGNING], true)) {
+				return $cached;
 			}
 		}
-		$verified = $this->checkVerified($account, $client);
-		$this->verifiedCache->set($cacheKey, $verified, self::VERIFIED_CHECK_TTL);
-		return $verified;
+		$status = $this->checkVerificationStatus($account, $client);
+		$this->verifiedCache->set($cacheKey, $status, self::VERIFIED_CHECK_TTL);
+		return $status;
 	}
 
 	/**
@@ -349,11 +412,46 @@ class CryptoService {
 	}
 
 	/**
-	 * Whether the device of the server is cross-signed by the user
+	 * The other device cross-signed the device of the server. Room keys are
+	 * requested again, devices that refused to share them with an unverified
+	 * device answer now.
 	 */
-	protected function checkVerified(Account $account, Client $client): bool {
+	public function onVerificationDone(Account $account): void {
+		$this->forgetVerified($account);
+		$this->keyRerequestCache->set((string)$account->getId(), 1, self::KEY_REQUEST_TTL);
+	}
+
+	/**
+	 * Whether the room keys of all waiting messages should be requested again,
+	 * because the device was verified or the user has a new device. Requests
+	 * are answered within KEY_REQUEST_TTL anyway, so the mark expires then.
+	 */
+	public function takeKeysToRequestAgain(Account $account): bool {
+		$cacheKey = (string)$account->getId();
+		if ($this->keyRerequestCache->get($cacheKey) === null) {
+			return false;
+		}
+		$this->keyRerequestCache->remove($cacheKey);
+		return true;
+	}
+
+	/**
+	 * @return self::VERIFICATION_*
+	 */
+	protected function checkVerificationStatus(Account $account, Client $client): string {
+		try {
+			$keys = $client->getVerificationKeys($account->getMxid(), $account->getDeviceId());
+		} catch (MatrixException $e) {
+			$this->logger->info('Cross-signing of ' . $account->getMxid() . ' could not be checked', ['exception' => $e]);
+			return self::VERIFICATION_UNVERIFIED;
+		}
+		if (self::crossSigningKey($keys['masterKey'], $account->getMxid(), 'master') === null) {
+			return self::VERIFICATION_NO_CROSS_SIGNING;
+		}
 		$ownKey = $this->getSigningKey($account);
-		return $ownKey !== null && $this->isCrossSigned($account, $client, $account->getDeviceId(), $ownKey);
+		return $ownKey !== null && $this->isCrossSigned($account, $client, $account->getDeviceId(), $ownKey, $keys)
+			? self::VERIFICATION_VERIFIED
+			: self::VERIFICATION_UNVERIFIED;
 	}
 
 	/**
@@ -362,14 +460,15 @@ class CryptoService {
 	 * homeserver could publish its own cross-signing keys otherwise.
 	 *
 	 * @param string $ed25519 Signing key the device is known with, an earlier cross-signed key of the same device id does not count
+	 * @param ?array{device: \stdClass|null, masterKey: \stdClass|null, selfSigningKey: \stdClass|null} $keys Keys of the device that were queried already
 	 */
-	protected function isCrossSigned(Account $account, Client $client, string $deviceId, string $ed25519): bool {
+	protected function isCrossSigned(Account $account, Client $client, string $deviceId, string $ed25519, ?array $keys = null): bool {
 		$pinned = $account->getMasterKey();
 		if ($pinned === null) {
 			return false;
 		}
 		try {
-			$keys = $client->getVerificationKeys($account->getMxid(), $deviceId);
+			$keys ??= $client->getVerificationKeys($account->getMxid(), $deviceId);
 		} catch (MatrixException $e) {
 			$this->logger->info('Cross-signing of ' . $account->getMxid() . ' could not be checked', ['exception' => $e]);
 			return false;
@@ -558,10 +657,11 @@ class CryptoService {
 	 * Ask the other devices of the user for the room keys of events that could not be decrypted
 	 *
 	 * @param list<Event> $events Encrypted events
+	 * @param bool $again Whether sessions that were requested already are requested again, for devices that can answer now
 	 * @return list<array{0: string, 1: string}> Matrix room id and session id of room keys found in the key backup
 	 * @throws MatrixException
 	 */
-	public function requestRoomKeys(Account $account, Client $client, string $roomId, array $events): array {
+	public function requestRoomKeys(Account $account, Client $client, string $roomId, array $events, bool $again = false): array {
 		if (!$this->isAvailable() || $account->getOlmAccount() === null) {
 			return [];
 		}
@@ -584,7 +684,7 @@ class CryptoService {
 				}
 			}
 			$cacheKey = $this->keyRequestCacheKey($account, $roomId, $sessionId);
-			if ($this->keyRequestCache->get($cacheKey) !== null) {
+			if (!$again && $this->keyRequestCache->get($cacheKey) !== null) {
 				// Asked already, the other devices answer when they get the key
 				continue;
 			}
@@ -817,8 +917,8 @@ class CryptoService {
 			}
 
 			$this->pinMasterKey($account, $client, $verification);
-			// The other device just cross-signed us, the cached verified status is stale
-			$this->forgetVerified($account);
+			// The other device just cross-signed this device
+			$this->onVerificationDone($account);
 		} catch (\Throwable $e) {
 			$this->logger->warning('Matrix verification event ' . $type . ' was ignored for ' . $account->getMxid(), ['exception' => $e]);
 		}
@@ -875,12 +975,7 @@ class CryptoService {
 	 * @param array<string, MatrixDevice> $devices
 	 */
 	protected static function matchDevice(array $devices, string $curve25519): ?MatrixDevice {
-		foreach ($devices as $device) {
-			if (hash_equals($device->getCurve25519(), $curve25519)) {
-				return $device;
-			}
-		}
-		return null;
+		return array_find($devices, fn ($device) => hash_equals($device->getCurve25519(), $curve25519));
 	}
 
 	/**
@@ -944,6 +1039,10 @@ class CryptoService {
 				$device->setCurve25519($keys->curve25519);
 				$device->setEd25519($keys->ed25519);
 				$device = $this->deviceMapper->insert($device);
+				if ($mxid === $account->getMxid() && $deviceId !== $account->getDeviceId()) {
+					// A new device of the user may have the keys the others didn't have or didn't provide
+					$this->keyRerequestCache->set((string)$account->getId(), 1, self::KEY_REQUEST_TTL);
+				}
 			}
 			if ($device->getOutdated()) {
 				$device->setOutdated(false);
@@ -1027,11 +1126,53 @@ class CryptoService {
 	 * one session per UNWEDGE_INTERVAL.
 	 */
 	protected function receiveWithheld(Account $account, Client $client, OlmAccount $olm, Event $event): void {
+		$code = $event->content['code'] ?? null;
 		$senderKey = $event->content['sender_key'] ?? null;
-		if (($event->content['code'] ?? null) !== 'm.no_olm' || !is_string($senderKey)) {
+		if ($code === 'm.no_olm' && is_string($senderKey)) {
+			$this->unwedge($account, $client, $olm, $event->sender, $senderKey);
 			return;
 		}
-		$this->unwedge($account, $client, $olm, $event->sender, $senderKey);
+		$roomId = $event->content['room_id'] ?? null;
+		$sessionId = $event->content['session_id'] ?? null;
+		if (!in_array($code, self::WITHHELD_CODES, true) || !is_string($roomId) || !is_string($sessionId)) {
+			return;
+		}
+		// Anyone can send it, so it only counts for messages of the same sender and only changes the placeholder
+		$this->withheldCache->set($this->withheldCacheKey((string)$account->getId(), $roomId, $sessionId), json_encode([
+			'sender' => $event->sender,
+			'code' => $code,
+		], JSON_THROW_ON_ERROR), self::WITHHELD_TTL);
+		$this->receivedWithheld[(string)$account->getId()][] = ['roomId' => $roomId, 'sessionId' => $sessionId, 'sender' => $event->sender, 'code' => $code];
+	}
+
+	/**
+	 * Why the sender of a message withheld its room key
+	 *
+	 * @return ?value-of<self::WITHHELD_CODES>
+	 */
+	public function getWithheldCode(string $accountId, string $roomId, string $sessionId, string $sender): ?string {
+		$cached = $this->withheldCache->get($this->withheldCacheKey($accountId, $roomId, $sessionId));
+		$withheld = is_string($cached) ? json_decode($cached, true, 512, JSON_THROW_ON_ERROR) : null;
+		if (!is_array($withheld) || ($withheld['sender'] ?? null) !== $sender || !in_array($withheld['code'] ?? null, self::WITHHELD_CODES, true)) {
+			return null;
+		}
+		return $withheld['code'];
+	}
+
+	/**
+	 * Room keys withheld in the last sync of the account, to update the placeholders of messages that arrived before
+	 *
+	 * @return list<array{roomId: string, sessionId: string, sender: string, code: string}>
+	 */
+	public function takeReceivedWithheld(Account $account): array {
+		$withheld = $this->receivedWithheld[(string)$account->getId()] ?? [];
+		unset($this->receivedWithheld[(string)$account->getId()]);
+		return $withheld;
+	}
+
+	/** The session is not readable from the cache key, salted with the secret of the instance */
+	protected function withheldCacheKey(string $accountId, string $roomId, string $sessionId): string {
+		return $accountId . '/' . bin2hex($this->crypto->calculateHMAC($roomId . '/' . $sessionId));
 	}
 
 	/** The device is not readable from the cache key, salted with the secret of the instance */

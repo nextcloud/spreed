@@ -349,7 +349,7 @@ class MatrixAccountController extends OCSController {
 		}
 		if ($verification->state === SasVerification::STATE_DONE) {
 			// Their mac had already arrived, confirming finished the verification right away
-			$this->cryptoService->forgetVerified($account);
+			$this->cryptoService->onVerificationDone($account);
 		}
 		return new DataResponse($this->formatVerification($verification));
 	}
