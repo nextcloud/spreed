@@ -655,6 +655,20 @@ describe('LeftSidebar.vue', () => {
 			const newConversationbutton = findNcActionButton(wrapper, 'Create a new conversation')
 			expect(newConversationbutton.exists()).toBeFalsy()
 		})
+		test('lists the Matrix entry below the entries for this Nextcloud', () => {
+			localCapabilities.spreed.config.matrix.enabled = true
+
+			try {
+				const wrapper = mountComponent()
+				const matrixEl = findNcActionButton(wrapper, 'Create or join a Matrix room').element
+				const items = Array.from(matrixEl.parentElement.children)
+				const separatorIndex = items.findIndex((item) => item.getAttribute('role') === 'separator')
+				expect(separatorIndex).toBeGreaterThan(-1)
+				expect(items.indexOf(matrixEl)).toBeGreaterThan(separatorIndex)
+			} finally {
+				localCapabilities.spreed.config.matrix.enabled = false
+			}
+		})
 	})
 
 	test('shows settings when clicking the settings button', async () => {
