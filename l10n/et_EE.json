@@ -2471,6 +2471,7 @@
     "You are not allowed to upload files in this conversation" : "Sul pole õigust siia vestlusesse faile üles laadida",
     "Error while uploading file \"{fileName}\"" : "„{fileName}“ faili üleslaadimisel tekkis viga",
     "Not enough free space to upload file \"{fileName}\"" : "„{fileName}“ faili üleslaadimiseks pole piisavalt vaba ruumi",
+    "You are not allowed to upload file \"{fileName}\"" : "„{fileName}“ faili üleslaadimine pole sul lubatud",
     "You are not allowed to share files" : "Sul pole luba failide jagamiseks",
     "Error while sharing file" : "Viga faili jagamisel",
     "The browser you're using is not fully supported by Nextcloud Talk. Please use the latest version of Mozilla Firefox, Microsoft Edge, Google Chrome, Opera or Apple Safari." : "Sinu kasutatav veebibrausel pole Nextcloud Talki  poolt täies mahus toetatud. palun kasuta järgnevate brauserte viimaseid versioone: Mozilla Firefox, Microsoft Edge, Google Chrome, Opera või Apple Safari.",
