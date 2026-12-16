@@ -2471,6 +2471,7 @@
     "You are not allowed to upload files in this conversation" : "Je mag geen bestanden uploaden in dit gesprek",
     "Error while uploading file \"{fileName}\"" : "Fout bij het uploaden van bestand \"{fileName}\"",
     "Not enough free space to upload file \"{fileName}\"" : "Onvoldoende vrije ruimte om \"{fileName}\" te uploaden",
+    "You are not allowed to upload file \"{fileName}\"" : "Je mag het bestand \"{fileName}\" niet uploaden",
     "You are not allowed to share files" : "Je mag geen bestanden delen",
     "Error while sharing file" : "Fout bij delen bestand",
     "The browser you're using is not fully supported by Nextcloud Talk. Please use the latest version of Mozilla Firefox, Microsoft Edge, Google Chrome, Opera or Apple Safari." : "De browser die je gebruikt, wordt niet volledig ondersteund door Nextcloud Talk. Gebruik de nieuwste versie van Mozilla Firefox, Microsoft Edge, Google Chrome, Opera of Apple Safari.",
