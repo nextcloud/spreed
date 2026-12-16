@@ -10,7 +10,7 @@ import { t } from '@nextcloud/l10n'
 import { computed, toRef } from 'vue'
 import { useStore } from 'vuex'
 import { ATTENDEE, CONVERSATION, MESSAGE } from '../constants.ts'
-import { hasTalkFeature } from '../services/CapabilitiesManager.ts'
+import { getTalkConfig, hasTalkFeature } from '../services/CapabilitiesManager.ts'
 import { useActorStore } from '../stores/actor.ts'
 import { useGuestNameStore } from '../stores/guestName.ts'
 import { ONE_DAY_IN_MS, ONE_HOUR_IN_MS } from '../utils/formattedTime.ts'
@@ -97,9 +97,18 @@ export function useMessageInfo(item: MaybeRef<ChatMessage | undefined> = undefin
 		&& (conversation.value.type === CONVERSATION.TYPE.ONE_TO_ONE
 			|| conversation.value.type === CONVERSATION.TYPE.ONE_TO_ONE_FORMER))
 
+	const canEditAsAuthor = computed(() => isCurrentUserOwnMessage.value || isBotInOneToOne.value)
+	const canEditAsModerator = computed(() => store.getters.isModerator
+		&& !isOneToOneConversation.value
+		&& getTalkConfig(message.value.token, 'chat', 'moderators-edit-messages') !== false)
+
 	const isEditable = computed(() => {
-		if (!hasTalkFeature(message.value.token, 'edit-messages') || !isConversationModifiable.value || isObjectShare.value || message.value.systemMessage
-			|| ((!store.getters.isModerator || isOneToOneConversation.value) && !(isCurrentUserOwnMessage.value || isBotInOneToOne.value))) {
+		if (!hasTalkFeature(message.value.token, 'edit-messages') || !isConversationModifiable.value
+			|| isObjectShare.value || message.value.systemMessage) {
+			return false
+		}
+
+		if (!canEditAsAuthor.value && !canEditAsModerator.value) {
 			return false
 		}
 

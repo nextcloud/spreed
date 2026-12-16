@@ -185,6 +185,7 @@ export const mockedCapabilities: Capabilities = {
 				style: CHAT_STYLE.SPLIT,
 				'matterbridge-enabled': false,
 				'mobile-preload-chat': true,
+				'moderators-edit-messages': true,
 			},
 			conversations: {
 				'can-create': true,

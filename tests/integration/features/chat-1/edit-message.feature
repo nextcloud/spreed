@@ -64,6 +64,19 @@ Feature: chat-1/edit-message
     And user "participant1" edits message "Message 1 - Edit 2" in room "room" to "Message 1 - Edit Too old" with 400
       | error | age |
 
+  Scenario: Moderator can not edit user message when disabled by admin
+    Given the following "spreed" app config is set
+      | moderators_edit_messages | no |
+    Given user "participant1" creates room "room" (v4)
+      | roomType | 2 |
+      | roomName | room |
+    And user "participant1" adds user "participant2" to room "room" with 200 (v4)
+    And user "participant1" sends message "Message 1" to room "room" with 201
+    And user "participant2" sends message "Message 2" to room "room" with 201
+    And user "participant1" edits message "Message 2" in room "room" to "Message 2 - Edit 1" with 403
+    And user "participant1" edits message "Message 1" in room "room" to "Message 1 - Edit 1" with 200
+    And user "participant2" edits message "Message 2" in room "room" to "Message 2 - Edit 1" with 200
+
   Scenario: Editing a caption
     Given user "participant1" creates room "room" (v4)
       | roomType | 3 |
