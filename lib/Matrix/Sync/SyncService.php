@@ -99,6 +99,13 @@ class SyncService {
 					$this->accountMapper->update($account);
 				}
 
+				if ($this->roomSyncService->hasHistoryToLoad($account, RoomSyncService::GAP_STATES)) {
+					$result = $this->roomSyncService->loadHistory($account, $client, min($start + RoomSyncService::GAP_LOAD_SECONDS, $start + $budget), RoomSyncService::GAP_STATES);
+					$stats['rooms'] += $result['rooms'];
+					$stats['messages'] += $result['messages'];
+					$stats['failed'] += $result['failed'];
+				}
+
 				do {
 					$since = $account->getNextBatch() ?? '';
 					$batch = $client->sync($since, (string)$account->getFilterId(), $since !== '' ? $longPoll * 1000 : 0);

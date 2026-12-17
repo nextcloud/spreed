@@ -294,6 +294,34 @@ class SyncServiceTest extends TestCase {
 		self::assertNull($account->getLastError());
 	}
 
+	public function testWaitingGapsAreLoadedBeforeTheSync(): void {
+		$account = $this->account('first');
+		$this->accountMapper->method('acquireLock')->willReturnArgument(0);
+		$this->roomSyncService->method('hasHistoryToLoad')->with($account, RoomSyncService::GAP_STATES)->willReturn(true);
+		$this->client->method('sync')->willReturnCallback(function (): SyncBatch {
+			$this->historyStates[] = ['sync'];
+			return self::batch('second', true);
+		});
+		$this->roomSyncService->method('process')->willReturn(['rooms' => 0, 'messages' => 0, 'failed' => 0]);
+		$this->historyStats = ['rooms' => 1, 'messages' => 1, 'failed' => 0];
+
+		self::assertSame(['batches' => 1, 'rooms' => 2, 'messages' => 2, 'failed' => 0], $this->service->syncAccount($account, 10, 10));
+		// Before the long poll, so an open conversation is unlocked right away
+		self::assertSame([RoomSyncService::GAP_STATES, ['sync'], RoomSyncService::GAP_STATES], $this->historyStates);
+		self::assertSame([1000 + RoomSyncService::GAP_LOAD_SECONDS, 1010], $this->historyDeadlines);
+	}
+
+	public function testWaitingGapsBeforeTheSyncStayWithinTheBudget(): void {
+		$this->accountMapper->method('acquireLock')->willReturnArgument(0);
+		$this->roomSyncService->method('hasHistoryToLoad')->willReturn(true);
+		$this->client->method('sync')->willReturn(self::batch('second', true));
+		$this->roomSyncService->method('process')->willReturn(['rooms' => 0, 'messages' => 0, 'failed' => 0]);
+
+		$this->service->syncAccount($this->account('first'), 2);
+
+		self::assertSame(1002, $this->historyDeadlines[0]);
+	}
+
 	public function testFailedHistoryIsReported(): void {
 		$account = $this->account('first');
 		$this->accountMapper->method('acquireLock')->willReturnArgument(0);
