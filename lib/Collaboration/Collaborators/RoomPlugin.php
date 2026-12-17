@@ -34,6 +34,7 @@ class RoomPlugin implements ISearchPlugin {
 	 */
 	#[\Override]
 	public function search($search, $limit, $offset, ISearchResult $searchResult): bool {
+		/** @psalm-suppress TypeDoesNotContainType */
 		if (!is_string($search) || $search === '') {
 			return false;
 		}
