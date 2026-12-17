@@ -42,8 +42,7 @@ class ManagerTest extends TestCase {
 
 	/**
 	 * Inserted like Manager::createRoom() and createRemoteRoom() do, without their events
-	 */
-	/**
+	 *
 	 * @param ?string $objectType null like rooms of older versions, and every empty string on Oracle
 	 */
 	private function createRoom(string $name, int $type, \DateTime $lastActivity, int $readOnly = Room::READ_WRITE, ?string $remoteServer = null, ?string $objectType = ''): void {
@@ -71,6 +70,7 @@ class ManagerTest extends TestCase {
 		return [
 			'old group' => [Room::TYPE_GROUP, '-10 days', Room::READ_WRITE, null, true],
 			'old public' => [Room::TYPE_PUBLIC, '-10 days', Room::READ_WRITE, null, true],
+			'old group without object type' => [Room::TYPE_GROUP, '-10 days', Room::READ_WRITE, null, true, null],
 			'recent group' => [Room::TYPE_GROUP, '-1 day', Room::READ_WRITE, null, false],
 			'old file conversation' => [Room::TYPE_GROUP, '-10 days', Room::READ_WRITE, null, true, Room::OBJECT_TYPE_FILE],
 
