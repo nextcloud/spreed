@@ -234,7 +234,7 @@ describe('conversationTagsStore', () => {
 		expect(conversationTagsStore.tags[customTagOne.id]).toEqual(collapsedTag)
 	})
 
-	it('reverts collapsed state when syncing it fails', async () => {
+	it('keeps collapsed state locally when syncing it fails', async () => {
 		BrowserStorage.getItem.mockReturnValueOnce(JSON.stringify([customTagOne]))
 		conversationTagsStore = useConversationTagsStore()
 		const error = new Error('collapse failed')
@@ -242,9 +242,11 @@ describe('conversationTagsStore', () => {
 		updateTagCollapsedApi.mockRejectedValue(error)
 
 		await conversationTagsStore.toggleCollapsed(customTagOne.id)
+		await nextTick()
 
 		expect(updateTagCollapsedApi).toHaveBeenCalledWith(customTagOne.id, true)
-		expect(conversationTagsStore.tags[customTagOne.id].collapsed).toBe(false)
+		expect(conversationTagsStore.tags[customTagOne.id].collapsed).toBe(true)
+		expect(getPersistedTags()).toEqual([{ ...customTagOne, collapsed: true }])
 		expect(consoleErrorSpy).toHaveBeenCalledWith('Failed to update collapsed state:', error)
 	})
 
