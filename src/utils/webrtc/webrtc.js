@@ -195,6 +195,28 @@ function userHasStreams(user) {
 
 /**
  * @param {object} signaling The signaling object
+ * @param {object} user The participant to subscribe to
+ * @param {string} sessionId The session id of the participant
+ */
+function requestOfferFromMcuAndRetryUntilReceived(signaling, user, sessionId) {
+	'use strict'
+
+	// TODO(jojo): Already create peer object to avoid duplicate offers.
+	signaling.requestOffer(user, 'video')
+
+	// Clearing the previous delayedConnectionToPeer should not be
+	// needed here, but just in case.
+	clearInterval(delayedConnectionToPeer[sessionId])
+
+	delayedConnectionToPeer[sessionId] = setInterval(function() {
+		console.debug('No offer received for new peer, request offer again', sessionId)
+
+		signaling.requestOffer(user, 'video')
+	}, 10000)
+}
+
+/**
+ * @param {object} signaling The signaling object
  * @param {Array} newUsers Newly added participants
  * @param {Array} disconnectedSessionIds Remove participants
  */
@@ -277,18 +299,7 @@ function usersChanged(signaling, newUsers, disconnectedSessionIds) {
 
 		if (!webrtc.webrtc.getPeers(sessionId, 'video').length) {
 			if (useMcu && userHasStreams(user)) {
-				// TODO(jojo): Already create peer object to avoid duplicate offers.
-				signaling.requestOffer(user, 'video')
-
-				// Clearing the previous delayedConnectionToPeer should not be
-				// needed here, but just in case.
-				clearInterval(delayedConnectionToPeer[user.sessionId])
-
-				delayedConnectionToPeer[user.sessionId] = setInterval(function() {
-					console.debug('No offer received for new peer, request offer again', sessionId)
-
-					signaling.requestOffer(user, 'video')
-				}, 10000)
+				requestOfferFromMcuAndRetryUntilReceived(signaling, user, sessionId)
 			} else if (!useMcu && userHasStreams(selfInCall) && (!userHasStreams(user) || sessionId < currentSessionId)) {
 				// To avoid overloading the user joining a room (who previously called
 				// all the other participants), we decide who calls who by comparing
@@ -430,6 +441,24 @@ function usersInCallChanged(signaling, users) {
 	})
 	if (newUsers.length || disconnectedSessionIds.length) {
 		usersChanged(signaling, newUsers, disconnectedSessionIds)
+	}
+
+	if (signaling.hasFeature('mcu')) {
+		// Participants that had no streams when they were first seen were
+		// skipped. If their streams appear later they are already in
+		// previousUsersInRoom, so usersChanged does not create the missing
+		// subscriber connection; request the offer here instead.
+		Object.keys(userMapping).forEach(function(sessionId) {
+			const user = userMapping[sessionId]
+
+			if (!userHasStreams(user)
+				|| webrtc.webrtc.getPeers(sessionId, 'video').length
+				|| delayedConnectionToPeer[sessionId]) {
+				return
+			}
+
+			requestOfferFromMcuAndRetryUntilReceived(signaling, user, sessionId)
+		})
 	}
 }
 
