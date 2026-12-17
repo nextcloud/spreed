@@ -229,15 +229,15 @@ class MessageSyncServiceTest extends TestCase {
 		$this->chatManager->expects(self::once())
 			->method('sendMessage')
 			->willReturnCallback(function (Room $room, ?Participant $participant, string $actorType, string $actorId, string $message): IComment {
-				self::assertSame('Hi @"matrix/@bob:example.org" and Dave', $message, 'Only members become mentions');
+				self::assertSame('Hi @"matrix/@bob:example.org", @"matrix/@dave:example.org", @"matrix/@erin:example.org" and Mallory', $message, 'Members, former members and others become mentions, invalid IDs stay text');
 				return $this->comment(11);
 			});
 
 		$this->apply([self::event('$message', 'm.room.message', [
 			'msgtype' => 'm.text',
-			'body' => 'Hi Bob and Dave',
+			'body' => 'Hi Bob, Dave, Erin and Mallory',
 			'format' => 'org.matrix.custom.html',
-			'formatted_body' => 'Hi <a href="https://matrix.to/#/@bob:example.org">Bob</a> and <a href="https://matrix.to/#/@dave:example.org">Dave</a>',
+			'formatted_body' => 'Hi <a href="https://matrix.to/#/@bob:example.org">Bob</a>, <a href="https://matrix.to/#/@dave:example.org">Dave</a>, <a href="https://matrix.to/#/@erin:example.org">Erin</a> and <a href="https://matrix.to/#/@mal%22lory:example.org">Mallory</a>',
 		], '@alice:example.org')]);
 	}
 

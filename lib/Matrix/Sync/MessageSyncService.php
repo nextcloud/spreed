@@ -45,6 +45,9 @@ use Psr\Log\LoggerInterface;
  * replies, edits, reactions and redactions
  */
 class MessageSyncService {
+	/** Matrix user IDs the mention parser of the server accepts in `@"matrix/…"` (see `\OC\Comments\Comment::getMentions()`) */
+	private const MENTIONABLE_MATRIX_ID = '/^@[a-z0-9_\-.=\/+]+:[a-z0-9\-.:\[\]]+$/i';
+
 	public function __construct(
 		private readonly ChatManager $chatManager,
 		private readonly ReactionManager $reactionManager,
@@ -530,7 +533,8 @@ class MessageSyncService {
 			$converter = new HtmlToMarkdown();
 			$converter->setPillResolver(static fn (string $mxid): ?string => match (true) {
 				isset($accounts[$mxid]) => '@"' . $accounts[$mxid]->getUserId() . '"',
-				isset($members[$mxid]) => '@"' . Attendee::ACTOR_MATRIX . '/' . $mxid . '"',
+				// Users who are not in the room can be mentioned as well, the server only parses IDs of this form
+				(bool)preg_match(self::MENTIONABLE_MATRIX_ID, $mxid) => '@"' . Attendee::ACTOR_MATRIX . '/' . $mxid . '"',
 				default => null,
 			});
 			$message = $converter->convert($html);
