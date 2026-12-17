@@ -120,6 +120,7 @@ class SendServiceTest extends TestCase {
 		$this->roomMapper = $this->createMock(MatrixRoomMapper::class);
 		$this->roomMapper->method('getById')->with('100')->willReturnCallback(fn (): MatrixRoom => MatrixRoom::fromRow([
 			'id' => '100',
+			'account_id' => '7',
 			'room_id' => 23,
 			'matrix_room_id' => '!room:example.org',
 			'encrypted' => $this->encrypted,
@@ -427,6 +428,16 @@ class SendServiceTest extends TestCase {
 
 		$this->expectExceptionObject(new SendException('account', 403));
 		$this->service->sendMessage($this->room, $this->participant, 'Hi', null, '', false);
+	}
+
+	public function testOtherAccountIsRefused(): void {
+		$bob = $this->createMock(Participant::class);
+		$bob->method('getAttendee')->willReturn(Attendee::fromRow(['actor_type' => Attendee::ACTOR_USERS, 'actor_id' => 'bob']));
+		$this->chatManager->expects(self::never())->method('sendMessage');
+
+		// Bob's account did not join the Matrix room of this conversation
+		$this->expectExceptionObject(new SendException('account', 403));
+		$this->service->sendMessage($this->room, $bob, 'Hi', null, '', false);
 	}
 
 	public function testServerErrorsAreRetried(): void {

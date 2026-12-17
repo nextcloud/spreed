@@ -201,6 +201,36 @@ class AccountServiceTest extends TestCase {
 		], json_decode((string)$this->requests[0]->getBody(), true));
 	}
 
+	public static function dataLinkOfWrongUser(): array {
+		return [
+			'other server' => ['@bob:other.org'],
+			'no user id' => [''],
+		];
+	}
+
+	#[DataProvider('dataLinkOfWrongUser')]
+	public function testLinkOfWrongUser(string $userId): void {
+		$this->allowLinking();
+		$this->homeserver();
+		$this->responses['POST /_matrix/client/v3/login'] = $this->json(200, [
+			'user_id' => $userId,
+			'access_token' => 'syt_other',
+			'device_id' => 'OTHER',
+		]);
+		$this->responses['POST /_matrix/client/v3/logout'] = $this->json(200, []);
+		$this->mapper->expects(self::never())->method('insert');
+
+		try {
+			$this->service->link($this->user, '42', 'bob', 'secret');
+			self::fail('Expected exception');
+		} catch (\InvalidArgumentException $e) {
+			self::assertSame('user', $e->getMessage());
+		}
+		self::assertCount(2, $this->requests);
+		self::assertSame('/_matrix/client/v3/logout', $this->requests[1]->getUri()->getPath());
+		self::assertSame('Bearer syt_other', $this->requests[1]->getHeaderLine('Authorization'));
+	}
+
 	public function testLinkNotAllowed(): void {
 		$this->config->method('canLinkMatrixAccount')->willReturn(false);
 		$this->mapper->expects(self::never())->method('insert');
@@ -401,6 +431,20 @@ class AccountServiceTest extends TestCase {
 		self::assertSame('Bearer syt_other', $this->requests[1]->getHeaderLine('Authorization'));
 	}
 
+	public function testReloginWithoutUserId(): void {
+		$this->config->method('canLinkMatrixAccount')->willReturn(true);
+		$this->homeserver();
+		$this->responses['POST /_matrix/client/v3/login'] = $this->json(200, [
+			'access_token' => 'syt_new',
+			'device_id' => 'DEVICE',
+		]);
+		$this->responses['POST /_matrix/client/v3/logout'] = $this->json(200, []);
+		$this->mapper->expects(self::never())->method('update');
+
+		$this->expectExceptionObject(new \InvalidArgumentException('user'));
+		$this->service->relogin($this->user, $this->account(Account::STATUS_TOKEN_INVALID), 'secret');
+	}
+
 	public function testReloginNotAllowed(): void {
 		$this->config->method('canLinkMatrixAccount')->willReturn(false);
 
@@ -572,6 +616,28 @@ class AccountServiceTest extends TestCase {
 		self::assertFalse($this->service->checkConnection($account));
 		self::assertSame(Account::STATUS_TOKEN_INVALID, $account->getStatus());
 		self::assertSame('Access token has expired', $account->getLastError());
+		self::assertSame('', $account->getAccessToken());
+	}
+
+	public static function dataCheckConnectionOfOtherUser(): array {
+		return [
+			'other user' => ['@mallory:example.org'],
+			'other case' => ['@Bob:example.org'],
+			'no user id' => [null],
+		];
+	}
+
+	#[DataProvider('dataCheckConnectionOfOtherUser')]
+	public function testCheckConnectionOfOtherUser(?string $userId): void {
+		$this->homeserver();
+		$this->responses['GET /_matrix/client/v3/account/whoami'] = $this->json(200, $userId === null ? [] : ['user_id' => $userId]);
+		$this->notification->expects(self::once())->method('setSubject')->with('matrix_relogin', ['mxid' => '@bob:example.org'])->willReturnSelf();
+		$this->notificationManager->expects(self::once())->method('notify')->with($this->notification);
+		$account = $this->account();
+
+		self::assertFalse($this->service->checkConnection($account));
+		self::assertSame(Account::STATUS_TOKEN_INVALID, $account->getStatus());
+		self::assertSame('The access token is not valid for this Matrix account', $account->getLastError());
 		self::assertSame('', $account->getAccessToken());
 	}
 

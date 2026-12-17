@@ -97,8 +97,12 @@ class AccountService {
 
 		$client = $this->clientFactory->forHomeserver($homeserver);
 		$login = $client->loginWithPassword(Identifier::localpart($mxid), $password, $this->getDeviceName());
+		if ($login->userId === '' || !$this->belongsToHomeserver($login->userId, $homeserver)) {
+			$this->logoutQuietly($client, $login->accessToken, $login->userId);
+			throw new \InvalidArgumentException('user');
+		}
 
-		$account = $this->insertAccount($user, $homeserver, $client, $login->userId !== '' ? $login->userId : $mxid, $login);
+		$account = $this->insertAccount($user, $homeserver, $client, $login->userId, $login);
 		$this->cryptoService->initDevice($account, $client->withAccessToken($login->accessToken));
 		return $account;
 	}
@@ -202,7 +206,7 @@ class AccountService {
 
 		$client = $this->clientFactory->forHomeserver($homeserver);
 		$login = $client->loginWithPassword(Identifier::localpart($account->getMxid()), $password, $this->getDeviceName(), $account->getDeviceId());
-		return $this->applyRelogin($account, $client, $login, false);
+		return $this->applyRelogin($account, $client, $login);
 	}
 
 	/**
@@ -217,7 +221,7 @@ class AccountService {
 
 		$client = $this->clientFactory->forHomeserver($homeserver);
 		$login = $client->loginWithToken($loginToken, $this->getDeviceName(), $account->getDeviceId());
-		return $this->applyRelogin($account, $client, $login, true);
+		return $this->applyRelogin($account, $client, $login);
 	}
 
 	/**
@@ -231,14 +235,10 @@ class AccountService {
 	}
 
 	/**
-	 * @param bool $requireUserId Whether the homeserver has to name the user, a single sign-on can log in any user
 	 * @throws \InvalidArgumentException 'user' when the login belongs to another Matrix user
 	 */
-	private function applyRelogin(Account $account, Client $client, LoginResult $login, bool $requireUserId): Account {
-		$mismatch = $login->userId === ''
-			? $requireUserId
-			: strcasecmp($login->userId, $account->getMxid()) !== 0;
-		if ($mismatch) {
+	private function applyRelogin(Account $account, Client $client, LoginResult $login): Account {
+		if ($login->userId === '' || strcasecmp($login->userId, $account->getMxid()) !== 0) {
 			$this->logoutQuietly($client, $login->accessToken, $login->userId);
 			throw new \InvalidArgumentException('user');
 		}
@@ -282,7 +282,13 @@ class AccountService {
 		}
 
 		try {
-			$this->getClient($account, 10)->whoami();
+			$userId = $this->getClient($account, 10)->whoami();
+			if ($userId !== $account->getMxid()) {
+				// The details are for the administrator, the user only needs to log in again
+				$this->logger->warning('Matrix access token of ' . $account->getMxid() . ' belongs to ' . ($userId !== '' ? $userId : 'no user') . ', a new login is needed');
+				$this->markTokenInvalid($account, 'The access token is not valid for this Matrix account');
+				return false;
+			}
 			$connected = true;
 		} catch (UnknownTokenException $e) {
 			$this->markTokenInvalid($account, $e->getMessage());
