@@ -5,7 +5,7 @@
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { ref } from 'vue'
+import { h, ref } from 'vue'
 import { useStore } from 'vuex'
 
 const mocks = vi.hoisted(() => ({
@@ -36,6 +36,7 @@ describe('useGetMessages', () => {
 	let chatStore
 	let EventBus
 	let dispatchMock
+	let getMessagesContext
 
 	const TOKEN = 'room-token'
 
@@ -50,11 +51,17 @@ describe('useGetMessages', () => {
 		const { useChatStore } = await import('../../stores/chat.ts')
 		chatStore = useChatStore(pinia)
 		EventBus = (await import('../../services/EventBus.ts')).EventBus
-		const { useGetMessagesProvider } = await import('../useGetMessages.ts')
+		const { useGetMessagesProvider, useGetMessages } = await import('../useGetMessages.ts')
+		const GetMessagesConsumer = {
+			setup() {
+				getMessagesContext = useGetMessages()
+				return () => null
+			},
+		}
 		wrapper = mount({
 			setup() {
 				useGetMessagesProvider()
-				return () => null
+				return () => h(GetMessagesConsumer)
 			},
 		}, {
 			global: {
@@ -165,5 +172,80 @@ describe('useGetMessages', () => {
 			lastKnownMessageId: 41,
 			includeLastKnown: false,
 		}))
+	})
+
+	test('does not store cursor 0 when the first forward poll fails with no known messages', async () => {
+		useStore.mockReturnValue({
+			dispatch: dispatchMock,
+			getters: {
+				conversation: () => ({ token: TOKEN, lastReadMessage: 0, lastMessage: undefined }),
+				findParticipant: () => ({ attendeeId: 'attendee-1' }),
+				isInLobby: false,
+				message: () => undefined,
+			},
+		})
+		dispatchMock.mockImplementation(async (action) => {
+			if (action === 'pollNewMessages') {
+				throw new Error('Network Error')
+			}
+			return { data: { ocs: { data: [] } } }
+		})
+
+		await mountGetMessages()
+
+		EventBus.emit('signaling-supported-features', ['chat-relay'])
+		await flushPromises()
+
+		expect(dispatchMock).toHaveBeenCalledWith('pollNewMessages', expect.objectContaining({
+			token: TOKEN,
+			lastKnownMessageId: 0,
+		}))
+		expect(chatStore.getLastServerResponseId(TOKEN)).toBeUndefined()
+	})
+
+	test('does not poll the new conversation before its context is loaded after switching', async () => {
+		dispatchMock.mockImplementation(async (action, payload) => {
+			if (action === 'getMessageContext' && payload.token === 'other-token') {
+				return new Promise(() => {})
+			}
+			return { data: { ocs: { data: [] } } }
+		})
+
+		await mountGetMessages()
+
+		mocks.token.current.value = 'other-token'
+		await flushPromises()
+
+		EventBus.emit('signaling-supported-features', ['chat-relay'])
+		await flushPromises()
+
+		expect(dispatchMock).not.toHaveBeenCalledWith('pollNewMessages', expect.anything())
+	})
+
+	test('does not poll the new conversation when the old context request is canceled by switching', async () => {
+		let rejectOldContext
+		dispatchMock.mockImplementation(async (action, payload) => {
+			if (action === 'getMessageContext' && payload.token === TOKEN) {
+				return new Promise((resolve, reject) => {
+					rejectOldContext = reject
+				})
+			}
+			if (action === 'getMessageContext' && payload.token === 'other-token') {
+				rejectOldContext(Object.assign(new Error('canceled'), { __CANCEL__: true }))
+				return new Promise(() => {})
+			}
+			return { data: { ocs: { data: [] } } }
+		})
+
+		await mountGetMessages()
+
+		mocks.token.current.value = 'other-token'
+		await flushPromises()
+
+		EventBus.emit('signaling-supported-features', ['chat-relay'])
+		await flushPromises()
+
+		expect(dispatchMock).not.toHaveBeenCalledWith('pollNewMessages', expect.anything())
+		expect(getMessagesContext.isInitialisingMessages.value).toBe(true)
 	})
 })

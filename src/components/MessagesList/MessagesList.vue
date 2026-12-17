@@ -344,9 +344,12 @@ export default {
 		async showScheduledMessages(newValue) {
 			if (newValue) {
 				// Show loading placeholder while fetching for the first time
-				this.isInitialisingMessages = this.chatExtrasStore.scheduledMessages[this.token] === undefined
-				await this.chatExtrasStore.fetchScheduledMessages(this.token)
-				this.isInitialisingMessages = false
+				const token = this.token
+				this.isInitialisingMessages = this.chatExtrasStore.scheduledMessages[token] === undefined
+				await this.chatExtrasStore.fetchScheduledMessages(token)
+				if (token === this.token) {
+					this.isInitialisingMessages = false
+				}
 			}
 		},
 
