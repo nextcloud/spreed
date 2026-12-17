@@ -162,6 +162,8 @@ class MessageSyncServiceTest extends TestCase {
 	private function apply(array $timeline, bool $silent = false, bool $skipFailingEvents = false): int {
 		$members = [
 			'@bob:example.org' => MatrixMember::fromRow(['mxid' => '@bob:example.org', 'membership' => 'join', 'display_name' => 'Bob']),
+			// Left before the conversation was mirrored, so no participant
+			'@dave:example.org' => MatrixMember::fromRow(['mxid' => '@dave:example.org', 'membership' => 'leave', 'display_name' => 'Dave']),
 		];
 		$accounts = [
 			'@alice:example.org' => Account::fromRow(['id' => '7', 'user_id' => 'alice', 'mxid' => '@alice:example.org']),
@@ -709,6 +711,54 @@ class MessageSyncServiceTest extends TestCase {
 			->willReturn($this->comment(12, ChatManager::VERB_SYSTEM));
 
 		$this->apply([self::event('$redaction', 'm.room.redaction', [], '@bob:example.org', '$original')]);
+	}
+
+	public function testEditOfFormerMember(): void {
+		$original = $this->comment(11, ChatManager::VERB_MESSAGE, Attendee::ACTOR_MATRIX, '@dave:example.org');
+		$this->mapped('$original', 11, '@dave:example.org');
+		$this->chatManager->expects(self::once())
+			->method('editMessage')
+			->with($this->room, $original, self::callback(static fn (Participant $participant): bool => $participant->getAttendee()->getActorType() === Attendee::ACTOR_MATRIX
+				&& $participant->getAttendee()->getActorId() === '@dave:example.org'
+				&& !$participant->hasModeratorPermissions(false)), self::anything(), 'Fixed')
+			->willReturn($this->comment(12, ChatManager::VERB_SYSTEM));
+
+		$this->apply([self::event('$edit', 'm.room.message', [
+			'msgtype' => 'm.text',
+			'body' => '* Fixed',
+			'm.new_content' => ['msgtype' => 'm.text', 'body' => 'Fixed'],
+			'm.relates_to' => ['rel_type' => 'm.replace', 'event_id' => '$original'],
+		], '@dave:example.org')]);
+	}
+
+	public function testRedactionByFormerMember(): void {
+		$original = $this->comment(11, ChatManager::VERB_MESSAGE, Attendee::ACTOR_MATRIX, '@dave:example.org');
+		$this->mapped('$original', 11, '@dave:example.org');
+		$this->chatManager->expects(self::once())
+			->method('deleteMessage')
+			->with($this->room, $original, self::callback(static fn (Participant $participant): bool => $participant->getAttendee()->getActorId() === '@dave:example.org'), self::anything())
+			->willReturn($this->comment(12, ChatManager::VERB_SYSTEM));
+
+		$this->apply([self::event('$redaction', 'm.room.redaction', [], '@dave:example.org', '$original')]);
+	}
+
+	public function testReactionsOfFormerMemberUseTheMatrixName(): void {
+		$this->comment(11);
+		$this->mapped('$original', 11);
+		$this->comment(13, ChatManager::VERB_REACTION, Attendee::ACTOR_MATRIX, '@dave:example.org', '🎉', 11);
+		$this->mapped('$old', 13, '@dave:example.org', 'm.reaction');
+		$this->reactionManager->expects(self::once())
+			->method('addReactionMessage')
+			->with($this->room, Attendee::ACTOR_MATRIX, '@dave:example.org', 'Dave', 11, '👍')
+			->willReturn($this->comment(12, ChatManager::VERB_REACTION));
+		$this->reactionManager->expects(self::once())
+			->method('deleteReactionMessage')
+			->with($this->room, Attendee::ACTOR_MATRIX, '@dave:example.org', 'Dave', 11, '🎉');
+
+		$this->apply([
+			self::event('$reaction', 'm.reaction', ['m.relates_to' => ['rel_type' => 'm.annotation', 'event_id' => '$original', 'key' => '👍']], '@dave:example.org'),
+			self::event('$redaction', 'm.room.redaction', [], '@dave:example.org', '$old'),
+		]);
 	}
 
 	public function testEventsOfOtherRoomsAreNotReferenced(): void {
