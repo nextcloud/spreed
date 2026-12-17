@@ -46,6 +46,13 @@ describe('TopBar.vue', () => {
 	}
 
 	/**
+	 * @param {string} sessionId Signaling session id
+	 */
+	function lowerHand(sessionId) {
+		activityStore.setParticipantHandRaised({ sessionId, raisedHand: { state: false, timestamp: Date.now() } })
+	}
+
+	/**
 	 * @return {Promise<import('@vue/test-utils').VueWrapper>}
 	 */
 	async function mountTopBar() {
@@ -75,7 +82,7 @@ describe('TopBar.vue', () => {
 	}
 
 	const findButton = (wrapper) => wrapper.find('.top-bar__participants-button')
-	const findBadge = (wrapper) => wrapper.find('.top-bar__raised-hands-badge')
+	const findBadge = (wrapper) => wrapper.find('.raised-hands-counter')
 
 	beforeEach(async () => {
 		setActivePinia(createPinia())
@@ -115,8 +122,19 @@ describe('TopBar.vue', () => {
 		const wrapper = await mountTopBar()
 
 		expect(findBadge(wrapper).text()).toBe('1')
-		expect(findButton(wrapper).find('.button-vue__text').text()).toBe('2')
+		expect(findButton(wrapper).text()).toMatch(/^1\s+2$/)
 		expect(findButton(wrapper).attributes('aria-label')).toBe('2 participants in call, 1 raised hand')
+	})
+
+	test('shows only raised hands in one-to-one calls', async () => {
+		store.getters.conversation().type = CONVERSATION.TYPE.ONE_TO_ONE
+		raiseHand('session-1')
+
+		const wrapper = await mountTopBar()
+
+		expect(findBadge(wrapper).text()).toBe('1')
+		expect(findButton(wrapper).text()).toBe('1')
+		expect(findButton(wrapper).attributes('aria-label')).toBe('Add participants to this call')
 	})
 
 	test('counts participants, not sessions', async () => {
@@ -129,5 +147,24 @@ describe('TopBar.vue', () => {
 		const wrapper = await mountTopBar()
 
 		expect(findBadge(wrapper).text()).toBe('3')
+	})
+
+	test('does not wave for the first hand after all hands were lowered', async () => {
+		raiseHand('session-1')
+		const wrapper = await mountTopBar()
+
+		raiseHand('session-2')
+		await flushPromises()
+		expect(wrapper.find('.raised-hands-counter__icon--waving').exists()).toBe(true)
+
+		// All hands are lowered before the animation ends
+		lowerHand('session-1')
+		lowerHand('session-2')
+		await flushPromises()
+		raiseHand('session-1')
+		await flushPromises()
+
+		expect(findBadge(wrapper).text()).toBe('1')
+		expect(wrapper.find('.raised-hands-counter__icon--waving').exists()).toBe(false)
 	})
 })
