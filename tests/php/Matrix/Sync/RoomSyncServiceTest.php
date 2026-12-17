@@ -1375,6 +1375,15 @@ class RoomSyncServiceTest extends TestCase {
 		self::assertSame(1000 + RoomSyncService::getRetryDelay(2), $first->getHistoryRetryAt());
 	}
 
+	public function testHasHistoryToLoad(): void {
+		$this->roomMapper->expects(self::once())
+			->method('getLoadingHistory')
+			->with('7', RoomSyncService::GAP_STATES, 0, 1)
+			->willReturn([$this->loadingRoom(MatrixRoom::HISTORY_GAP, 't1')]);
+
+		self::assertTrue($this->service->hasHistoryToLoad($this->account(), RoomSyncService::GAP_STATES));
+	}
+
 	public function testHandedOverHistoryIsFinishedByTheSync(): void {
 		$matrixRoom = $this->loadingRoom(MatrixRoom::HISTORY_GAP, 't2');
 		$this->roomMapper->expects(self::once())

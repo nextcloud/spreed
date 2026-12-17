@@ -355,6 +355,31 @@ class SyncServiceTest extends TestCase {
 		self::assertSame([RoomSyncService::IMPORT_STATES], $this->historyStates);
 	}
 
+	public function testHandedOverHistoryIsFinishedWhileNoSyncRuns(): void {
+		$account = $this->account('first');
+		$this->roomSyncService->method('hasHistoryToLoad')->with($account, RoomSyncService::GAP_STATES)->willReturn(true);
+		$this->accountMapper->expects(self::once())
+			->method('acquireLock')
+			->with($account, 1000, 1000 + RoomSyncService::GAP_LOAD_SECONDS + SyncService::LOCK_SECONDS)
+			->willReturnArgument(0);
+		$this->accountMapper->expects(self::once())->method('releaseLock')->with($account);
+		$this->historyStats = ['rooms' => 1, 'messages' => 2, 'failed' => 0];
+
+		self::assertSame(['rooms' => 2, 'messages' => 4, 'failed' => 0], $this->service->importHistory($account, 10));
+		self::assertSame([RoomSyncService::IMPORT_STATES, RoomSyncService::GAP_STATES], $this->historyStates);
+		self::assertSame([1010, 1000 + RoomSyncService::GAP_LOAD_SECONDS], $this->historyDeadlines);
+	}
+
+	public function testHandedOverHistoryIsLeftToTheRunningSync(): void {
+		$this->roomSyncService->method('hasHistoryToLoad')->willReturn(true);
+		$this->accountMapper->method('acquireLock')->willReturn(null);
+		$this->accountMapper->expects(self::never())->method('releaseLock');
+
+		$this->service->importHistory($this->account('first'), 10);
+
+		self::assertSame([RoomSyncService::IMPORT_STATES], $this->historyStates);
+	}
+
 	public function testFailedHistoryImportIsReported(): void {
 		$account = $this->account('first');
 		$this->historyStats = ['rooms' => 0, 'messages' => 0, 'failed' => 1];

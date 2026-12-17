@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\Talk\Matrix\Sync;
 
+use OCA\Talk\Matrix\Client\Client;
 use OCA\Talk\Matrix\Client\Exception\MatrixException;
 use OCA\Talk\Matrix\Client\Exception\UnknownTokenException;
 use OCA\Talk\Matrix\Model\Account;
@@ -189,13 +190,45 @@ class SyncService {
 				$account->setLastError($result['failed'] . ' rooms failed to load their history, see the log');
 				$this->accountMapper->update($account);
 			}
-			return $result;
+			$gaps = $this->loadGapsWhileNoSyncRuns($account, $client);
+			return [
+				'rooms' => $result['rooms'] + $gaps['rooms'],
+				'messages' => $result['messages'] + $gaps['messages'],
+				'failed' => $result['failed'] + $gaps['failed'],
+			];
 		} catch (UnknownTokenException $e) {
 			$this->accountService->markTokenInvalid($account, $e->getMessage());
 		} catch (\Throwable $e) {
 			$this->logger->error('Matrix history import failed for ' . $account->getMxid(), ['exception' => $e]);
 		}
 		return null;
+	}
+
+	/**
+	 * Imports that reached the newest event left the rest to the sync as a gap. When no
+	 * sync runs, it is loaded right away under the sync lock, so the conversation is
+	 * unlocked without waiting for the next sync with time to spare. Otherwise the
+	 * running sync loads it.
+	 *
+	 * @return array{rooms: int, messages: int, failed: int}
+	 * @throws UnknownTokenException
+	 * @throws DoesNotExistException when the account was removed meanwhile
+	 */
+	protected function loadGapsWhileNoSyncRuns(Account $account, Client $client): array {
+		$none = ['rooms' => 0, 'messages' => 0, 'failed' => 0];
+		if (!$this->roomSyncService->hasHistoryToLoad($account, RoomSyncService::GAP_STATES)) {
+			return $none;
+		}
+		$now = $this->timeFactory->getTime();
+		$locked = $this->accountMapper->acquireLock($account, $now, $now + RoomSyncService::GAP_LOAD_SECONDS + self::LOCK_SECONDS);
+		if ($locked === null) {
+			return $none;
+		}
+		try {
+			return $this->roomSyncService->loadHistory($locked, $client, $now + RoomSyncService::GAP_LOAD_SECONDS, RoomSyncService::GAP_STATES);
+		} finally {
+			$this->accountMapper->releaseLock($locked);
+		}
 	}
 
 	/**

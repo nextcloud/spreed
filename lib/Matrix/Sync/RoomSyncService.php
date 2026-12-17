@@ -593,6 +593,15 @@ class RoomSyncService {
 	}
 
 	/**
+	 * Whether rooms of the account are due to load events of their history
+	 *
+	 * @param list<int> $states {@see self::IMPORT_STATES} or {@see self::GAP_STATES}
+	 */
+	public function hasHistoryToLoad(Account $account, array $states): bool {
+		return $this->roomMapper->getLoadingHistory((string)$account->getId(), $states, $this->timeFactory->getTime(), 1) !== [];
+	}
+
+	/**
 	 * Load the history of rooms oldest first, page by page, until the
 	 * newest event is reached or the deadline passed. The start of the
 	 * history of a new conversation is searched backwards first. The position
