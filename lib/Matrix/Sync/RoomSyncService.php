@@ -71,6 +71,8 @@ class RoomSyncService {
 	public const FAILED_ROOMS_PER_RUN = 5;
 	/** Events loaded with one request while loading the history */
 	public const HISTORY_PAGE_SIZE = 100;
+	/** Times the homeserver is asked again when the history ends before the creation of the room, about two hours */
+	public const HISTORY_SEEK_RETRIES = 6;
 	/** Rooms whose history is loaded in one run at most */
 	public const HISTORY_ROOMS_PER_RUN = 10;
 	/** Seconds a gap is loaded right away, so small gaps don't lock the conversation */
@@ -431,8 +433,8 @@ class RoomSyncService {
 		$description = mb_substr($state->topic ?? '', 0, Room::DESCRIPTION_MAXIMUM_LENGTH);
 		if ($room === null) {
 			// Messages are ordered by their id, so the history is loaded oldest first before new events are mirrored
-			$matrixRoom->setHistoryState(MatrixRoom::HISTORY_IMPORT);
-			$matrixRoom->setHistoryToken($this->getHistoryStart($client, $matrixRoom, $state));
+			$matrixRoom->setHistoryState(MatrixRoom::HISTORY_SEEK);
+			$matrixRoom->setHistoryToken(null);
 			$matrixRoom->setHistoryAttempts(0);
 			$matrixRoom->setHistoryRetryAt(0);
 		}
@@ -488,26 +490,6 @@ class RoomSyncService {
 		}
 		$this->applyReadReceipts($room, $matrixRoom, $joined->readReceipts, $accounts);
 		return $messages;
-	}
-
-	/**
-	 * @throws MatrixException
-	 */
-	protected function getHistoryStart(Client $client, MatrixRoom $matrixRoom, RoomState $state): ?string {
-		if ($state->createEventId === '') {
-			return null;
-		}
-		try {
-			return $client->getTokenBefore($matrixRoom->getMatrixRoomId(), $state->createEventId);
-		} catch (UnknownTokenException $e) {
-			throw $e;
-		} catch (MatrixException $e) {
-			if (!in_array($e->getHttpStatus(), [403, 404], true)) {
-				throw $e;
-			}
-			// The creation is not visible to the user, the history starts later
-			return null;
-		}
 	}
 
 	/**
@@ -601,8 +583,9 @@ class RoomSyncService {
 
 	/**
 	 * Load the history of rooms oldest first, page by page, until the
-	 * newest event is reached or the deadline passed. The position is kept
-	 * after every page, so a later run continues there.
+	 * newest event is reached or the deadline passed. The start of the
+	 * history of a new conversation is searched backwards first. The position
+	 * is kept after every page, so a later run continues there.
 	 *
 	 * @return array{rooms: int, messages: int, failed: int}
 	 * @throws UnknownTokenException
@@ -649,12 +632,22 @@ class RoomSyncService {
 		}
 		$members = $this->memberMapper->getForRoom((string)$matrixRoom->getId());
 		$accounts = [$account->getMxid() => $account];
-		$import = $matrixRoom->getHistoryState() === MatrixRoom::HISTORY_IMPORT;
-		$skipFailingEvents = $matrixRoom->getHistoryAttempts() >= self::FAILED_ROOM_SKIP_EVENTS_AFTER;
-
 		$messages = 0;
 		do {
+			if ($matrixRoom->getHistoryState() === MatrixRoom::HISTORY_SEEK) {
+				$found = $this->seekHistoryStart($account, $client, $room, $matrixRoom, $members, $accounts);
+				if ($found === null) {
+					return $messages;
+				}
+				$messages += $found;
+				continue;
+			}
+			$import = $matrixRoom->getHistoryState() === MatrixRoom::HISTORY_IMPORT;
+			// The search resets the attempts, waiting for the homeserver is no failure of the events
+			$skipFailingEvents = $matrixRoom->getHistoryAttempts() >= self::FAILED_ROOM_SKIP_EVENTS_AFTER;
 			$page = $client->getMessages($matrixRoom->getMatrixRoomId(), $matrixRoom->getHistoryToken(), self::HISTORY_PAGE_SIZE, true);
+			$this->logger->debug('History page of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' for ' . $account->getMxid() . ' from ' . ($matrixRoom->getHistoryToken() ?? 'the start')
+				. ': ' . count($page['events']) . ' events, last ' . ($page['events'] === [] ? 'none' : $page['events'][count($page['events']) - 1]->eventId) . ', end ' . ($page['end'] ?? 'none'));
 			$messages += $this->applyTimeline($account, $client, $room, $matrixRoom, $page['events'], $members, $accounts, $import, $skipFailingEvents);
 			if ($import) {
 				$this->markRead($room, $account);
@@ -669,6 +662,59 @@ class RoomSyncService {
 			$matrixRoom->setHistoryAttempts(0);
 			$this->roomMapper->update($matrixRoom);
 		} while ($this->timeFactory->getTime() < $deadline);
+		return $messages;
+	}
+
+	/**
+	 * Go back one page from the newest event. The events are only loaded so the
+	 * homeserver fetches the ones it does not have yet from other servers, they
+	 * are mirrored oldest first afterwards. Paginating forwards from the start
+	 * of the room instead only returns the events the homeserver already has.
+	 *
+	 * Only the creation of the room is certainly the start: homeservers also
+	 * return no further page when they could not fetch older events from other
+	 * servers, so they are asked again later. When the history is only visible
+	 * since joining or being invited, it ends before the creation anyway.
+	 *
+	 * @param array<string, MatrixMember> $members
+	 * @param array<string, Account> $accounts
+	 * @return ?int Number of new messages, null when the homeserver is asked again later
+	 * @throws MatrixException
+	 */
+	protected function seekHistoryStart(Account $account, Client $client, Room $room, MatrixRoom $matrixRoom, array $members, array $accounts): ?int {
+		$token = $matrixRoom->getHistoryToken();
+		$page = $client->getMessages($matrixRoom->getMatrixRoomId(), $token, self::HISTORY_PAGE_SIZE);
+		$this->logger->debug('History search of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' for ' . $account->getMxid() . ' from ' . ($token ?? 'the newest event')
+			. ': ' . count($page['events']) . ' events, oldest ' . ($page['events'] === [] ? 'none' : $page['events'][count($page['events']) - 1]->eventId) . ', end ' . ($page['end'] ?? 'none'));
+		$created = array_filter($page['events'], static fn (Event $event): bool => $event->type === 'm.room.create' && $event->stateKey === '') !== [];
+		if (!$created && $page['end'] !== null && $page['end'] !== $token) {
+			$matrixRoom->setHistoryToken($page['end']);
+			$matrixRoom->setHistoryAttempts(0);
+			$this->roomMapper->update($matrixRoom);
+			return 0;
+		}
+
+		$attempts = $matrixRoom->getHistoryAttempts();
+		if (!$created && $attempts < self::HISTORY_SEEK_RETRIES
+			&& !in_array($client->getHistoryVisibility($matrixRoom->getMatrixRoomId()), ['invited', 'joined'], true)) {
+			$matrixRoom->setHistoryAttempts($attempts + 1);
+			$matrixRoom->setHistoryRetryAt($this->timeFactory->getTime() + self::getRetryDelay($attempts + 1));
+			$this->roomMapper->update($matrixRoom);
+			$this->logger->debug('History of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' ends before its creation for ' . $account->getMxid() . ', the homeserver is asked again later');
+			return null;
+		}
+
+		// The events of this page are the oldest. The end of the previous page is the
+		// position before its oldest event, the import continues there after them.
+		$messages = $page['events'] === [] ? 0 : $this->applyTimeline($account, $client, $room, $matrixRoom, array_reverse($page['events']), $members, $accounts, true,
+			$attempts >= self::HISTORY_SEEK_RETRIES + self::FAILED_ROOM_SKIP_EVENTS_AFTER);
+		$this->markRead($room, $account);
+		$matrixRoom->setHistoryState(MatrixRoom::HISTORY_IMPORT);
+		$matrixRoom->setHistoryAttempts(0);
+		$matrixRoom->setHistoryRetryAt(0);
+		$this->roomMapper->update($matrixRoom);
+		$this->logger->debug('Start of the history of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' is found for ' . $account->getMxid()
+			. ($created ? ' at its creation' : ' without its creation') . ', the import continues from ' . ($token ?? 'the start'));
 		return $messages;
 	}
 

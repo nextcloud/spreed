@@ -77,6 +77,11 @@ class MatrixRoom extends SnowflakeAwareEntity {
 	public const HISTORY_IMPORT = 1;
 	/** The events the sync skipped are loaded, like new events */
 	public const HISTORY_GAP = 2;
+	/**
+	 * The start of the history of a new conversation is searched backwards before it is
+	 * loaded, homeservers only fetch the older events of other servers when paginating backwards
+	 */
+	public const HISTORY_SEEK = 3;
 
 	/** Id of the linked account the room is mirrored for */
 	protected string $accountId = '';

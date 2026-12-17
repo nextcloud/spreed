@@ -399,17 +399,6 @@ class Client {
 	}
 
 	/**
-	 * @return ?string null when the homeserver has no token
-	 * @throws MatrixException
-	 */
-	public function getTokenBefore(string $roomId, string $eventId): ?string {
-		$response = $this->transport->get(self::PREFIX . '/rooms/' . rawurlencode($roomId) . '/context/' . rawurlencode($eventId), [
-			'limit' => 0,
-		]);
-		return is_string($response['start'] ?? null) && $response['start'] !== '' ? $response['start'] : null;
-	}
-
-	/**
 	 * Pagination token to load the events after an event with getMessages()
 	 *
 	 * @return ?string null when the homeserver has no token
@@ -420,6 +409,24 @@ class Client {
 			'limit' => 0,
 		]);
 		return is_string($response['end'] ?? null) && $response['end'] !== '' ? $response['end'] : null;
+	}
+
+	/**
+	 * From which point on the members can see the events of the room, the
+	 * spec's default `shared` when the room has no setting
+	 *
+	 * @throws MatrixException
+	 */
+	public function getHistoryVisibility(string $roomId): string {
+		try {
+			$content = $this->transport->get(self::PREFIX . '/rooms/' . rawurlencode($roomId) . '/state/m.room.history_visibility/');
+		} catch (MatrixException $e) {
+			if ($e->getErrcode() === 'M_NOT_FOUND') {
+				return 'shared';
+			}
+			throw $e;
+		}
+		return is_string($content['history_visibility'] ?? null) ? $content['history_visibility'] : 'shared';
 	}
 
 	/**
