@@ -11,12 +11,13 @@
 		:data-nav-id="`conversation_${item.token}`"
 		class="conversation"
 		:class="{
-			'conversation--active': isActive,
+			'conversation--active': isHighlighted,
 			'conversation--compact': compact,
 			'conversation--compact__read': compact && !item.unreadMessages,
 		}"
 		:actions-aria-label="t('spreed', 'Conversation actions')"
 		:to
+		:active
 		:bold="!!item.unreadMessages"
 		:counterNumber="item.unreadMessages"
 		:counterType
@@ -434,6 +435,14 @@ export default {
 			type: Boolean,
 			default: false,
 		},
+
+		/**
+		 * Overrides route-based active state
+		 */
+		active: {
+			type: Boolean,
+			default: undefined,
+		},
 	},
 
 	emits: ['click'],
@@ -502,6 +511,10 @@ export default {
 
 		isActive() {
 			return this.$route?.params?.token === this.item.token
+		},
+
+		isHighlighted() {
+			return this.active ?? this.isActive
 		},
 
 		notificationLevel() {
