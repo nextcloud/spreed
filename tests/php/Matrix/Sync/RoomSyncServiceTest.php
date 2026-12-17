@@ -198,6 +198,15 @@ class RoomSyncServiceTest extends TestCase {
 	}
 
 	public function testNewRoom(): void {
+		$this->now = 1000;
+		// The lazy-loading sync may not bring all members, the full list is fetched before the history import starts
+		$this->client->expects(self::once())
+			->method('getMemberEvents')
+			->willReturn([
+				Event::fromArray(self::memberEvent('@alice:example.org', 'join', 'Alice')),
+				Event::fromArray(self::memberEvent('@bob:example.org', 'join', 'Bob')),
+				Event::fromArray(self::memberEvent('@carol:example.org', 'invite', 'Carol')),
+			]);
 		$this->roomMapper->method('getByMatrixRoomId')->with('7', '!room:example.org')->willThrowException(new DoesNotExistException(''));
 		$this->roomMapper->expects(self::once())
 			->method('insert')
@@ -214,13 +223,17 @@ class RoomSyncServiceTest extends TestCase {
 			->method('createConversation')
 			->with(Room::TYPE_GROUP, 'Bob and Carol', null, Room::OBJECT_TYPE_MATRIX, '100', '', Room::READ_ONLY, Room::LISTABLE_NONE, 0, Webinary::LOBBY_NONE, null, Webinary::SIP_DISABLED, RoomSyncService::DEFAULT_PERMISSIONS)
 			->willReturn($this->room);
-		$this->roomMapper->expects(self::once())
+		$historyStates = [];
+		$this->roomMapper->expects(self::exactly(2))
 			->method('update')
-			->with(self::callback(static fn (MatrixRoom $matrixRoom): bool => $matrixRoom->getRoomId() === 23
-				&& $matrixRoom->getHistoryState() === MatrixRoom::HISTORY_SEEK
-				&& $matrixRoom->getHistoryToken() === null))
-			->willReturnArgument(0);
+			->willReturnCallback(static function (MatrixRoom $matrixRoom) use (&$historyStates, &$added): MatrixRoom {
+				self::assertSame(23, $matrixRoom->getRoomId());
+				self::assertNull($matrixRoom->getHistoryToken());
+				$historyStates[] = [$matrixRoom->getHistoryState(), $added];
+				return $matrixRoom;
+			});
 		$this->participantService->method('getParticipantsForRoom')->willReturn([]);
+		$added = false;
 		$this->participantService->expects(self::once())
 			->method('addUsers')
 			->with($this->room, [
@@ -228,8 +241,9 @@ class RoomSyncServiceTest extends TestCase {
 				// The creator is admin while the room has no power levels
 				['actorType' => Attendee::ACTOR_MATRIX, 'actorId' => '@bob:example.org', 'displayName' => 'Bob', 'participantType' => Participant::OWNER],
 			])
-			->willReturnCallback(static function () use (&$posted): array {
+			->willReturnCallback(static function () use (&$posted, &$added): array {
 				self::assertTrue($posted, 'Posted before the users are added, so it is not unread');
+				$added = true;
 				return [];
 			});
 
@@ -256,6 +270,8 @@ class RoomSyncServiceTest extends TestCase {
 		]), false);
 
 		self::assertSame(['rooms' => 1, 'messages' => 0, 'failed' => 0], $stats);
+		// The history import job only starts once all members are participants
+		self::assertSame([[MatrixRoom::HISTORY_PENDING, false], [MatrixRoom::HISTORY_SEEK, true]], $historyStates);
 		self::assertSame('7', $this->insertedMembers['@alice:example.org']->getAccountId());
 		self::assertNull($this->insertedMembers['@bob:example.org']->getAccountId());
 		self::assertSame('invite', $this->insertedMembers['@carol:example.org']->getMembership());
@@ -651,6 +667,34 @@ class RoomSyncServiceTest extends TestCase {
 
 		self::assertTrue($matrixRoom->getMembersOutdated());
 		self::assertSame(1000, $matrixRoom->getMembersFetchedAt());
+	}
+
+	public function testPendingHistoryStartsOnceAllMembersAreParticipants(): void {
+		$this->now = 1000;
+		$matrixRoom = $this->existingRoom(null, ['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
+		$matrixRoom->setHistoryState(MatrixRoom::HISTORY_PENDING);
+		$this->client->expects(self::once())->method('getMemberEvents')->willReturn([Event::fromArray(self::memberEvent('@alice:example.org', 'join', 'Alice'))]);
+		$this->messageSyncService->expects(self::never())->method('apply');
+
+		$this->service->process($this->account(), $this->client, self::batch(['timeline' => ['events' => [self::messageEvent('$1')]]]), false);
+
+		self::assertSame(MatrixRoom::HISTORY_SEEK, $matrixRoom->getHistoryState());
+	}
+
+	public function testPendingHistoryWaitsForTheFullMemberList(): void {
+		$this->now = 1000;
+		$matrixRoom = $this->existingRoom(null, ['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
+		$matrixRoom->setHistoryState(MatrixRoom::HISTORY_PENDING);
+		$this->client->expects(self::once())->method('getMemberEvents')->willThrowException(new MatrixException('Unreachable'));
+		$this->messageSyncService->expects(self::never())->method('apply');
+		$this->roomService->method('setReadOnly')->willReturnCallback(static function (Room $room, int $state): bool {
+			self::assertSame(Room::READ_ONLY, $state);
+			return false;
+		});
+
+		$this->service->process($this->account(), $this->client, self::batch(['timeline' => ['events' => [self::messageEvent('$1')]]]), false);
+
+		self::assertSame(MatrixRoom::HISTORY_PENDING, $matrixRoom->getHistoryState(), 'A later sync tries again');
 	}
 
 	public function testFailedRoomIsRecorded(): void {

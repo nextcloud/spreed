@@ -438,7 +438,7 @@ class RoomSyncService {
 		$description = mb_substr($state->topic ?? '', 0, Room::DESCRIPTION_MAXIMUM_LENGTH);
 		if ($room === null) {
 			// Messages are ordered by their id, so the history is loaded oldest first before new events are mirrored
-			$matrixRoom->setHistoryState(MatrixRoom::HISTORY_SEEK);
+			$matrixRoom->setHistoryState(MatrixRoom::HISTORY_PENDING);
 			$matrixRoom->setHistoryToken(null);
 			$matrixRoom->setHistoryAttempts(0);
 			$matrixRoom->setHistoryRetryAt(0);
@@ -469,6 +469,12 @@ class RoomSyncService {
 		$powerLevels = $state->getPowerLevels();
 		$this->updateAttendees($room, $members, $accounts, $powerLevels);
 		$this->updateRoles($room, $powerLevels, $accounts);
+		if ($matrixRoom->getHistoryState() === MatrixRoom::HISTORY_PENDING && !$matrixRoom->getMembersOutdated()) {
+			// All members are participants now, the history import job may start. With an
+			// incomplete member list a later sync tries again after fetching it.
+			$matrixRoom->setHistoryState(MatrixRoom::HISTORY_SEEK);
+			$this->roomMapper->update($matrixRoom);
+		}
 		$this->updateAvatar($client, $room, $matrixRoom, $state, $account);
 
 		$messages = 0;

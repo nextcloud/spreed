@@ -82,6 +82,11 @@ class MatrixRoom extends SnowflakeAwareEntity {
 	 * loaded, homeservers only fetch the older events of other servers when paginating backwards
 	 */
 	public const HISTORY_SEEK = 3;
+	/**
+	 * A new conversation waits for all its members to be participants before the
+	 * search starts, edits, deletions and reactions of the history need them.
+	 */
+	public const HISTORY_PENDING = 4;
 
 	/** Id of the linked account the room is mirrored for */
 	protected string $accountId = '';
