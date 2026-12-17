@@ -69,6 +69,8 @@ vi.mock('@sapphi-red/web-noise-suppressor', () => ({
 }))
 
 HTMLAudioElement.prototype.setSinkId = vi.fn()
+// jsdom does not implement scrolling
+Element.prototype.scrollTo = vi.fn()
 
 window._oc_webroot = '/nc-webroot' // used by getRootUrl() | since @nextcloud/router 2.2.1
 
