@@ -393,7 +393,7 @@ export default {
 }
 
 // FIXME Override NcAppSettingsSection style to keep legacy-style section content, delete when sections use NcFormBox/NcFormGroup
-:deep(.app-settings-section__content) {
+#conversation-settings-container :deep(.app-settings-section__content) {
 	display: block;
 	padding-inline-start: var(--app-settings-section-text-offset);
 }
