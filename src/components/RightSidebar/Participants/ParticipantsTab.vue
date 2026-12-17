@@ -33,6 +33,35 @@
 				v-else-if="hintAddPhones"
 				:title="t('spreed', 'SIP backend is not installed')"
 				disabled />
+			<NcActions
+				v-if="canFilter"
+				ref="filterMenu"
+				:variant="participantsFilter ? 'secondary' : 'tertiary'"
+				:aria-label="t('spreed', 'Filter participants')"
+				:title="t('spreed', 'Filter participants')"
+				@keydown.enter.stop
+				@keydown.esc="handleFilterEscape">
+				<template #icon>
+					<IconFilterVariant :size="20" />
+				</template>
+				<NcActionButton
+					v-for="(label, filter) in PARTICIPANT_FILTER_LABELS"
+					:key="filter"
+					:modelValue="participantsFilter"
+					type="radio"
+					:value="filter"
+					@click="setParticipantsFilter(filter)">
+					{{ label }}
+				</NcActionButton>
+				<NcActionButton
+					v-if="participantsFilter"
+					@click="setParticipantsFilter(null)">
+					<template #icon>
+						<IconFilterVariantRemove :size="20" />
+					</template>
+					{{ t('spreed', 'Clear filter') }}
+				</NcActionButton>
+			</NcActions>
 		</div>
 
 		<SelectPhoneNumber
@@ -42,8 +71,11 @@
 			:value="searchText"
 			@select="addParticipants" />
 
+		<NavigationHint
+			v-if="!isSearching && participantsFilter && participantsInitialised && !participants.length"
+			:hint="t('spreed', 'No search results')" />
 		<ParticipantsListVirtual
-			v-if="!isSearching"
+			v-else-if="!isSearching"
 			:key="token"
 			class="h-100"
 			:participants
@@ -95,8 +127,12 @@ import { subscribe, unsubscribe } from '@nextcloud/event-bus'
 import { t } from '@nextcloud/l10n'
 import debounce from 'debounce'
 import { ref, useId } from 'vue'
+import NcActionButton from '@nextcloud/vue/components/NcActionButton'
+import NcActions from '@nextcloud/vue/components/NcActions'
 import NcAppNavigationCaption from '@nextcloud/vue/components/NcAppNavigationCaption'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
+import IconFilterVariant from 'vue-material-design-icons/FilterVariant.vue'
+import IconFilterVariantRemove from 'vue-material-design-icons/FilterVariantRemove.vue'
 import IconInformationOutline from 'vue-material-design-icons/InformationOutline.vue'
 import SelectPhoneNumber from '../../SelectPhoneNumber.vue'
 import DialpadPanel from '../../UIShared/DialpadPanel.vue'
@@ -122,12 +158,20 @@ import { addParticipant } from '../../../services/participantsService.js'
 import { useSidebarStore } from '../../../stores/sidebar.ts'
 import CancelableRequest from '../../../utils/CancelableRequest.ts'
 import { isClassifiedConversation } from '../../../utils/conversation.ts'
+import { PARTICIPANT_FILTERS } from '../../../utils/participants.ts'
 
 const isFederationEnabled = getTalkConfig('local', 'federation', 'enabled')
+const PARTICIPANT_FILTER_LABELS = {
+	custom: t('spreed', 'Custom permissions'),
+	none: t('spreed', 'No permissions'),
+	lobby: t('spreed', 'Can bypass lobby'),
+}
 
 export default {
 	name: 'ParticipantsTab',
 	components: {
+		NcActionButton,
+		NcActions,
 		NcNoteCard,
 		DialpadPanel,
 		NavigationHint,
@@ -137,6 +181,8 @@ export default {
 		ParticipantsSearchResults,
 		SearchBox,
 		SelectPhoneNumber,
+		IconFilterVariant,
+		IconFilterVariantRemove,
 		IconInformationOutline,
 	},
 
@@ -165,6 +211,7 @@ export default {
 		const searchBoxDescription = t('spreed', 'You can search or add participants via name, email, or Federated Cloud ID')
 
 		return {
+			PARTICIPANT_FILTER_LABELS,
 			searchBoxDescriptionId,
 			searchBoxDescription,
 			initializeNavigation,
@@ -182,6 +229,7 @@ export default {
 	data() {
 		return {
 			searchText: '',
+			participantsFilter: null,
 			isFocused: false,
 			searchResults: [],
 			contactsLoading: false,
@@ -197,7 +245,9 @@ export default {
 		},
 
 		participants() {
-			return this.$store.getters.participantsList(this.token).slice().sort(this.sortParticipants)
+			return this.$store.getters.participantsList(this.token)
+				.filter((this.canFilter && PARTICIPANT_FILTERS[this.participantsFilter]) || (() => true))
+				.sort(this.sortParticipants)
 		},
 
 		filteredParticipants() {
@@ -208,6 +258,10 @@ export default {
 					|| (![ATTENDEE.ACTOR_TYPE.GUESTS, ATTENDEE.ACTOR_TYPE.EMAILS].includes(participant.actorType) && isMatch(participant.actorId))
 					|| (participant.actorType === ATTENDEE.ACTOR_TYPE.EMAILS && participant.invitedActorId && isMatch(participant.invitedActorId))
 			})
+		},
+
+		canFilter() {
+			return this.$store.getters.isModerator && !this.isOneToOneConversation
 		},
 
 		searchBoxPlaceholder() {
@@ -278,6 +332,17 @@ export default {
 		searchText(value) {
 			this.isFocused = !!value
 		},
+
+		token() {
+			this.participantsFilter = null
+		},
+
+		participantsFilter() {
+			if (this.isSearching) {
+				// Make the changed search results reachable with the arrow keys
+				this.$nextTick(() => this.initializeNavigation())
+			}
+		},
 	},
 
 	beforeMount() {
@@ -302,6 +367,19 @@ export default {
 
 		handleClose() {
 			this.$store.dispatch('hideSidebar')
+		},
+
+		setParticipantsFilter(filter) {
+			this.participantsFilter = filter
+			this.$refs.filterMenu.closeMenu(true)
+		},
+
+		handleFilterEscape(event) {
+			// Escape can reach Talk's home shortcut before focus moves into the menu.
+			if (event.target.getAttribute('aria-expanded') === 'true') {
+				event.stopPropagation()
+				this.$refs.filterMenu.closeMenu()
+			}
 		},
 
 		handleInput() {
@@ -389,7 +467,7 @@ export default {
 				return
 			}
 
-			const participant = this.participants.find((participant) => participant.actorId === state.userId)
+			const participant = this.$store.getters.participantsList(this.token).find((participant) => participant.actorId === state.userId)
 			if (participant && (participant.status !== state.status
 				|| participant.statusMessage !== state.message
 				|| participant.statusIcon !== state.icon

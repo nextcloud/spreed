@@ -107,7 +107,9 @@ export function useArrowNavigation(listElementRef, defaultElementRef, options = 
 	 */
 	function initializeNavigation() {
 		itemElements.value = Array.from(listRef.value?.querySelectorAll('[data-nav-id]'))
-		focusedIndex.value = null
+		// Keep the position, if the list was extended while one of its items is focused
+		const focusedItemIndex = itemElements.value.findIndex((item) => item.contains(document.activeElement))
+		focusedIndex.value = focusedItemIndex !== -1 ? focusedItemIndex : null
 
 		listRef.value?.addEventListener('focus', handleFocusEvent, true)
 		listRef.value?.addEventListener('blur', handleBlurEvent, true)
