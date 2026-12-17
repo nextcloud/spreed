@@ -5,6 +5,22 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
+## 24.0.10 – 2026-12-17
+### Changed
+- Update translations
+
+### Fixed
+- fix(tags): keep collapsed state locally during maintenance mode
+  [#20850](https://github.com/nextcloud/spreed/pull/20850)
+- fix(chat): skip early poll after switching conversations
+  [#20839](https://github.com/nextcloud/spreed/pull/20839)
+- fix(chat): show why an attachment upload was denied
+  [#20813](https://github.com/nextcloud/spreed/pull/20813)
+- fix(private-reply): Allow to reply privately to file share message
+  [#20809](https://github.com/nextcloud/spreed/pull/20809)
+- fix(lobby): Don't show lobbied messages as references and private replies
+  [#20753](https://github.com/nextcloud/spreed/pull/20753)
+
 ## 24.0.9 – 2026-12-10
 ### Added
 - feat(external-call): Allow the service to rename a conversation 

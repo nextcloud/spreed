@@ -5,6 +5,16 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
+## 23.0.16 – 2026-12-17
+### Changed
+- Update translations
+
+### Fixed
+- fix(chat): skip early poll after switching conversations
+  [#20838](https://github.com/nextcloud/spreed/pull/20838)
+- fix(lobby): Don't show lobbied messages as references
+  [#20754](https://github.com/nextcloud/spreed/pull/20754)
+
 ## 23.0.15 – 2026-12-10
 ### Added
 - feat(external-call): Allow the service to rename a conversation 

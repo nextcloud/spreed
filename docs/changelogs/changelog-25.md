@@ -5,6 +5,28 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
+## 25.0.10 – 2026-12-17
+### Added
+- feat(conversations): open conversation actions menu on right-click
+  [#20825](https://github.com/nextcloud/spreed/pull/20825)
+- feat(chat): open message actions menu on right-click
+  [#20824](https://github.com/nextcloud/spreed/pull/20824)
+
+### Changed
+- Update translations
+
+### Fixed
+- fix(tags): keep collapsed state locally during maintenance mode
+  [#20849](https://github.com/nextcloud/spreed/pull/20849)
+- fix(chat): skip early poll after switching conversations
+  [#20840](https://github.com/nextcloud/spreed/pull/20840)
+- fix(chat): show reason for failed attachment upload
+  [#20814](https://github.com/nextcloud/spreed/pull/20814)
+- fix(CallView): show the camera of a selected screen sharer
+  [#20810](https://github.com/nextcloud/spreed/pull/20810)
+- fix(private-reply): Allow to reply privately to file share message
+  [#20808](https://github.com/nextcloud/spreed/pull/20808)
+
 ## 25.0.9 – 2026-12-10
 ### Added
 - feat(external-call): Allow the service to rename a conversation 
