@@ -112,14 +112,21 @@
 					<template #icon>
 						<IconAccountMultiplePlusOutline v-if="canExtendOneToOneConversation" :size="20" />
 						<IconAccountMultipleOutline v-else :size="20" />
-						<NcCounterBubble
-							v-if="raisedHandsCount > 0"
-							class="top-bar__raised-hands-badge"
-							:count="raisedHandsCount"
-							aria-hidden="true" />
 					</template>
-					<template v-if="!canExtendOneToOneConversation" #default>
-						{{ participantsInCall }}
+					<template v-if="participantsInCall || raisedHandsCount" #default>
+						<span class="top-bar__participants-counters">
+							{{ participantsInCall }}
+							<NcChip
+								v-if="raisedHandsCount"
+								class="top-bar__raised-hands"
+								variant="warning"
+								noClose>
+								<template #icon>
+									<IconHandBackLeft :size="16" fillColor="var(--color-element-warning)" />
+								</template>
+								{{ raisedHandsCount }}
+							</NcChip>
+						</span>
 					</template>
 				</NcButton>
 				<ExtendOneToOneDialog
@@ -180,7 +187,7 @@ import { n, t } from '@nextcloud/l10n'
 import { useIsMobile, useIsSmallMobile } from '@nextcloud/vue/composables/useIsMobile'
 import { usernameToColor } from '@nextcloud/vue/functions/usernameToColor'
 import NcButton from '@nextcloud/vue/components/NcButton'
-import NcCounterBubble from '@nextcloud/vue/components/NcCounterBubble'
+import NcChip from '@nextcloud/vue/components/NcChip'
 import NcPopover from '@nextcloud/vue/components/NcPopover'
 import NcRichText from '@nextcloud/vue/components/NcRichText'
 import IconAccountMultipleOutline from 'vue-material-design-icons/AccountMultipleOutline.vue'
@@ -188,6 +195,7 @@ import IconAccountMultiplePlusOutline from 'vue-material-design-icons/AccountMul
 import IconArrowLeft from 'vue-material-design-icons/ArrowLeft.vue'
 import IconChevronRight from 'vue-material-design-icons/ChevronRight.vue'
 import IconClockOutline from 'vue-material-design-icons/ClockOutline.vue'
+import IconHandBackLeft from 'vue-material-design-icons/HandBackLeft.vue'
 import IconMagnify from 'vue-material-design-icons/Magnify.vue'
 import IconShieldLockOutline from 'vue-material-design-icons/ShieldLockOutline.vue'
 import BreakoutRoomsEditor from '../BreakoutRoomsEditor/BreakoutRoomsEditor.vue'
@@ -226,7 +234,7 @@ export default {
 		ConversationIcon,
 		ExtendOneToOneDialog,
 		NcButton,
-		NcCounterBubble,
+		NcChip,
 		NcPopover,
 		NcRichText,
 		TopBarMenu,
@@ -238,6 +246,7 @@ export default {
 		IconArrowLeft,
 		IconChevronRight,
 		IconClockOutline,
+		IconHandBackLeft,
 		IconMagnify,
 		IconShieldLockOutline,
 	},
@@ -345,6 +354,10 @@ export default {
 		},
 
 		participantsInCall() {
+			if (this.canExtendOneToOneConversation) {
+				return ''
+			}
+
 			return this.$store.getters.participantsInCall(this.token) || ''
 		},
 
@@ -538,25 +551,21 @@ export default {
 	}
 }
 
-.top-bar__participants-button :deep(.button-vue__icon) {
-	position: relative;
-}
-
-// Heavier selector than .counter-bubble__counter[data-v] from the library
-.top-bar__participants-button .top-bar__raised-hands-badge {
-	--counter-bubble-height: 16px;
-	position: absolute;
-	inset-block-start: 0;
-	inset-inline-end: 0;
-	padding-inline: var(--default-grid-baseline);
-	font-size: var(--font-size-small);
-	background-color: var(--color-element-warning);
-	color: var(--color-warning);
-}
-
 .top-bar__participants-button {
 	// Align characters width for any font
 	font-variant-numeric: tabular-nums;
+	// Never cut off the numbers on narrow screens
+	flex-shrink: 0;
+}
+
+.top-bar__participants-counters {
+	display: flex;
+	align-items: center;
+	gap: calc(2 * var(--default-grid-baseline));
+}
+
+.top-bar__raised-hands {
+	font-size: var(--font-size-small);
 }
 
 .top-bar__classified {

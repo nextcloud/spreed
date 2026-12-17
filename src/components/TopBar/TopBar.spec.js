@@ -75,7 +75,7 @@ describe('TopBar.vue', () => {
 	}
 
 	const findButton = (wrapper) => wrapper.find('.top-bar__participants-button')
-	const findBadge = (wrapper) => wrapper.find('.top-bar__raised-hands-badge')
+	const findBadge = (wrapper) => wrapper.find('.top-bar__raised-hands')
 
 	beforeEach(async () => {
 		setActivePinia(createPinia())
@@ -115,8 +115,19 @@ describe('TopBar.vue', () => {
 		const wrapper = await mountTopBar()
 
 		expect(findBadge(wrapper).text()).toBe('1')
-		expect(findButton(wrapper).find('.button-vue__text').text()).toBe('2')
+		expect(findButton(wrapper).text()).toMatch(/^2\s+1$/)
 		expect(findButton(wrapper).attributes('aria-label')).toBe('2 participants in call, 1 raised hand')
+	})
+
+	test('shows only raised hands in one-to-one calls', async () => {
+		store.getters.conversation().type = CONVERSATION.TYPE.ONE_TO_ONE
+		raiseHand('session-1')
+
+		const wrapper = await mountTopBar()
+
+		expect(findBadge(wrapper).text()).toBe('1')
+		expect(findButton(wrapper).text()).toBe('1')
+		expect(findButton(wrapper).attributes('aria-label')).toBe('Add participants to this call')
 	})
 
 	test('counts participants, not sessions', async () => {
