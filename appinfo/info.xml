@@ -81,6 +81,7 @@
 		<job>OCA\Talk\BackgroundJob\RetryNotificationsJob</job>
 		<job>OCA\Talk\BackgroundJob\SendScheduledMessages</job>
 		<job>OCA\Talk\Matrix\BackgroundJob\MatrixSync</job>
+		<job>OCA\Talk\Matrix\BackgroundJob\MatrixHistoryImport</job>
 	</background-jobs>
 
 	<repair-steps>

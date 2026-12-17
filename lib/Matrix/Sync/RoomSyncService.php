@@ -43,6 +43,7 @@ use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\DB\Exception;
 use OCP\IL10N;
+use OCP\Lock\LockedException;
 use OCP\Notification\IManager as INotificationManager;
 use OCP\Notification\INotification;
 use Psr\Log\LoggerInterface;
@@ -73,6 +74,10 @@ class RoomSyncService {
 	public const HISTORY_PAGE_SIZE = 100;
 	/** Times the homeserver is asked again when the history ends before the creation of the room, about two hours */
 	public const HISTORY_SEEK_RETRIES = 6;
+	/** History states loaded by the history import job: the start search and the import of new conversations */
+	public const IMPORT_STATES = [MatrixRoom::HISTORY_SEEK, MatrixRoom::HISTORY_IMPORT];
+	/** History states loaded by the sync, under its lock, as it skips the timeline of these rooms */
+	public const GAP_STATES = [MatrixRoom::HISTORY_GAP];
 	/** Rooms whose history is loaded in one run at most */
 	public const HISTORY_ROOMS_PER_RUN = 10;
 	/** Seconds a gap is loaded right away, so small gaps don't lock the conversation */
@@ -587,13 +592,14 @@ class RoomSyncService {
 	 * history of a new conversation is searched backwards first. The position
 	 * is kept after every page, so a later run continues there.
 	 *
+	 * @param list<int> $states {@see self::IMPORT_STATES} or {@see self::GAP_STATES}
 	 * @return array{rooms: int, messages: int, failed: int}
 	 * @throws UnknownTokenException
 	 */
-	public function loadHistory(Account $account, Client $client, int $deadline): array {
+	public function loadHistory(Account $account, Client $client, int $deadline, array $states): array {
 		$stats = ['rooms' => 0, 'messages' => 0, 'failed' => 0];
 		$now = $this->timeFactory->getTime();
-		foreach ($this->roomMapper->getLoadingHistory((string)$account->getId(), $now, self::HISTORY_ROOMS_PER_RUN) as $matrixRoom) {
+		foreach ($this->roomMapper->getLoadingHistory((string)$account->getId(), $states, $now, self::HISTORY_ROOMS_PER_RUN) as $matrixRoom) {
 			if ($this->timeFactory->getTime() >= $deadline) {
 				break;
 			}
@@ -602,6 +608,11 @@ class RoomSyncService {
 				$stats['rooms']++;
 			} catch (UnknownTokenException $e) {
 				throw $e;
+			} catch (LockedException $e) {
+				// The sync uses the keys of the account at the same time, no failure of the room
+				$this->logger->info('History of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' is loaded later for ' . $account->getMxid() . ', the keys of the account are in use', ['exception' => $e]);
+				$matrixRoom->setHistoryRetryAt($now + self::FAILED_ROOM_RETRY_DELAY);
+				$this->roomMapper->update($matrixRoom);
 			} catch (\Throwable $e) {
 				$stats['failed']++;
 				$attempts = $matrixRoom->getHistoryAttempts();
@@ -655,7 +666,11 @@ class RoomSyncService {
 			// Pages can be empty when the homeserver hides their events from the user, only a missing end is the end.
 			// The same token again means the homeserver does not move on.
 			if ($page['end'] === null || $page['end'] === $matrixRoom->getHistoryToken()) {
-				$this->finishHistory($matrixRoom, $room, $account);
+				if ($import) {
+					$this->handOverToSync($matrixRoom, $account);
+				} else {
+					$this->finishHistory($matrixRoom, $room, $account);
+				}
 				return $messages;
 			}
 			$matrixRoom->setHistoryToken($page['end']);
@@ -716,6 +731,20 @@ class RoomSyncService {
 		$this->logger->debug('Start of the history of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' is found for ' . $account->getMxid()
 			. ($created ? ' at its creation' : ' without its creation') . ', the import continues from ' . ($token ?? 'the start'));
 		return $messages;
+	}
+
+	/**
+	 * The import reached the newest event. The sync skipped the timeline of the room
+	 * meanwhile, it loads the events since the last page as a gap under its lock, so
+	 * none is lost between the import and the sync. Events of the last page that are
+	 * loaded again are already mirrored.
+	 */
+	protected function handOverToSync(MatrixRoom $matrixRoom, Account $account): void {
+		$matrixRoom->setHistoryState(MatrixRoom::HISTORY_GAP);
+		$matrixRoom->setHistoryAttempts(0);
+		$matrixRoom->setHistoryRetryAt(0);
+		$this->roomMapper->update($matrixRoom);
+		$this->logger->debug('History of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' is imported for ' . $account->getMxid() . ', the sync loads the events since then');
 	}
 
 	/**

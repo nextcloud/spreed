@@ -141,9 +141,10 @@ class SyncService {
 				}
 			}
 
-			// Only with the time that is left, the history is loaded over many runs
+			// Only with the time that is left, gaps are loaded over many runs. They stay with the
+			// sync, as it skips the timeline of these rooms, the history import has its own job.
 			if ($error === null && $this->timeFactory->getTime() < $start + $budget) {
-				$result = $this->roomSyncService->loadHistory($account, $client, $start + $budget);
+				$result = $this->roomSyncService->loadHistory($account, $client, $start + $budget, RoomSyncService::GAP_STATES);
 				$stats['rooms'] += $result['rooms'];
 				$stats['messages'] += $result['messages'];
 				$stats['failed'] += $result['failed'];
@@ -163,6 +164,38 @@ class SyncService {
 			$this->accountMapper->releaseLock($account);
 		}
 		return $stats;
+	}
+
+	/** @return list<Account> */
+	public function getAccountsImportingHistory(int $limit): array {
+		return $this->accountMapper->getLoadingHistory(RoomSyncService::IMPORT_STATES, $this->timeFactory->getTime(), $limit);
+	}
+
+	/**
+	 * Search the start of the history of new conversations and import it, outside
+	 * of the sync lock, so the sync is not held up by it
+	 *
+	 * @param int $budget Seconds to spend at most, a running request is not interrupted
+	 * @return array{rooms: int, messages: int, failed: int}|null null when the account is not active or failed
+	 */
+	public function importHistory(Account $account, int $budget): ?array {
+		if ($account->getStatus() !== Account::STATUS_ACTIVE) {
+			return null;
+		}
+		try {
+			$client = $this->accountService->getClient($account, 60);
+			$result = $this->roomSyncService->loadHistory($account, $client, $this->timeFactory->getTime() + $budget, RoomSyncService::IMPORT_STATES);
+			if ($result['failed'] > 0) {
+				$account->setLastError($result['failed'] . ' rooms failed to load their history, see the log');
+				$this->accountMapper->update($account);
+			}
+			return $result;
+		} catch (UnknownTokenException $e) {
+			$this->accountService->markTokenInvalid($account, $e->getMessage());
+		} catch (\Throwable $e) {
+			$this->logger->error('Matrix history import failed for ' . $account->getMxid(), ['exception' => $e]);
+		}
+		return null;
 	}
 
 	/**

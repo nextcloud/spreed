@@ -31,6 +31,8 @@ class SyncServiceTest extends TestCase {
 	private array $historyStats = ['rooms' => 0, 'messages' => 0, 'failed' => 0];
 	/** @var list<int> Deadlines the history was loaded with */
 	private array $historyDeadlines = [];
+	/** @var list<list<int>> History states the history was loaded for */
+	private array $historyStates = [];
 	private SyncService $service;
 
 	protected function setUp(): void {
@@ -40,8 +42,9 @@ class SyncServiceTest extends TestCase {
 		$this->roomSyncService = $this->createMock(RoomSyncService::class);
 		$this->client = $this->createMock(Client::class);
 		$this->accountService->method('getClient')->willReturn($this->client);
-		$this->roomSyncService->method('loadHistory')->willReturnCallback(function (Account $account, Client $client, int $deadline): array {
+		$this->roomSyncService->method('loadHistory')->willReturnCallback(function (Account $account, Client $client, int $deadline, array $states): array {
 			$this->historyDeadlines[] = $deadline;
+			$this->historyStates[] = $states;
 			return $this->historyStats;
 		});
 		$timeFactory = $this->createMock(ITimeFactory::class);
@@ -278,7 +281,7 @@ class SyncServiceTest extends TestCase {
 		self::assertSame('Database error', $account->getLastError(), 'The error of the regular sync is kept');
 	}
 
-	public function testHistoryIsLoadedWithTheTimeThatIsLeft(): void {
+	public function testGapsAreLoadedWithTheTimeThatIsLeft(): void {
 		$account = $this->account('first');
 		$this->accountMapper->method('acquireLock')->willReturnArgument(0);
 		$this->client->method('sync')->willReturn(self::batch('second', true));
@@ -287,6 +290,7 @@ class SyncServiceTest extends TestCase {
 
 		self::assertSame(['batches' => 1, 'rooms' => 3, 'messages' => 201, 'failed' => 0], $this->service->syncAccount($account, 10));
 		self::assertSame([1010], $this->historyDeadlines);
+		self::assertSame([RoomSyncService::GAP_STATES], $this->historyStates, 'The history import has its own job');
 		self::assertNull($account->getLastError());
 	}
 
@@ -330,5 +334,49 @@ class SyncServiceTest extends TestCase {
 		$this->accountService->expects(self::once())->method('markTokenInvalid');
 
 		$this->service->syncAccount($account, 10);
+	}
+
+	public function testAccountsImportingHistory(): void {
+		$account = $this->account('first');
+		$this->accountMapper->expects(self::once())
+			->method('getLoadingHistory')
+			->with(RoomSyncService::IMPORT_STATES, 1000, 50)
+			->willReturn([$account]);
+
+		self::assertSame([$account], $this->service->getAccountsImportingHistory(50));
+	}
+
+	public function testHistoryIsImportedWithoutTheSyncLock(): void {
+		$this->accountMapper->expects(self::never())->method('acquireLock');
+		$this->historyStats = ['rooms' => 2, 'messages' => 200, 'failed' => 0];
+
+		self::assertSame(['rooms' => 2, 'messages' => 200, 'failed' => 0], $this->service->importHistory($this->account('first'), 10));
+		self::assertSame([1010], $this->historyDeadlines);
+		self::assertSame([RoomSyncService::IMPORT_STATES], $this->historyStates);
+	}
+
+	public function testFailedHistoryImportIsReported(): void {
+		$account = $this->account('first');
+		$this->historyStats = ['rooms' => 0, 'messages' => 0, 'failed' => 1];
+
+		$this->service->importHistory($account, 10);
+
+		self::assertSame('1 rooms failed to load their history, see the log', $account->getLastError());
+	}
+
+	public function testInactiveAccountImportsNoHistory(): void {
+		self::assertNull($this->service->importHistory($this->account('first', Account::STATUS_TOKEN_INVALID), 10));
+		self::assertSame([], $this->historyDeadlines);
+	}
+
+	public function testRejectedTokenDuringHistoryImport(): void {
+		$account = $this->account('first');
+		$roomSyncService = $this->createMock(RoomSyncService::class);
+		$roomSyncService->method('loadHistory')->willThrowException(new UnknownTokenException('Token expired', 401, 'M_UNKNOWN_TOKEN'));
+		$timeFactory = $this->createMock(ITimeFactory::class);
+		$service = new SyncService($this->accountMapper, $this->accountService, $roomSyncService, $timeFactory, $this->createMock(LoggerInterface::class));
+		$this->accountService->expects(self::once())->method('markTokenInvalid')->with($account, 'Token expired');
+
+		self::assertNull($service->importHistory($account, 10));
 	}
 }
