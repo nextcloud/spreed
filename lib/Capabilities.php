@@ -141,6 +141,7 @@ class Capabilities implements IPublicCapability {
 		'announcement-preset',
 		'promote-demote-owner',
 		'matrix-rooms',
+		'matrix-message-authenticated',
 		'mute-conversations',
 		'federation-signaling-auth',
 		'shared-items-link',
@@ -183,6 +184,7 @@ class Capabilities implements IPublicCapability {
 		'classified-conversations',
 		'announcement-preset',
 		'matrix-rooms',
+		'matrix-message-authenticated',
 		'federation-signaling-auth',
 	];
 
