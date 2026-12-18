@@ -8618,6 +8618,23 @@ export interface operations {
                     };
                 };
             };
+            /** @description Live transcription is not available in Matrix conversations */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ocs: {
+                            meta: components["schemas"]["OCSMeta"];
+                            data: {
+                                /** @enum {string} */
+                                error: "matrix";
+                            };
+                        };
+                    };
+                };
+            };
         };
     };
     "live_transcription-disable": {
@@ -16774,6 +16791,23 @@ export interface operations {
                             data: {
                                 /** @enum {string} */
                                 error: "thread";
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Threads can not be renamed in Matrix conversations */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ocs: {
+                            meta: components["schemas"]["OCSMeta"];
+                            data: {
+                                /** @enum {string} */
+                                error: "matrix";
                             };
                         };
                     };
