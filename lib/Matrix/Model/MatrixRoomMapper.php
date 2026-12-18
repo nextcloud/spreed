@@ -57,6 +57,25 @@ class MatrixRoomMapper extends QBMapper {
 	}
 
 	/**
+	 * Rooms of the account whose history is loaded and that are due to load the next events
+	 *
+	 * @param list<int> $states History states of the rooms
+	 * @return list<MatrixRoom>
+	 */
+	public function getLoadingHistory(string $accountId, array $states, int $now, int $limit): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('account_id', $qb->createNamedParameter($accountId)))
+			->andWhere($qb->expr()->in('history_state', $qb->createNamedParameter($states, IQueryBuilder::PARAM_INT_ARRAY)))
+			->andWhere($qb->expr()->lte('history_retry_at', $qb->createNamedParameter($now, IQueryBuilder::PARAM_INT)))
+			->orderBy('history_retry_at', 'ASC')
+			->addOrderBy('id', 'ASC')
+			->setMaxResults($limit);
+		return $this->findEntities($qb);
+	}
+
+	/**
 	 * @throws DoesNotExistException
 	 */
 	public function getByMatrixRoomId(string $accountId, string $matrixRoomId): MatrixRoom {

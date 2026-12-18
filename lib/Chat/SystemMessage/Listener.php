@@ -82,6 +82,9 @@ class Listener implements IEventListener {
 		if ($event instanceof ARoomEvent && $event->getRoom()->isFederatedConversation()) {
 			return;
 		}
+		if ($this->isMirroredRoomState($event)) {
+			return;
+		}
 
 		if ($event instanceof AttendeesAddedEvent) {
 			$this->attendeesAddedEvent($event);
@@ -196,6 +199,29 @@ class Listener implements IEventListener {
 		}
 
 		$this->sendSystemMessage($event->getRoom(), 'call_left', [], $event->getParticipant());
+	}
+
+	/**
+	 * The Matrix sync applies the state of the Matrix room at the time of mirroring. Its
+	 * messages would get ids before the imported history but times after it, which breaks
+	 * paging through the chat. The sync posts the conversation created message itself,
+	 * with the time the Matrix room was created.
+	 */
+	protected function isMirroredRoomState(Event $event): bool {
+		if (!$event instanceof ARoomEvent || $event->getRoom()->getObjectType() !== Room::OBJECT_TYPE_MATRIX) {
+			return false;
+		}
+		return $event instanceof RoomCreatedEvent
+			|| $event instanceof AttendeesAddedEvent
+			|| $event instanceof AttendeeRemovedEvent
+			|| $event instanceof AttendeesRemovedEvent
+			|| ($event instanceof RoomModifiedEvent && in_array($event->getProperty(), [
+				ARoomModifiedEvent::PROPERTY_AVATAR,
+				ARoomModifiedEvent::PROPERTY_DESCRIPTION,
+				ARoomModifiedEvent::PROPERTY_NAME,
+				ARoomModifiedEvent::PROPERTY_READ_ONLY,
+			], true))
+			|| ($event instanceof ParticipantModifiedEvent && $event->getProperty() === AParticipantModifiedEvent::PROPERTY_TYPE);
 	}
 
 	protected function sendSystemMessageAboutConversationCreated(RoomCreatedEvent $event): void {

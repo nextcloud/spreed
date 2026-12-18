@@ -236,6 +236,7 @@ class Application extends App implements IBootstrap {
 		$context->registerEventListener(ChatMessageSentEvent::class, UnarchiveConversationListener::class);
 		$context->registerEventListener(SystemMessageSentEvent::class, UnarchiveConversationListener::class);
 		$context->registerEventListener(SystemMessageSentEvent::class, \OCA\Talk\Matrix\Listener\FileShareListener::class);
+		$context->registerEventListener(RoomDeletedEvent::class, \OCA\Talk\Matrix\Listener\ConversationDeletedListener::class);
 		$context->registerEventListener(BeforeRoomsFetchEvent::class, ChangelogListener::class);
 		$context->registerEventListener(RoomDeletedEvent::class, ChatListener::class);
 		$context->registerEventListener(BeforeRoomsFetchEvent::class, NoteToSelfListener::class);

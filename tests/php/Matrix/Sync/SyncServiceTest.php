@@ -27,6 +27,12 @@ class SyncServiceTest extends TestCase {
 	private AccountService&MockObject $accountService;
 	private RoomSyncService&MockObject $roomSyncService;
 	private Client&MockObject $client;
+	/** @var array{rooms: int, messages: int, failed: int} */
+	private array $historyStats = ['rooms' => 0, 'messages' => 0, 'failed' => 0];
+	/** @var list<int> Deadlines the history was loaded with */
+	private array $historyDeadlines = [];
+	/** @var list<list<int>> History states the history was loaded for */
+	private array $historyStates = [];
 	private SyncService $service;
 
 	protected function setUp(): void {
@@ -36,6 +42,11 @@ class SyncServiceTest extends TestCase {
 		$this->roomSyncService = $this->createMock(RoomSyncService::class);
 		$this->client = $this->createMock(Client::class);
 		$this->accountService->method('getClient')->willReturn($this->client);
+		$this->roomSyncService->method('loadHistory')->willReturnCallback(function (Account $account, Client $client, int $deadline, array $states): array {
+			$this->historyDeadlines[] = $deadline;
+			$this->historyStates[] = $states;
+			return $this->historyStats;
+		});
 		$timeFactory = $this->createMock(ITimeFactory::class);
 		$timeFactory->method('getTime')->willReturn(1000);
 
@@ -270,6 +281,78 @@ class SyncServiceTest extends TestCase {
 		self::assertSame('Database error', $account->getLastError(), 'The error of the regular sync is kept');
 	}
 
+	public function testGapsAreLoadedWithTheTimeThatIsLeft(): void {
+		$account = $this->account('first');
+		$this->accountMapper->method('acquireLock')->willReturnArgument(0);
+		$this->client->method('sync')->willReturn(self::batch('second', true));
+		$this->roomSyncService->method('process')->willReturn(['rooms' => 1, 'messages' => 1, 'failed' => 0]);
+		$this->historyStats = ['rooms' => 2, 'messages' => 200, 'failed' => 0];
+
+		self::assertSame(['batches' => 1, 'rooms' => 3, 'messages' => 201, 'failed' => 0], $this->service->syncAccount($account, 10));
+		self::assertSame([1010], $this->historyDeadlines);
+		self::assertSame([RoomSyncService::GAP_STATES], $this->historyStates, 'The history import has its own job');
+		self::assertNull($account->getLastError());
+	}
+
+	public function testWaitingGapsAreLoadedBeforeTheSync(): void {
+		$account = $this->account('first');
+		$this->accountMapper->method('acquireLock')->willReturnArgument(0);
+		$this->roomSyncService->method('hasHistoryToLoad')->with($account, RoomSyncService::GAP_STATES)->willReturn(true);
+		$this->client->method('sync')->willReturnCallback(function (): SyncBatch {
+			$this->historyStates[] = ['sync'];
+			return self::batch('second', true);
+		});
+		$this->roomSyncService->method('process')->willReturn(['rooms' => 0, 'messages' => 0, 'failed' => 0]);
+		$this->historyStats = ['rooms' => 1, 'messages' => 1, 'failed' => 0];
+
+		self::assertSame(['batches' => 1, 'rooms' => 2, 'messages' => 2, 'failed' => 0], $this->service->syncAccount($account, 10, 10));
+		// Before the long poll, so an open conversation is unlocked right away
+		self::assertSame([RoomSyncService::GAP_STATES, ['sync'], RoomSyncService::GAP_STATES], $this->historyStates);
+		self::assertSame([1000 + RoomSyncService::GAP_LOAD_SECONDS, 1010], $this->historyDeadlines);
+	}
+
+	public function testWaitingGapsBeforeTheSyncStayWithinTheBudget(): void {
+		$this->accountMapper->method('acquireLock')->willReturnArgument(0);
+		$this->roomSyncService->method('hasHistoryToLoad')->willReturn(true);
+		$this->client->method('sync')->willReturn(self::batch('second', true));
+		$this->roomSyncService->method('process')->willReturn(['rooms' => 0, 'messages' => 0, 'failed' => 0]);
+
+		$this->service->syncAccount($this->account('first'), 2);
+
+		self::assertSame(1002, $this->historyDeadlines[0]);
+	}
+
+	public function testFailedHistoryIsReported(): void {
+		$account = $this->account('first');
+		$this->accountMapper->method('acquireLock')->willReturnArgument(0);
+		$this->client->method('sync')->willReturn(self::batch('second', true));
+		$this->roomSyncService->method('process')->willReturn(['rooms' => 0, 'messages' => 0, 'failed' => 0]);
+		$this->historyStats = ['rooms' => 0, 'messages' => 0, 'failed' => 1];
+
+		$this->service->syncAccount($account, 10);
+
+		self::assertSame('1 rooms failed to load their history, see the log', $account->getLastError());
+	}
+
+	public function testNoHistoryWithoutTimeLeft(): void {
+		$this->accountMapper->method('acquireLock')->willReturnArgument(0);
+		$this->client->method('sync')->willReturn(self::batch('second', true));
+		$this->roomSyncService->method('process')->willReturn(['rooms' => 0, 'messages' => 0, 'failed' => 0]);
+
+		$this->service->syncAccount($this->account('first'), 0);
+
+		self::assertSame([], $this->historyDeadlines);
+	}
+
+	public function testNoHistoryWhenTheSyncFails(): void {
+		$this->accountMapper->method('acquireLock')->willReturnArgument(0);
+		$this->client->method('sync')->willThrowException(new TransportException('Homeserver unreachable'));
+
+		$this->service->syncAccount($this->account('first'), 10);
+
+		self::assertSame([], $this->historyDeadlines, 'The homeserver is likely unavailable for the history as well');
+	}
+
 	public function testNoRetryWithRejectedToken(): void {
 		$account = $this->account('first');
 		$account->setFailedRoomsArray(['!room:example.org' => ['attempts' => 0, 'retryAt' => 900]]);
@@ -279,5 +362,74 @@ class SyncServiceTest extends TestCase {
 		$this->accountService->expects(self::once())->method('markTokenInvalid');
 
 		$this->service->syncAccount($account, 10);
+	}
+
+	public function testAccountsImportingHistory(): void {
+		$account = $this->account('first');
+		$this->accountMapper->expects(self::once())
+			->method('getLoadingHistory')
+			->with(RoomSyncService::IMPORT_STATES, 1000, 50)
+			->willReturn([$account]);
+
+		self::assertSame([$account], $this->service->getAccountsImportingHistory(50));
+	}
+
+	public function testHistoryIsImportedWithoutTheSyncLock(): void {
+		$this->accountMapper->expects(self::never())->method('acquireLock');
+		$this->historyStats = ['rooms' => 2, 'messages' => 200, 'failed' => 0];
+
+		self::assertSame(['rooms' => 2, 'messages' => 200, 'failed' => 0], $this->service->importHistory($this->account('first'), 10));
+		self::assertSame([1010], $this->historyDeadlines);
+		self::assertSame([RoomSyncService::IMPORT_STATES], $this->historyStates);
+	}
+
+	public function testHandedOverHistoryIsFinishedWhileNoSyncRuns(): void {
+		$account = $this->account('first');
+		$this->roomSyncService->method('hasHistoryToLoad')->with($account, RoomSyncService::GAP_STATES)->willReturn(true);
+		$this->accountMapper->expects(self::once())
+			->method('acquireLock')
+			->with($account, 1000, 1000 + RoomSyncService::GAP_LOAD_SECONDS + SyncService::LOCK_SECONDS)
+			->willReturnArgument(0);
+		$this->accountMapper->expects(self::once())->method('releaseLock')->with($account);
+		$this->historyStats = ['rooms' => 1, 'messages' => 2, 'failed' => 0];
+
+		self::assertSame(['rooms' => 2, 'messages' => 4, 'failed' => 0], $this->service->importHistory($account, 10));
+		self::assertSame([RoomSyncService::IMPORT_STATES, RoomSyncService::GAP_STATES], $this->historyStates);
+		self::assertSame([1010, 1000 + RoomSyncService::GAP_LOAD_SECONDS], $this->historyDeadlines);
+	}
+
+	public function testHandedOverHistoryIsLeftToTheRunningSync(): void {
+		$this->roomSyncService->method('hasHistoryToLoad')->willReturn(true);
+		$this->accountMapper->method('acquireLock')->willReturn(null);
+		$this->accountMapper->expects(self::never())->method('releaseLock');
+
+		$this->service->importHistory($this->account('first'), 10);
+
+		self::assertSame([RoomSyncService::IMPORT_STATES], $this->historyStates);
+	}
+
+	public function testFailedHistoryImportIsReported(): void {
+		$account = $this->account('first');
+		$this->historyStats = ['rooms' => 0, 'messages' => 0, 'failed' => 1];
+
+		$this->service->importHistory($account, 10);
+
+		self::assertSame('1 rooms failed to load their history, see the log', $account->getLastError());
+	}
+
+	public function testInactiveAccountImportsNoHistory(): void {
+		self::assertNull($this->service->importHistory($this->account('first', Account::STATUS_TOKEN_INVALID), 10));
+		self::assertSame([], $this->historyDeadlines);
+	}
+
+	public function testRejectedTokenDuringHistoryImport(): void {
+		$account = $this->account('first');
+		$roomSyncService = $this->createMock(RoomSyncService::class);
+		$roomSyncService->method('loadHistory')->willThrowException(new UnknownTokenException('Token expired', 401, 'M_UNKNOWN_TOKEN'));
+		$timeFactory = $this->createMock(ITimeFactory::class);
+		$service = new SyncService($this->accountMapper, $this->accountService, $roomSyncService, $timeFactory, $this->createMock(LoggerInterface::class));
+		$this->accountService->expects(self::once())->method('markTokenInvalid')->with($account, 'Token expired');
+
+		self::assertNull($service->importHistory($account, 10));
 	}
 }

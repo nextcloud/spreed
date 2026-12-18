@@ -9,8 +9,10 @@ declare(strict_types=1);
 namespace OCA\Talk\Tests\php\Matrix\Sync;
 
 use GuzzleHttp\Psr7\Response as Psr7Response;
+use OCA\Talk\Chat\ChatManager;
 use OCA\Talk\Events\AAttendeeRemovedEvent;
 use OCA\Talk\Exceptions\ParticipantNotFoundException;
+use OCA\Talk\Exceptions\RoomNotFoundException;
 use OCA\Talk\Manager;
 use OCA\Talk\Matrix\Client\Client;
 use OCA\Talk\Matrix\Client\Exception\MatrixException;
@@ -39,7 +41,9 @@ use OCA\Talk\Service\RoomService;
 use OCA\Talk\Webinary;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\Comments\IComment;
 use OCP\IL10N;
+use OCP\Lock\LockedException;
 use OCP\Notification\IManager as INotificationManager;
 use OCP\Notification\INotification;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -56,6 +60,7 @@ class RoomSyncServiceTest extends TestCase {
 	private AttendeeMapper&MockObject $attendeeMapper;
 	private EventMapMapper&MockObject $eventMapMapper;
 	private MessageSyncService&MockObject $messageSyncService;
+	private ChatManager&MockObject $chatManager;
 	private CryptoService&MockObject $cryptoService;
 	/** @var list<array{0: string, 1: string}> */
 	private array $roomKeys = [];
@@ -67,6 +72,7 @@ class RoomSyncServiceTest extends TestCase {
 	/** @var array<string, MatrixMember> */
 	private array $insertedMembers = [];
 	private int $now = 0;
+	private LoggerInterface&MockObject $logger;
 	private RoomSyncService $service;
 
 	protected function setUp(): void {
@@ -91,10 +97,12 @@ class RoomSyncServiceTest extends TestCase {
 		$this->attendeeMapper = $this->createMock(AttendeeMapper::class);
 		$this->eventMapMapper = $this->createMock(EventMapMapper::class);
 		$this->messageSyncService = $this->createMock(MessageSyncService::class);
+		$this->chatManager = $this->createMock(ChatManager::class);
 		$this->cryptoService = $this->createMock(CryptoService::class);
 		$this->cryptoService->method('processSync')->willReturnCallback(fn (): array => $this->roomKeys);
 		$this->avatarService = $this->createMock(AvatarService::class);
 		$this->client = $this->createMock(Client::class);
+		$this->logger = $this->createMock(LoggerInterface::class);
 		$this->notification = $this->createMock(INotification::class);
 		foreach (['setApp', 'setUser', 'setObject', 'setSubject', 'setDateTime'] as $setter) {
 			$this->notification->method($setter)->willReturnSelf();
@@ -102,7 +110,7 @@ class RoomSyncServiceTest extends TestCase {
 		$this->notificationManager = $this->createMock(INotificationManager::class);
 		$this->notificationManager->method('createNotification')->willReturn($this->notification);
 		$timeFactory = $this->createMock(ITimeFactory::class);
-		$timeFactory->method('getDateTime')->willReturn(new \DateTime('2026-10-09 12:00:00'));
+		$timeFactory->method('getDateTime')->willReturnCallback(static fn (string $time = 'now'): \DateTime => new \DateTime($time === 'now' ? '2026-10-09 12:00:00' : $time));
 		$timeFactory->method('getTime')->willReturnCallback(fn (): int => $this->now);
 		$this->room = $this->createMock(Room::class);
 		$this->room->method('getId')->willReturn(23);
@@ -119,12 +127,13 @@ class RoomSyncServiceTest extends TestCase {
 			$this->attendeeMapper,
 			$this->eventMapMapper,
 			$this->messageSyncService,
+			$this->chatManager,
 			$this->cryptoService,
 			$this->avatarService,
 			$this->notificationManager,
 			$timeFactory,
 			$l,
-			$this->createMock(LoggerInterface::class),
+			$this->logger,
 		);
 	}
 
@@ -189,6 +198,15 @@ class RoomSyncServiceTest extends TestCase {
 	}
 
 	public function testNewRoom(): void {
+		$this->now = 1000;
+		// The lazy-loading sync may not bring all members, the full list is fetched before the history import starts
+		$this->client->expects(self::once())
+			->method('getMemberEvents')
+			->willReturn([
+				Event::fromArray(self::memberEvent('@alice:example.org', 'join', 'Alice')),
+				Event::fromArray(self::memberEvent('@bob:example.org', 'join', 'Bob')),
+				Event::fromArray(self::memberEvent('@carol:example.org', 'invite', 'Carol')),
+			]);
 		$this->roomMapper->method('getByMatrixRoomId')->with('7', '!room:example.org')->willThrowException(new DoesNotExistException(''));
 		$this->roomMapper->expects(self::once())
 			->method('insert')
@@ -203,42 +221,86 @@ class RoomSyncServiceTest extends TestCase {
 			});
 		$this->roomService->expects(self::once())
 			->method('createConversation')
-			->with(Room::TYPE_GROUP, 'Bob and Carol', null, Room::OBJECT_TYPE_MATRIX, '100', '', Room::READ_WRITE, Room::LISTABLE_NONE, 0, Webinary::LOBBY_NONE, null, Webinary::SIP_DISABLED, RoomSyncService::DEFAULT_PERMISSIONS)
+			->with(Room::TYPE_GROUP, 'Bob and Carol', null, Room::OBJECT_TYPE_MATRIX, '100', '', Room::READ_ONLY, Room::LISTABLE_NONE, 0, Webinary::LOBBY_NONE, null, Webinary::SIP_DISABLED, RoomSyncService::DEFAULT_PERMISSIONS)
 			->willReturn($this->room);
-		$this->roomMapper->expects(self::once())
+		$historyStates = [];
+		$this->roomMapper->expects(self::exactly(2))
 			->method('update')
-			->with(self::callback(static fn (MatrixRoom $matrixRoom): bool => $matrixRoom->getRoomId() === 23))
-			->willReturnArgument(0);
+			->willReturnCallback(static function (MatrixRoom $matrixRoom) use (&$historyStates, &$added): MatrixRoom {
+				self::assertSame(23, $matrixRoom->getRoomId());
+				self::assertNull($matrixRoom->getHistoryToken());
+				$historyStates[] = [$matrixRoom->getHistoryState(), $added];
+				return $matrixRoom;
+			});
 		$this->participantService->method('getParticipantsForRoom')->willReturn([]);
+		$added = false;
 		$this->participantService->expects(self::once())
 			->method('addUsers')
 			->with($this->room, [
 				['actorType' => Attendee::ACTOR_USERS, 'actorId' => 'alice', 'displayName' => 'Alice', 'participantType' => Participant::USER],
-				['actorType' => Attendee::ACTOR_MATRIX, 'actorId' => '@bob:example.org', 'displayName' => 'Bob', 'participantType' => Participant::USER],
-			]);
+				// The creator is admin while the room has no power levels
+				['actorType' => Attendee::ACTOR_MATRIX, 'actorId' => '@bob:example.org', 'displayName' => 'Bob', 'participantType' => Participant::OWNER],
+			])
+			->willReturnCallback(static function () use (&$posted, &$added): array {
+				self::assertTrue($posted, 'Posted before the users are added, so it is not unread');
+				$added = true;
+				return [];
+			});
 
-		$this->client->expects(self::once())
-			->method('getMessages')
-			->with('!room:example.org', 't1', RoomSyncService::HISTORY_LIMIT)
-			->willReturn(['events' => [self::message('$1')], 'end' => null]);
-		$this->messageSyncService->expects(self::once())
-			->method('apply')
-			->with($this->room, self::anything(), self::callback(static fn (array $timeline): bool => self::eventIds($timeline) === ['$1']), self::anything(), self::callback(static fn (array $accounts): bool => array_keys($accounts) === ['@alice:example.org']), true)
-			->willReturn(0);
+		$posted = false;
+		$this->chatManager->expects(self::once())
+			->method('addSystemMessage')
+			->with($this->room, null, Attendee::ACTOR_MATRIX, '@bob:example.org', '{"message":"conversation_created","parameters":[]}', new \DateTime('@1600000000'), false)
+			->willReturnCallback(function () use (&$posted): IComment {
+				$posted = true;
+				return $this->createMock(IComment::class);
+			});
+		// The history is loaded oldest first later on, it reaches the timeline
+		$this->client->expects(self::never())->method('getMessages');
+		$this->messageSyncService->expects(self::never())->method('apply');
 
 		$stats = $this->service->process($this->account(), $this->client, self::batch([
 			'state_after' => ['events' => [
+				['event_id' => '$create', 'type' => 'm.room.create', 'state_key' => '', 'sender' => '@bob:example.org', 'origin_server_ts' => 1600000000123, 'content' => ['room_version' => '11']],
 				self::memberEvent('@alice:example.org', 'join', 'Alice'),
 				self::memberEvent('@bob:example.org', 'join', 'Bob'),
 				self::memberEvent('@carol:example.org', 'invite', 'Carol'),
 			]],
-			'timeline' => ['events' => [], 'prev_batch' => 't1'],
+			'timeline' => ['events' => [self::messageEvent('$1')], 'prev_batch' => 't1'],
 		]), false);
 
 		self::assertSame(['rooms' => 1, 'messages' => 0, 'failed' => 0], $stats);
+		// The history import job only starts once all members are participants
+		self::assertSame([[MatrixRoom::HISTORY_PENDING, false], [MatrixRoom::HISTORY_SEEK, true]], $historyStates);
 		self::assertSame('7', $this->insertedMembers['@alice:example.org']->getAccountId());
 		self::assertNull($this->insertedMembers['@bob:example.org']->getAccountId());
 		self::assertSame('invite', $this->insertedMembers['@carol:example.org']->getMembership());
+	}
+
+	public static function dataConversationCreator(): array {
+		return [
+			'the linked account' => ['@alice:example.org', Attendee::ACTOR_USERS, 'alice'],
+			'another Matrix user' => ['@bob:example.org', Attendee::ACTOR_MATRIX, '@bob:example.org'],
+		];
+	}
+
+	#[DataProvider('dataConversationCreator')]
+	public function testConversationCreatedByTheCreatorOfTheMatrixRoom(string $creator, string $actorType, string $actorId): void {
+		$this->roomMapper->method('getByMatrixRoomId')->willThrowException(new DoesNotExistException(''));
+		$this->roomMapper->method('insert')->willReturnCallback(static fn (MatrixRoom $matrixRoom): MatrixRoom => MatrixRoom::fromRow(['id' => '100', 'account_id' => '7', 'room_id' => 0, 'matrix_room_id' => $matrixRoom->getMatrixRoomId()]));
+		$this->roomService->method('createConversation')->willReturn($this->room);
+		$this->participantService->method('getParticipantsForRoom')->willReturn([]);
+		$this->chatManager->expects(self::once())
+			->method('addSystemMessage')
+			->with($this->room, null, $actorType, $actorId, '{"message":"conversation_created","parameters":[]}');
+
+		$this->service->process($this->account(), $this->client, self::batch([
+			'state_after' => ['events' => [
+				['event_id' => '$create', 'type' => 'm.room.create', 'state_key' => '', 'sender' => $creator, 'origin_server_ts' => 1600000000123, 'content' => ['room_version' => '11']],
+				self::memberEvent('@alice:example.org', 'join', 'Alice'),
+			]],
+			'timeline' => ['events' => []],
+		]), false);
 	}
 
 	public function testEncryptedRoomIsHeldBackUntilVerified(): void {
@@ -607,6 +669,34 @@ class RoomSyncServiceTest extends TestCase {
 		self::assertSame(1000, $matrixRoom->getMembersFetchedAt());
 	}
 
+	public function testPendingHistoryStartsOnceAllMembersAreParticipants(): void {
+		$this->now = 1000;
+		$matrixRoom = $this->existingRoom(null, ['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
+		$matrixRoom->setHistoryState(MatrixRoom::HISTORY_PENDING);
+		$this->client->expects(self::once())->method('getMemberEvents')->willReturn([Event::fromArray(self::memberEvent('@alice:example.org', 'join', 'Alice'))]);
+		$this->messageSyncService->expects(self::never())->method('apply');
+
+		$this->service->process($this->account(), $this->client, self::batch(['timeline' => ['events' => [self::messageEvent('$1')]]]), false);
+
+		self::assertSame(MatrixRoom::HISTORY_SEEK, $matrixRoom->getHistoryState());
+	}
+
+	public function testPendingHistoryWaitsForTheFullMemberList(): void {
+		$this->now = 1000;
+		$matrixRoom = $this->existingRoom(null, ['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
+		$matrixRoom->setHistoryState(MatrixRoom::HISTORY_PENDING);
+		$this->client->expects(self::once())->method('getMemberEvents')->willThrowException(new MatrixException('Unreachable'));
+		$this->messageSyncService->expects(self::never())->method('apply');
+		$this->roomService->method('setReadOnly')->willReturnCallback(static function (Room $room, int $state): bool {
+			self::assertSame(Room::READ_ONLY, $state);
+			return false;
+		});
+
+		$this->service->process($this->account(), $this->client, self::batch(['timeline' => ['events' => [self::messageEvent('$1')]]]), false);
+
+		self::assertSame(MatrixRoom::HISTORY_PENDING, $matrixRoom->getHistoryState(), 'A later sync tries again');
+	}
+
 	public function testFailedRoomIsRecorded(): void {
 		$this->now = 1000;
 		$this->existingRoom(null, ['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
@@ -961,6 +1051,32 @@ class RoomSyncServiceTest extends TestCase {
 		$this->service->removeAccount($this->account());
 	}
 
+	public function testForgetMirrorSyncsTheRoomAgainOnItsOwn(): void {
+		$account = $this->account();
+		$account->setFailedRoomsArray(['!other:example.org' => ['attempts' => 2, 'retryAt' => 100]]);
+		$matrixRoom = $this->matrixRoom();
+		$this->memberMapper->expects(self::once())->method('deleteForRoom')->with('100');
+		$this->eventMapMapper->expects(self::once())->method('deleteForRoom')->with('100');
+		$this->roomMapper->expects(self::once())->method('delete')->with($matrixRoom);
+		// The conversation is deleted already
+		$this->roomService->expects(self::never())->method('deleteRoom');
+
+		$this->service->forgetMirror($account, $matrixRoom);
+
+		self::assertSame([
+			'!other:example.org' => ['attempts' => 2, 'retryAt' => 100],
+			'!room:example.org' => ['attempts' => 0, 'retryAt' => 0],
+		], $account->getFailedRoomsArray());
+	}
+
+	private static function messageEvent(string $eventId): array {
+		return ['event_id' => $eventId, 'type' => 'm.room.message', 'sender' => '@bob:example.org', 'content' => ['msgtype' => 'm.text', 'body' => $eventId]];
+	}
+
+	private static function creation(): Event {
+		return new Event('$0', 'm.room.create', '@bob:example.org', [], '');
+	}
+
 	private static function message(string $eventId): Event {
 		return Event::fromArray(['event_id' => $eventId, 'type' => 'm.room.message', 'sender' => '@bob:example.org', 'content' => ['msgtype' => 'm.text', 'body' => $eventId]]);
 	}
@@ -973,65 +1089,493 @@ class RoomSyncServiceTest extends TestCase {
 		return array_map(static fn (Event $event): string => $event->eventId, $timeline);
 	}
 
-	public function testGapIsFilledBeforeTimeline(): void {
-		$this->existingRoom(null, ['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
+	private function loadingRoom(int $state = MatrixRoom::HISTORY_IMPORT, ?string $token = null, int $attempts = 0): MatrixRoom {
+		return MatrixRoom::fromRow([
+			'id' => '100',
+			'account_id' => '7',
+			'room_id' => 23,
+			'matrix_room_id' => '!room:example.org',
+			'history_state' => $state,
+			'history_token' => $token,
+			'history_attempts' => $attempts,
+		]);
+	}
+
+	public function testTimelineIsNotMirroredWhileTheHistoryIsLoaded(): void {
+		$this->roomMapper->method('getByMatrixRoomId')->willReturn($this->loadingRoom());
+		$this->manager->method('getRoomById')->with(23)->willReturn($this->room);
+		$this->memberMapper->method('getForRoom')->willReturn(['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
+		$this->participantService->method('getParticipantsForRoom')->willReturn([]);
+		$this->roomService->expects(self::once())->method('setReadOnly')->with($this->room, Room::READ_ONLY);
+		$this->messageSyncService->expects(self::never())->method('apply');
+		$this->client->expects(self::never())->method('getMessages');
+
+		$this->service->process($this->account(), $this->client, self::batch([
+			'timeline' => ['events' => [self::messageEvent('$4')], 'limited' => true, 'prev_batch' => 't3'],
+		]), false);
+	}
+
+	public function testHistoryIsLoadedOldestFirst(): void {
+		$matrixRoom = $this->loadingRoom();
+		$this->roomMapper->method('getLoadingHistory')->with('7', RoomSyncService::IMPORT_STATES, 0, RoomSyncService::HISTORY_ROOMS_PER_RUN)->willReturn([$matrixRoom]);
+		$this->manager->method('getRoomById')->with(23)->willReturn($this->room);
+		$this->room->method('getLastMessageId')->willReturn(42);
 		$this->client->expects(self::exactly(2))
 			->method('getMessages')
 			->willReturnMap([
-				['!room:example.org', 't3', RoomSyncService::HISTORY_LIMIT, ['events' => [self::message('$3'), Event::fromArray(['event_id' => '$state', 'type' => 'm.room.topic', 'state_key' => '', 'sender' => '@bob:example.org', 'content' => []])], 'end' => 't2']],
-				['!room:example.org', 't2', RoomSyncService::HISTORY_LIMIT, ['events' => [self::message('$2'), self::message('$1')], 'end' => 't0']],
+				['!room:example.org', null, RoomSyncService::HISTORY_PAGE_SIZE, true, ['events' => [self::message('$1'), self::message('$2')], 'end' => 't2']],
+				['!room:example.org', 't2', RoomSyncService::HISTORY_PAGE_SIZE, true, ['events' => [], 'end' => null]],
 			]);
-		$this->eventMapMapper->method('findByEventId')->willReturnCallback(static fn (string $matrixRoomId, string $eventId): ?EventMap => $eventId === '$1' ? EventMap::fromRow(['id' => '1']) : null);
+		$pages = [];
+		$this->messageSyncService->expects(self::exactly(2))
+			->method('apply')
+			->willReturnCallback(static function (Room $room, MatrixRoom $matrixRoom, array $timeline, array $members, array $accounts, bool $silent, bool $skipFailingEvents) use (&$pages): int {
+				self::assertTrue($silent, 'History does not notify');
+				self::assertFalse($skipFailingEvents);
+				$pages[] = self::eventIds($timeline);
+				return count($timeline);
+			});
+		$alice = $this->participant(Attendee::ACTOR_USERS, 'alice');
+		$this->participantService->method('getParticipantByActor')->with($this->room, Attendee::ACTOR_USERS, 'alice')->willReturn($alice);
+		$this->participantService->expects(self::atLeastOnce())->method('updateLastReadMessage')->with($alice, 42);
+		$this->roomService->expects(self::never())->method('setReadOnly');
+
+		$stats = $this->service->loadHistory($this->account(), $this->client, 10, RoomSyncService::IMPORT_STATES);
+
+		self::assertSame(['rooms' => 1, 'messages' => 2, 'failed' => 0], $stats);
+		self::assertSame([['$1', '$2'], []], $pages);
+		self::assertSame(MatrixRoom::HISTORY_GAP, $matrixRoom->getHistoryState(), 'The sync loads the events since the last page');
+		self::assertSame('t2', $matrixRoom->getHistoryToken());
+	}
+
+	public function testEmptyPageDoesNotEndTheHistory(): void {
+		$matrixRoom = $this->loadingRoom();
+		$this->roomMapper->method('getLoadingHistory')->willReturn([$matrixRoom]);
+		$this->manager->method('getRoomById')->with(23)->willReturn($this->room);
+		$this->client->expects(self::exactly(3))
+			->method('getMessages')
+			->willReturnMap([
+				['!room:example.org', null, RoomSyncService::HISTORY_PAGE_SIZE, true, ['events' => [self::message('$1')], 'end' => 't1']],
+				// Events the user may not see are left out
+				['!room:example.org', 't1', RoomSyncService::HISTORY_PAGE_SIZE, true, ['events' => [], 'end' => 't2']],
+				['!room:example.org', 't2', RoomSyncService::HISTORY_PAGE_SIZE, true, ['events' => [self::message('$3')], 'end' => null]],
+			]);
+		$pages = [];
+		$this->messageSyncService->method('apply')
+			->willReturnCallback(static function (Room $room, MatrixRoom $matrixRoom, array $timeline) use (&$pages): int {
+				$pages[] = self::eventIds($timeline);
+				return count($timeline);
+			});
+
+		$this->service->loadHistory($this->account(), $this->client, 10, RoomSyncService::IMPORT_STATES);
+
+		self::assertSame([['$1'], [], ['$3']], $pages);
+		self::assertSame(MatrixRoom::HISTORY_GAP, $matrixRoom->getHistoryState(), 'The sync loads the events since the last page');
+	}
+
+	public function testHistoryEndsWhenTheHomeserverDoesNotMoveOn(): void {
+		$matrixRoom = $this->loadingRoom();
+		$this->roomMapper->method('getLoadingHistory')->willReturn([$matrixRoom]);
+		$this->manager->method('getRoomById')->with(23)->willReturn($this->room);
+		$this->client->expects(self::exactly(2))
+			->method('getMessages')
+			->willReturnMap([
+				['!room:example.org', null, RoomSyncService::HISTORY_PAGE_SIZE, true, ['events' => [self::message('$1')], 'end' => 't1']],
+				['!room:example.org', 't1', RoomSyncService::HISTORY_PAGE_SIZE, true, ['events' => [], 'end' => 't1']],
+			]);
+		$this->messageSyncService->method('apply')->willReturn(0);
+
+		$this->service->loadHistory($this->account(), $this->client, 10, RoomSyncService::IMPORT_STATES);
+
+		self::assertSame(MatrixRoom::HISTORY_GAP, $matrixRoom->getHistoryState(), 'The sync loads the events since the last page');
+		self::assertSame('t1', $matrixRoom->getHistoryToken());
+	}
+
+	public function testHistoryStartIsSearchedBackwardsBeforeItIsLoaded(): void {
+		$matrixRoom = $this->loadingRoom(MatrixRoom::HISTORY_SEEK);
+		$this->roomMapper->method('getLoadingHistory')->willReturn([$matrixRoom]);
+		$this->manager->method('getRoomById')->with(23)->willReturn($this->room);
+		$this->client->expects(self::exactly(4))
+			->method('getMessages')
+			->willReturnMap([
+				// Backwards from the newest event, so the homeserver fetches the older events from other servers
+				['!room:example.org', null, RoomSyncService::HISTORY_PAGE_SIZE, false, ['events' => [self::message('$3'), self::message('$2')], 'end' => 'b2']],
+				['!room:example.org', 'b2', RoomSyncService::HISTORY_PAGE_SIZE, false, ['events' => [self::message('$1'), self::creation()], 'end' => 'b0']],
+				// Forwards after the oldest page, from the position before the oldest event of the page before
+				['!room:example.org', 'b2', RoomSyncService::HISTORY_PAGE_SIZE, true, ['events' => [self::message('$2'), self::message('$3')], 'end' => 'f3']],
+				['!room:example.org', 'f3', RoomSyncService::HISTORY_PAGE_SIZE, true, ['events' => [], 'end' => null]],
+			]);
+		$this->client->expects(self::never())->method('getHistoryVisibility');
+		$pages = [];
+		$this->messageSyncService->method('apply')
+			->willReturnCallback(static function (Room $room, MatrixRoom $matrixRoom, array $timeline, array $members, array $accounts, bool $silent) use (&$pages): int {
+				self::assertTrue($silent);
+				$pages[] = self::eventIds($timeline);
+				return count($timeline);
+			});
+
+		$stats = $this->service->loadHistory($this->account(), $this->client, 10, RoomSyncService::IMPORT_STATES);
+
+		self::assertSame(['rooms' => 1, 'messages' => 4, 'failed' => 0], $stats);
+		// The oldest page is mirrored oldest first, before the newer events
+		self::assertSame([['$0', '$1'], ['$2', '$3'], []], $pages);
+		self::assertSame(MatrixRoom::HISTORY_GAP, $matrixRoom->getHistoryState(), 'The sync loads the events since the last page');
+	}
+
+	public function testHistoryEndingBeforeTheCreationIsSearchedAgainLater(): void {
+		$this->now = 1000;
+		$matrixRoom = $this->loadingRoom(MatrixRoom::HISTORY_SEEK, 'b3', 1);
+		$this->roomMapper->method('getLoadingHistory')->willReturn([$matrixRoom]);
+		$this->manager->method('getRoomById')->with(23)->willReturn($this->room);
+		// Homeservers also return no end when they could not fetch older events from other servers
+		$this->client->expects(self::once())
+			->method('getMessages')
+			->with('!room:example.org', 'b3', RoomSyncService::HISTORY_PAGE_SIZE)
+			->willReturn(['events' => [], 'end' => null]);
+		$this->client->method('getHistoryVisibility')->with('!room:example.org')->willReturn('shared');
+		$this->messageSyncService->expects(self::never())->method('apply');
+		$this->roomService->expects(self::never())->method('setReadOnly');
+
+		$this->service->loadHistory($this->account(), $this->client, 1010, RoomSyncService::IMPORT_STATES);
+
+		self::assertSame(MatrixRoom::HISTORY_SEEK, $matrixRoom->getHistoryState());
+		self::assertSame('b3', $matrixRoom->getHistoryToken());
+		self::assertSame(2, $matrixRoom->getHistoryAttempts());
+		self::assertSame(1000 + RoomSyncService::getRetryDelay(2), $matrixRoom->getHistoryRetryAt());
+	}
+
+	public function testHistoryStartsWithoutTheCreationAfterTheLastRetry(): void {
+		$matrixRoom = $this->loadingRoom(MatrixRoom::HISTORY_SEEK, 'b3', RoomSyncService::HISTORY_SEEK_RETRIES);
+		$this->roomMapper->method('getLoadingHistory')->willReturn([$matrixRoom]);
+		$this->manager->method('getRoomById')->with(23)->willReturn($this->room);
+		$this->client->expects(self::exactly(2))
+			->method('getMessages')
+			->willReturnMap([
+				['!room:example.org', 'b3', RoomSyncService::HISTORY_PAGE_SIZE, false, ['events' => [self::message('$2'), self::message('$1')], 'end' => null]],
+				['!room:example.org', 'b3', RoomSyncService::HISTORY_PAGE_SIZE, true, ['events' => [self::message('$3')], 'end' => null]],
+			]);
+		$this->client->expects(self::never())->method('getHistoryVisibility');
+		// Failed assertions in the callback would otherwise only be logged
+		$this->logger->expects(self::never())->method('error');
+		$pages = [];
+		$this->messageSyncService->method('apply')
+			->willReturnCallback(static function (Room $room, MatrixRoom $matrixRoom, array $timeline, array $members, array $accounts, bool $silent, bool $skipFailingEvents) use (&$pages): int {
+				// Waiting for the homeserver is no failure of the events
+				self::assertFalse($skipFailingEvents);
+				$pages[] = self::eventIds($timeline);
+				return count($timeline);
+			});
+
+		$this->service->loadHistory($this->account(), $this->client, 10, RoomSyncService::IMPORT_STATES);
+
+		self::assertSame([['$1', '$2'], ['$3']], $pages);
+		self::assertSame(MatrixRoom::HISTORY_GAP, $matrixRoom->getHistoryState(), 'The sync loads the events since the last page');
+	}
+
+	public static function dataHistoryVisibleSinceJoining(): array {
+		return [['joined'], ['invited']];
+	}
+
+	#[DataProvider('dataHistoryVisibleSinceJoining')]
+	public function testHistoryVisibleSinceJoiningStartsWithoutTheCreation(string $visibility): void {
+		$matrixRoom = $this->loadingRoom(MatrixRoom::HISTORY_SEEK, 'b3');
+		$this->roomMapper->method('getLoadingHistory')->willReturn([$matrixRoom]);
+		$this->manager->method('getRoomById')->with(23)->willReturn($this->room);
+		$this->client->expects(self::exactly(2))
+			->method('getMessages')
+			->willReturnMap([
+				['!room:example.org', 'b3', RoomSyncService::HISTORY_PAGE_SIZE, false, ['events' => [], 'end' => null]],
+				['!room:example.org', 'b3', RoomSyncService::HISTORY_PAGE_SIZE, true, ['events' => [self::message('$4')], 'end' => null]],
+			]);
+		$this->client->method('getHistoryVisibility')->with('!room:example.org')->willReturn($visibility);
+		$pages = [];
+		$this->messageSyncService->method('apply')
+			->willReturnCallback(static function (Room $room, MatrixRoom $matrixRoom, array $timeline) use (&$pages): int {
+				$pages[] = self::eventIds($timeline);
+				return count($timeline);
+			});
+
+		$this->service->loadHistory($this->account(), $this->client, 10, RoomSyncService::IMPORT_STATES);
+
+		self::assertSame([['$4']], $pages);
+		self::assertSame(MatrixRoom::HISTORY_GAP, $matrixRoom->getHistoryState(), 'The sync loads the events since the last page');
+	}
+
+	public function testHistoryStartSearchContinuesInTheNextRun(): void {
+		$matrixRoom = $this->loadingRoom(MatrixRoom::HISTORY_SEEK, 'b9', 2);
+		$this->roomMapper->method('getLoadingHistory')->willReturn([$matrixRoom]);
+		$this->manager->method('getRoomById')->willReturn($this->room);
+		$this->client->expects(self::once())
+			->method('getMessages')
+			->with('!room:example.org', 'b9', RoomSyncService::HISTORY_PAGE_SIZE)
+			->willReturnCallback(function (): array {
+				$this->now = 10;
+				return ['events' => [self::message('$8')], 'end' => 'b8'];
+			});
+		$this->messageSyncService->expects(self::never())->method('apply');
+
+		$this->service->loadHistory($this->account(), $this->client, 10, RoomSyncService::IMPORT_STATES);
+
+		self::assertSame(MatrixRoom::HISTORY_SEEK, $matrixRoom->getHistoryState());
+		self::assertSame('b8', $matrixRoom->getHistoryToken());
+		self::assertSame(0, $matrixRoom->getHistoryAttempts());
+	}
+
+	public function testHistoryContinuesInTheNextRun(): void {
+		$matrixRoom = $this->loadingRoom(MatrixRoom::HISTORY_IMPORT, 't1');
+		$this->roomMapper->method('getLoadingHistory')->willReturn([$matrixRoom]);
+		$this->manager->method('getRoomById')->willReturn($this->room);
+		$this->client->expects(self::once())
+			->method('getMessages')
+			->with('!room:example.org', 't1', RoomSyncService::HISTORY_PAGE_SIZE, true)
+			->willReturnCallback(function (): array {
+				$this->now = 10;
+				return ['events' => [self::message('$1')], 'end' => 't2'];
+			});
+		$this->roomService->expects(self::never())->method('setReadOnly');
+
+		$this->service->loadHistory($this->account(), $this->client, 10, RoomSyncService::IMPORT_STATES);
+
+		self::assertSame(MatrixRoom::HISTORY_IMPORT, $matrixRoom->getHistoryState());
+		self::assertSame('t2', $matrixRoom->getHistoryToken());
+	}
+
+	public function testFailingEventsOfTheHistoryAreSkippedAfterRepeatedFailures(): void {
+		$this->roomMapper->method('getLoadingHistory')->willReturn([$this->loadingRoom(MatrixRoom::HISTORY_IMPORT, 't1', RoomSyncService::FAILED_ROOM_SKIP_EVENTS_AFTER)]);
+		$this->manager->method('getRoomById')->willReturn($this->room);
+		$this->client->method('getMessages')->willReturn(['events' => [], 'end' => null]);
+		$this->messageSyncService->expects(self::once())->method('apply')->with(self::anything(), self::anything(), [], self::anything(), self::anything(), true, true);
+
+		$this->service->loadHistory($this->account(), $this->client, 10, RoomSyncService::IMPORT_STATES);
+	}
+
+	public function testFailedHistoryBacksOff(): void {
+		$this->now = 1000;
+		$matrixRoom = $this->loadingRoom(MatrixRoom::HISTORY_IMPORT, 't1');
+		$this->roomMapper->method('getLoadingHistory')->willReturn([$matrixRoom]);
+		$this->manager->method('getRoomById')->willReturn($this->room);
+		$this->client->method('getMessages')->willThrowException(new MatrixException('Forbidden', 403, 'M_FORBIDDEN'));
+
+		self::assertSame(['rooms' => 0, 'messages' => 0, 'failed' => 1], $this->service->loadHistory($this->account(), $this->client, 1010, RoomSyncService::IMPORT_STATES));
+		self::assertSame(1, $matrixRoom->getHistoryAttempts());
+		self::assertSame(1000 + RoomSyncService::getRetryDelay(1), $matrixRoom->getHistoryRetryAt());
+		self::assertSame('t1', $matrixRoom->getHistoryToken(), 'Loading continues where it failed');
+	}
+
+	public function testUnavailableHomeserverStopsLoadingHistory(): void {
+		$this->now = 1000;
+		$first = $this->loadingRoom(MatrixRoom::HISTORY_IMPORT, 't1', 2);
+		$this->roomMapper->method('getLoadingHistory')->willReturn([$first, $this->loadingRoom()]);
+		$this->manager->method('getRoomById')->willReturn($this->room);
+		$this->client->expects(self::once())->method('getMessages')->willThrowException(new TransportException('Homeserver unreachable'));
+
+		$this->service->loadHistory($this->account(), $this->client, 1010, RoomSyncService::IMPORT_STATES);
+
+		self::assertSame(2, $first->getHistoryAttempts(), 'Not the room\'s fault');
+		self::assertSame(1000 + RoomSyncService::getRetryDelay(2), $first->getHistoryRetryAt());
+	}
+
+	public function testHasHistoryToLoad(): void {
+		$this->roomMapper->expects(self::once())
+			->method('getLoadingHistory')
+			->with('7', RoomSyncService::GAP_STATES, 0, 1)
+			->willReturn([$this->loadingRoom(MatrixRoom::HISTORY_GAP, 't1')]);
+
+		self::assertTrue($this->service->hasHistoryToLoad($this->account(), RoomSyncService::GAP_STATES));
+	}
+
+	public function testHandedOverHistoryIsFinishedByTheSync(): void {
+		$matrixRoom = $this->loadingRoom(MatrixRoom::HISTORY_GAP, 't2');
+		$this->roomMapper->expects(self::once())
+			->method('getLoadingHistory')
+			->with('7', RoomSyncService::GAP_STATES, 0, RoomSyncService::HISTORY_ROOMS_PER_RUN)
+			->willReturn([$matrixRoom]);
+		$this->manager->method('getRoomById')->with(23)->willReturn($this->room);
+		// The events of the last page of the import are loaded again, they are already mirrored
+		$this->client->expects(self::once())
+			->method('getMessages')
+			->with('!room:example.org', 't2', RoomSyncService::HISTORY_PAGE_SIZE, true)
+			->willReturn(['events' => [self::message('$2'), self::message('$3')], 'end' => null]);
 		$this->messageSyncService->expects(self::once())
 			->method('apply')
-			->with($this->room, self::anything(), self::callback(static fn (array $timeline): bool => self::eventIds($timeline) === ['$2', '$3', '$4']), self::anything(), self::anything(), false)
-			->willReturn(3);
+			->with($this->room, $matrixRoom, self::anything(), self::anything(), self::anything(), false, false)
+			->willReturn(1);
+		$this->roomService->expects(self::once())->method('setReadOnly')->with($this->room, Room::READ_WRITE);
 
-		$stats = $this->service->process($this->account(), $this->client, self::batch([
-			'timeline' => [
-				'events' => [['event_id' => '$4', 'type' => 'm.room.message', 'sender' => '@bob:example.org', 'content' => ['body' => 'Four']]],
-				'limited' => true,
-				'prev_batch' => 't3',
-			],
+		$this->service->loadHistory($this->account(), $this->client, 10, RoomSyncService::GAP_STATES);
+
+		self::assertSame(MatrixRoom::HISTORY_COMPLETE, $matrixRoom->getHistoryState());
+		self::assertNull($matrixRoom->getHistoryToken());
+	}
+
+	public function testHistoryWaitsWhileTheKeysOfTheAccountAreInUse(): void {
+		$this->now = 1000;
+		$matrixRoom = $this->loadingRoom(MatrixRoom::HISTORY_IMPORT, 't1', 1);
+		$this->roomMapper->method('getLoadingHistory')->willReturn([$matrixRoom]);
+		$this->manager->method('getRoomById')->willReturn($this->room);
+		$this->client->method('getMessages')->willReturn(['events' => [self::message('$1')], 'end' => 't2']);
+		$this->messageSyncService->method('apply')->willThrowException(new LockedException('talk/matrix/crypto/7'));
+
+		self::assertSame(['rooms' => 0, 'messages' => 0, 'failed' => 0], $this->service->loadHistory($this->account(), $this->client, 1010, RoomSyncService::IMPORT_STATES));
+		self::assertSame(1, $matrixRoom->getHistoryAttempts(), 'No failure of the room, so its events are not skipped');
+		self::assertSame(1000 + RoomSyncService::FAILED_ROOM_RETRY_DELAY, $matrixRoom->getHistoryRetryAt());
+		self::assertSame('t1', $matrixRoom->getHistoryToken());
+	}
+
+	public function testHistoryOfDeletedConversationIsDropped(): void {
+		$matrixRoom = $this->loadingRoom(MatrixRoom::HISTORY_IMPORT, 't1');
+		$this->roomMapper->method('getLoadingHistory')->willReturn([$matrixRoom]);
+		$this->manager->method('getRoomById')->willThrowException(new RoomNotFoundException());
+		$this->client->expects(self::never())->method('getMessages');
+
+		$this->service->loadHistory($this->account(), $this->client, 10, RoomSyncService::IMPORT_STATES);
+
+		self::assertSame(MatrixRoom::HISTORY_COMPLETE, $matrixRoom->getHistoryState());
+	}
+
+	private function syncingAccount(): Account {
+		return Account::fromRow(['id' => '7', 'user_id' => 'alice', 'mxid' => '@alice:example.org', 'next_batch' => 's1']);
+	}
+
+	public function testNoGapWithoutLimitedTimeline(): void {
+		$this->existingRoom(null, ['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
+		$this->client->expects(self::never())->method('getMessages');
+		$this->messageSyncService->expects(self::once())->method('apply')->with($this->room, self::anything(), self::callback(static fn (array $timeline): bool => self::eventIds($timeline) === ['$4']));
+
+		$this->service->process($this->syncingAccount(), $this->client, self::batch(['timeline' => ['events' => [self::messageEvent('$4')], 'limited' => false, 'prev_batch' => 't']]), false);
+	}
+
+	public function testGapIsLoadedFromTheSyncPosition(): void {
+		$matrixRoom = $this->existingRoom(null, ['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
+		$this->client->expects(self::exactly(2))
+			->method('getMessages')
+			->willReturnMap([
+				['!room:example.org', 's1', RoomSyncService::HISTORY_PAGE_SIZE, true, ['events' => [self::message('$2'), self::message('$3'), self::message('$4')], 'end' => 't4']],
+				['!room:example.org', 't4', RoomSyncService::HISTORY_PAGE_SIZE, true, ['events' => [], 'end' => null]],
+			]);
+		$pages = [];
+		$this->messageSyncService->expects(self::exactly(2))
+			->method('apply')
+			->willReturnCallback(static function (Room $room, MatrixRoom $matrixRoom, array $timeline, array $members, array $accounts, bool $silent) use (&$pages): int {
+				self::assertFalse($silent, 'Messages of a gap are new');
+				$pages[] = self::eventIds($timeline);
+				return count($timeline);
+			});
+		$this->participantService->expects(self::never())->method('updateLastReadMessage');
+		$this->roomService->method('setReadOnly')->willReturnCallback(static function (Room $room, int $state): bool {
+			self::assertSame(Room::READ_WRITE, $state, 'A small gap does not lock the conversation');
+			return false;
+		});
+
+		$stats = $this->service->process($this->syncingAccount(), $this->client, self::batch([
+			'timeline' => ['events' => [self::messageEvent('$4')], 'limited' => true, 'prev_batch' => 't3'],
 		]), false);
 
 		self::assertSame(3, $stats['messages']);
+		self::assertSame([['$2', '$3', '$4'], []], $pages, 'The timeline is reached by loading the gap');
+		self::assertSame(MatrixRoom::HISTORY_COMPLETE, $matrixRoom->getHistoryState());
 	}
 
-	public function testHistoryIsLimited(): void {
-		$this->existingRoom(null, ['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
-		$events = array_map(static fn (int $i): Event => self::message('$' . $i), range(RoomSyncService::HISTORY_LIMIT + 5, 1, -1));
-		$this->client->expects(self::once())->method('getMessages')->willReturn(['events' => $events, 'end' => 'older']);
-		$this->messageSyncService->expects(self::once())
-			->method('apply')
-			->with($this->room, self::anything(), self::callback(static fn (array $timeline): bool => count($timeline) === RoomSyncService::HISTORY_LIMIT && $timeline[0]->eventId === '$6'), self::anything(), self::anything(), false);
+	public function testLargeGapLocksTheConversationUntilItIsLoaded(): void {
+		$matrixRoom = $this->existingRoom(null, ['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
+		$this->client->expects(self::once())
+			->method('getMessages')
+			->willReturnCallback(function (): array {
+				$this->now = RoomSyncService::GAP_LOAD_SECONDS;
+				return ['events' => [self::message('$2')], 'end' => 't2'];
+			});
+		$readOnly = [];
+		$this->roomService->method('setReadOnly')->willReturnCallback(static function (Room $room, int $state) use (&$readOnly): bool {
+			$readOnly[] = $state;
+			return true;
+		});
 
-		$this->service->process($this->account(), $this->client, self::batch(['timeline' => ['events' => [], 'limited' => true, 'prev_batch' => 't']]), false);
-	}
-
-	public function testNoHistoryWithoutGap(): void {
-		$this->existingRoom(null, ['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
-		$this->client->expects(self::never())->method('getMessages');
-
-		$this->service->process($this->account(), $this->client, self::batch(['timeline' => ['events' => [], 'limited' => false, 'prev_batch' => 't']]), false);
-	}
-
-	public function testFailedHistoryKeepsTimeline(): void {
-		$this->existingRoom(null, ['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
-		$this->client->method('getMessages')->willThrowException(new MatrixException('Forbidden', 403, 'M_FORBIDDEN'));
-		$this->messageSyncService->expects(self::once())
-			->method('apply')
-			->with($this->room, self::anything(), self::callback(static fn (array $timeline): bool => self::eventIds($timeline) === ['$4']));
-
-		$stats = $this->service->process($this->account(), $this->client, self::batch([
-			'timeline' => [
-				'events' => [['event_id' => '$4', 'type' => 'm.room.message', 'sender' => '@bob:example.org', 'content' => ['body' => 'Four']]],
-				'limited' => true,
-				'prev_batch' => 't3',
-			],
+		$this->service->process($this->syncingAccount(), $this->client, self::batch([
+			'timeline' => ['events' => [self::messageEvent('$4')], 'limited' => true, 'prev_batch' => 't3'],
 		]), false);
 
+		self::assertSame(MatrixRoom::HISTORY_GAP, $matrixRoom->getHistoryState());
+		self::assertSame('t2', $matrixRoom->getHistoryToken());
+		self::assertSame(Room::READ_ONLY, end($readOnly));
+	}
+
+	public function testFailedGapIsLoadedLater(): void {
+		$matrixRoom = $this->existingRoom(null, ['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
+		$this->client->method('getMessages')->willThrowException(new MatrixException('Forbidden', 403, 'M_FORBIDDEN'));
+		$this->messageSyncService->expects(self::never())->method('apply');
+
+		$stats = $this->service->process($this->syncingAccount(), $this->client, self::batch([
+			'timeline' => ['events' => [self::messageEvent('$4')], 'limited' => true, 'prev_batch' => 't3'],
+		]), false);
+
+		self::assertSame(['rooms' => 1, 'messages' => 0, 'failed' => 0], $stats);
+		self::assertSame(MatrixRoom::HISTORY_GAP, $matrixRoom->getHistoryState());
+		self::assertSame('s1', $matrixRoom->getHistoryToken());
+	}
+
+	public function testGapWithoutSyncPositionStartsAfterTheNewestMirroredEvent(): void {
+		$this->existingRoom(null, ['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
+		$this->eventMapMapper->method('findNewest')->with('100')->willReturn(EventMap::fromRow(['id' => '1', 'event_id' => '$1']));
+		$this->client->expects(self::once())->method('getTokenAfter')->with('!room:example.org', '$1')->willReturn('c1');
+		$this->client->expects(self::once())
+			->method('getMessages')
+			->with('!room:example.org', 'c1', RoomSyncService::HISTORY_PAGE_SIZE, true)
+			->willReturn(['events' => [], 'end' => null]);
+
+		$this->service->process($this->account(), $this->client, self::batch([
+			'timeline' => ['events' => [self::messageEvent('$4')], 'limited' => true, 'prev_batch' => 't3'],
+		]), true);
+	}
+
+	public function testNoGapWithoutMirroredEvents(): void {
+		$this->existingRoom(null, ['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
+		$this->eventMapMapper->method('findNewest')->willReturn(null);
+		$this->client->expects(self::never())->method('getMessages');
+		$this->messageSyncService->expects(self::once())->method('apply')->with($this->room, self::anything(), self::callback(static fn (array $timeline): bool => self::eventIds($timeline) === ['$4']));
+
+		$this->service->process($this->account(), $this->client, self::batch([
+			'timeline' => ['events' => [self::messageEvent('$4')], 'limited' => true, 'prev_batch' => 't3'],
+		]), true);
+	}
+
+	public static function dataGapPositionUnavailable(): array {
+		return [
+			'event not available anymore' => [new MatrixException('Event not found', 404, 'M_NOT_FOUND')],
+			'no position after the event' => [null],
+		];
+	}
+
+	#[DataProvider('dataGapPositionUnavailable')]
+	public function testGapWithoutPositionMirrorsTheTimeline(?MatrixException $exception): void {
+		$this->existingRoom(null, ['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
+		$this->eventMapMapper->method('findNewest')->with('100')->willReturn(EventMap::fromRow(['id' => '1', 'event_id' => '$1']));
+		if ($exception !== null) {
+			$this->client->method('getTokenAfter')->willThrowException($exception);
+		} else {
+			$this->client->method('getTokenAfter')->willReturn(null);
+		}
+		$this->client->expects(self::never())->method('getMessages');
+		$this->logger->expects(self::once())->method('warning');
+		$this->messageSyncService->expects(self::once())->method('apply')->with($this->room, self::anything(), self::callback(static fn (array $timeline): bool => self::eventIds($timeline) === ['$4']));
+
+		$stats = $this->service->process($this->account(), $this->client, self::batch([
+			'timeline' => ['events' => [self::messageEvent('$4')], 'limited' => true, 'prev_batch' => 't3'],
+		]), true);
+
 		self::assertSame(0, $stats['failed']);
+	}
+
+	public function testGapFailsOnOtherErrors(): void {
+		$this->existingRoom(null, ['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
+		$this->eventMapMapper->method('findNewest')->willReturn(EventMap::fromRow(['id' => '1', 'event_id' => '$1']));
+		$this->client->method('getTokenAfter')->willThrowException(new MatrixException('Unavailable', 503));
+		$this->messageSyncService->expects(self::never())->method('apply');
+
+		$stats = $this->service->process($this->account(), $this->client, self::batch([
+			'timeline' => ['events' => [self::messageEvent('$4')], 'limited' => true, 'prev_batch' => 't3'],
+		]), true);
+
+		self::assertSame(1, $stats['failed']);
 	}
 
 	public function testReadReceipts(): void {

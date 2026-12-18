@@ -40,6 +40,23 @@ class EventMapMapper extends QBMapper {
 	}
 
 	/**
+	 * The event that was mirrored last, ids grow with every claimed event
+	 */
+	public function findNewest(string $matrixRoomId): ?EventMap {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('matrix_room_id', $qb->createNamedParameter($matrixRoomId)))
+			->orderBy('id', 'DESC')
+			->setMaxResults(1);
+		try {
+			return $this->findEntity($qb);
+		} catch (DoesNotExistException) {
+			return null;
+		}
+	}
+
+	/**
 	 * @throws DoesNotExistException
 	 */
 	public function getById(string $id): EventMap {

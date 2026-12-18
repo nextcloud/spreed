@@ -61,8 +61,33 @@ use OCP\DB\Types;
  * @method ?int getInvitedMemberCount()
  * @method void setHeldBack(bool $heldBack)
  * @method bool getHeldBack()
+ * @method void setHistoryState(int $historyState)
+ * @method int getHistoryState()
+ * @method void setHistoryToken(?string $historyToken)
+ * @method ?string getHistoryToken()
+ * @method void setHistoryAttempts(int $historyAttempts)
+ * @method int getHistoryAttempts()
+ * @method void setHistoryRetryAt(int $historyRetryAt)
+ * @method int getHistoryRetryAt()
  */
 class MatrixRoom extends SnowflakeAwareEntity {
+	/** The history is loaded, new events are mirrored as they arrive */
+	public const HISTORY_COMPLETE = 0;
+	/** The history of a new conversation is loaded, silently and read */
+	public const HISTORY_IMPORT = 1;
+	/** The events the sync skipped are loaded, like new events */
+	public const HISTORY_GAP = 2;
+	/**
+	 * The start of the history of a new conversation is searched backwards before it is
+	 * loaded, homeservers only fetch the older events of other servers when paginating backwards
+	 */
+	public const HISTORY_SEEK = 3;
+	/**
+	 * A new conversation waits for all its members to be participants before the
+	 * search starts, edits, deletions and reactions of the history need them.
+	 */
+	public const HISTORY_PENDING = 4;
+
 	/** Id of the linked account the room is mirrored for */
 	protected string $accountId = '';
 	/** Id of the Talk conversation, 0 until it was created */
@@ -98,6 +123,12 @@ class MatrixRoom extends SnowflakeAwareEntity {
 	protected ?int $invitedMemberCount = null;
 	/** Encrypted room that is mirrored once the device is verified, other devices may not share room keys with it before */
 	protected bool $heldBack = false;
+	/** While the history is loaded, oldest first, the sync does not mirror new events, they are reached by loading */
+	protected int $historyState = self::HISTORY_COMPLETE;
+	/** Pagination token to load the next events from, null to start at the first event visible to the user */
+	protected ?string $historyToken = null;
+	protected int $historyAttempts = 0;
+	protected int $historyRetryAt = 0;
 
 	public function __construct() {
 		$this->addType('accountId', Types::STRING);
@@ -121,6 +152,10 @@ class MatrixRoom extends SnowflakeAwareEntity {
 		$this->addType('joinedMemberCount', Types::INTEGER);
 		$this->addType('invitedMemberCount', Types::INTEGER);
 		$this->addType('heldBack', Types::BOOLEAN);
+		$this->addType('historyState', Types::SMALLINT);
+		$this->addType('historyToken', Types::STRING);
+		$this->addType('historyAttempts', Types::SMALLINT);
+		$this->addType('historyRetryAt', Types::BIGINT);
 	}
 
 	/** @return array<string, mixed>

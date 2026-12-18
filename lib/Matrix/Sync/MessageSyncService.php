@@ -45,6 +45,9 @@ use Psr\Log\LoggerInterface;
  * replies, edits, reactions and redactions
  */
 class MessageSyncService {
+	/** Matrix user IDs the mention parser of the server accepts in `@"matrix/…"` (see `\OC\Comments\Comment::getMentions()`) */
+	private const MENTIONABLE_MATRIX_ID = '/^@[a-z0-9_\-.=\/+]+:[a-z0-9\-.:\[\]]+$/i';
+
 	public function __construct(
 		private readonly ChatManager $chatManager,
 		private readonly ReactionManager $reactionManager,
@@ -119,8 +122,8 @@ class MessageSyncService {
 				: [Attendee::ACTOR_MATRIX, $event->sender];
 			try {
 				$comment = match (true) {
-					$event->type === 'm.reaction' => $this->applyReaction($room, $matrixRoom, $event, $actorType, $actorId),
-					$event->type === 'm.room.redaction' => $this->applyRedaction($room, $matrixRoom, $event, $actorType, $actorId),
+					$event->type === 'm.reaction' => $this->applyReaction($room, $matrixRoom, $event, $members, $actorType, $actorId),
+					$event->type === 'm.room.redaction' => $this->applyRedaction($room, $matrixRoom, $event, $members, $actorType, $actorId),
 					$event->getRelationType() === 'm.replace' => $this->applyEdit($room, $matrixRoom, $event, $actorType, $actorId),
 					default => $this->postMessage($room, $matrixRoom, $event, $members, $accounts, $actorType, $actorId, $silent),
 				};
@@ -252,7 +255,7 @@ class MessageSyncService {
 		$this->eventMapMapper->update($eventMap);
 
 		if ($eventMap->getCommentId() === null) {
-			$this->applyDecryptedRelation($room, $matrixRoom, $eventMap, $event, $accounts);
+			$this->applyDecryptedRelation($room, $matrixRoom, $eventMap, $event, $members, $accounts);
 			return;
 		}
 
@@ -317,15 +320,16 @@ class MessageSyncService {
 	/**
 	 * Apply a reaction or edit that had no placeholder while it waited for its key
 	 *
+	 * @param array<string, MatrixMember> $members
 	 * @param array<string, Account> $accounts
 	 */
-	protected function applyDecryptedRelation(Room $room, MatrixRoom $matrixRoom, EventMap $eventMap, Event $event, array $accounts): void {
+	protected function applyDecryptedRelation(Room $room, MatrixRoom $matrixRoom, EventMap $eventMap, Event $event, array $members, array $accounts): void {
 		[$actorType, $actorId] = isset($accounts[$event->sender])
 			? [Attendee::ACTOR_USERS, $accounts[$event->sender]->getUserId()]
 			: [Attendee::ACTOR_MATRIX, $event->sender];
 		try {
 			$comment = match (true) {
-				$event->type === 'm.reaction' => $this->applyReaction($room, $matrixRoom, $event, $actorType, $actorId),
+				$event->type === 'm.reaction' => $this->applyReaction($room, $matrixRoom, $event, $members, $actorType, $actorId),
 				$event->type === 'm.room.message' && $event->getRelationType() === 'm.replace' => $this->applyEdit($room, $matrixRoom, $event, $actorType, $actorId),
 				default => null,
 			};
@@ -431,10 +435,10 @@ class MessageSyncService {
 		}
 
 		$comment = $this->getComment($target);
-		$participant = $this->getParticipant($room, $actorType, $actorId);
-		if ($comment === null || $participant === null || !in_array($comment->getVerb(), [ChatManager::VERB_MESSAGE, ChatManager::VERB_OBJECT_SHARED], true)) {
+		if ($comment === null || !in_array($comment->getVerb(), [ChatManager::VERB_MESSAGE, ChatManager::VERB_OBJECT_SHARED], true)) {
 			return null;
 		}
+		$participant = $this->getActor($room, $actorType, $actorId);
 		$lastEdited = ($comment->getMetaData() ?? [])[Message::METADATA_LAST_EDITED_TIME] ?? null;
 		if (is_int($lastEdited) && $lastEdited > $this->getDateTime($event)->getTimestamp()) {
 			// An edit whose key arrived late must not overwrite a newer edit
@@ -458,7 +462,10 @@ class MessageSyncService {
 		return $this->chatManager->editMessage($room, $comment, $participant, $this->getDateTime($event), mb_substr($message, 0, ChatManager::MAX_CHAT_LENGTH));
 	}
 
-	protected function applyReaction(Room $room, MatrixRoom $matrixRoom, Event $event, string $actorType, string $actorId): ?IComment {
+	/**
+	 * @param array<string, MatrixMember> $members
+	 */
+	protected function applyReaction(Room $room, MatrixRoom $matrixRoom, Event $event, array $members, string $actorType, string $actorId): ?IComment {
 		$relation = $event->getRelation();
 		$reaction = is_string($relation['key'] ?? null) ? $relation['key'] : '';
 		$target = $this->getEventMap($matrixRoom, $event->getRelatedEventId());
@@ -467,13 +474,16 @@ class MessageSyncService {
 		}
 
 		try {
-			return $this->reactionManager->addReactionMessage($room, $actorType, $actorId, $this->getDisplayName($room, $actorType, $actorId), $target->getCommentId(), $reaction);
+			return $this->reactionManager->addReactionMessage($room, $actorType, $actorId, $this->getDisplayName($room, $actorType, $actorId, $members[$event->sender] ?? null), $target->getCommentId(), $reaction);
 		} catch (ReactionAlreadyExistsException) {
 			return null;
 		}
 	}
 
-	protected function applyRedaction(Room $room, MatrixRoom $matrixRoom, Event $event, string $actorType, string $actorId): ?IComment {
+	/**
+	 * @param array<string, MatrixMember> $members
+	 */
+	protected function applyRedaction(Room $room, MatrixRoom $matrixRoom, Event $event, array $members, string $actorType, string $actorId): ?IComment {
 		$target = $this->getEventMap($matrixRoom, $event->redacts);
 		if ($target === null) {
 			return null;
@@ -497,18 +507,17 @@ class MessageSyncService {
 				$room,
 				$comment->getActorType(),
 				$comment->getActorId(),
-				$this->getDisplayName($room, $comment->getActorType(), $comment->getActorId()),
+				$this->getDisplayName($room, $comment->getActorType(), $comment->getActorId(), $members[$target->getSender()] ?? null),
 				(int)$comment->getParentId(),
 				$comment->getMessage(),
 			);
 			return null;
 		}
 
-		$participant = $this->getParticipant($room, $actorType, $actorId);
-		if ($participant === null || !in_array($comment->getVerb(), [ChatManager::VERB_MESSAGE, ChatManager::VERB_OBJECT_SHARED], true)) {
+		if (!in_array($comment->getVerb(), [ChatManager::VERB_MESSAGE, ChatManager::VERB_OBJECT_SHARED], true)) {
 			return null;
 		}
-		return $this->chatManager->deleteMessage($room, $comment, $participant, $this->getDateTime($event));
+		return $this->chatManager->deleteMessage($room, $comment, $this->getActor($room, $actorType, $actorId), $this->getDateTime($event));
 	}
 
 	/**
@@ -524,7 +533,8 @@ class MessageSyncService {
 			$converter = new HtmlToMarkdown();
 			$converter->setPillResolver(static fn (string $mxid): ?string => match (true) {
 				isset($accounts[$mxid]) => '@"' . $accounts[$mxid]->getUserId() . '"',
-				isset($members[$mxid]) => '@"' . Attendee::ACTOR_MATRIX . '/' . $mxid . '"',
+				// Users who are not in the room can be mentioned as well, the server only parses IDs of this form
+				(bool)preg_match(self::MENTIONABLE_MATRIX_ID, $mxid) => '@"' . Attendee::ACTOR_MATRIX . '/' . $mxid . '"',
 				default => null,
 			});
 			$message = $converter->convert($html);
@@ -613,9 +623,32 @@ class MessageSyncService {
 		}
 	}
 
-	protected function getDisplayName(Room $room, string $actorType, string $actorId): string {
+	/**
+	 * The participant, or a stand-in for members who left or are not added yet, so their
+	 * edits and deletions in the history still apply. Whether they may was checked
+	 * against the Matrix sender and power levels before.
+	 */
+	protected function getActor(Room $room, string $actorType, string $actorId): Participant {
 		$participant = $this->getParticipant($room, $actorType, $actorId);
-		return $participant !== null && $participant->getAttendee()->getDisplayName() !== '' ? $participant->getAttendee()->getDisplayName() : $actorId;
+		if ($participant !== null) {
+			return $participant;
+		}
+		$attendee = new Attendee();
+		$attendee->setActorType($actorType);
+		$attendee->setActorId($actorId);
+		$attendee->setParticipantType(Participant::USER);
+		return new Participant($room, $attendee, null);
+	}
+
+	/**
+	 * @param ?MatrixMember $member Name of members who are no participant
+	 */
+	protected function getDisplayName(Room $room, string $actorType, string $actorId, ?MatrixMember $member): string {
+		$name = $this->getParticipant($room, $actorType, $actorId)?->getAttendee()->getDisplayName() ?? '';
+		if ($name === '') {
+			$name = trim((string)$member?->getDisplayName());
+		}
+		return $name !== '' ? $name : $actorId;
 	}
 
 	protected function getDateTime(Event $event): \DateTime {
