@@ -9,6 +9,8 @@ declare(strict_types=1);
 namespace OCA\Talk\Tests\php\Service;
 
 use OCA\Talk\Config;
+use OCA\Talk\Events\BeforeAttendeesAddedEvent;
+use OCA\Talk\Exceptions\ForbiddenException;
 use OCA\Talk\Federation\BackendNotifier;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Model\AttendeeMapper;
@@ -22,10 +24,12 @@ use OCA\Talk\Service\SessionService;
 use OCA\Talk\Service\SIPDialOutService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventDispatcher;
 use OCP\Federation\ICloudIdManager;
 use OCP\ICacheFactory;
 use OCP\IDBConnection;
+use OCP\IGroup;
 use OCP\IGroupManager;
 use OCP\IUserManager;
 use OCP\Log\Audit\CriticalActionPerformedEvent;
@@ -163,6 +167,48 @@ class ParticipantServiceTest extends TestCase {
 		$this->expectExceptionMessage('classified');
 
 		$this->service->inviteEmailAddress($room, hash('sha256', 'guest@example.tld'), 'guest@example.tld');
+	}
+
+	private function vetoAttendee(string $actorType): void {
+		$this->dispatcher->method('dispatchTyped')
+			->willReturnCallback(function (Event $event) use ($actorType): void {
+				if ($event instanceof BeforeAttendeesAddedEvent && $event->getAttendees()[0]->getActorType() === $actorType) {
+					throw new ForbiddenException('vetoed');
+				}
+			});
+	}
+
+	public function testAddGroupCanBeVetoed(): void {
+		$room = $this->createMock(Room::class);
+		$room->method('getId')->willReturn(123456789);
+		$group = $this->createMock(IGroup::class);
+		$group->method('getGID')->willReturn('vetoed');
+		$group->method('getUsers')->willReturn([]);
+		$this->vetoAttendee(Attendee::ACTOR_GROUPS);
+
+		try {
+			$this->service->addGroup($room, $group);
+			self::fail('The group was added');
+		} catch (ForbiddenException) {
+		}
+
+		$this->expectException(DoesNotExistException::class);
+		$this->attendeeMapper->findByActor(123456789, Attendee::ACTOR_GROUPS, 'vetoed');
+	}
+
+	public function testInviteEmailAddressCanBeVetoed(): void {
+		$room = $this->createMock(Room::class);
+		$room->method('getId')->willReturn(123456789);
+		$this->vetoAttendee(Attendee::ACTOR_EMAILS);
+
+		try {
+			$this->service->inviteEmailAddress($room, hash('sha256', 'guest@example.tld'), 'guest@example.tld');
+			self::fail('The email address was invited');
+		} catch (ForbiddenException) {
+		}
+
+		$this->expectException(DoesNotExistException::class);
+		$this->attendeeMapper->findByActor(123456789, Attendee::ACTOR_EMAILS, hash('sha256', 'guest@example.tld'));
 	}
 
 	public function testStartDialOutRequestThrowsForClassifiedRoom(): void {
