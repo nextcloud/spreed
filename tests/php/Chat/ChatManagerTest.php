@@ -557,6 +557,36 @@ class ChatManagerTest extends TestCase {
 		$this->assertSame($systemMessage, $chatManager->deleteMessage($chat, $comment, $participant, $date));
 	}
 
+	public static function dataSystemMessageTime(): array {
+		return [
+			'time of the change' => [null, '@1700000000'],
+			'given time' => ['@1800000000', '@1800000000'],
+		];
+	}
+
+	#[DataProvider('dataSystemMessageTime')]
+	public function testDeleteMessageSystemMessageTime(?string $systemMessageTime, string $expected): void {
+		$chat = $this->createMock(Room::class);
+		$attendee = new Attendee();
+		$attendee->setActorType(Attendee::ACTOR_USERS);
+		$attendee->setActorId('author');
+		$participant = new Participant($chat, $attendee, null);
+		$comment = $this->createMock(IComment::class);
+		$comment->method('getId')->willReturn('123456');
+		$comment->method('getVerb')->willReturn('comment');
+		$comment->method('getActorType')->willReturn(Attendee::ACTOR_USERS);
+		$comment->method('getActorId')->willReturn('author');
+
+		$chatManager = $this->getManager(['addSystemMessage']);
+		// Paging through the chat goes by time, a deletion imported from the history must not be dated now
+		$chatManager->expects($this->once())
+			->method('addSystemMessage')
+			->with($chat, $participant, Attendee::ACTOR_USERS, 'author', $this->anything(), $this->equalTo(new \DateTime($expected)))
+			->willReturn($this->createStub(IComment::class));
+
+		$chatManager->deleteMessage($chat, $comment, $participant, new \DateTime('@1700000000'), $systemMessageTime !== null ? new \DateTime($systemMessageTime) : null);
+	}
+
 	public function testDeleteMessageFileShare(): void {
 		$mapper = new AttendeeMapper(\OCP\Server::get(IDBConnection::class));
 		$attendee = $mapper->createAttendeeFromRow([
@@ -1031,6 +1061,31 @@ class ChatManagerTest extends TestCase {
 		$chatManager->method('addSystemMessage')->willReturn($this->createStub(IComment::class));
 
 		$chatManager->editMessage($chat, $comment, $participant, new \DateTime(), 'Edited message');
+	}
+
+	#[DataProvider('dataSystemMessageTime')]
+	public function testEditMessageSystemMessageTime(?string $systemMessageTime, string $expected): void {
+		$chat = $this->createMock(Room::class);
+		$attendee = new Attendee();
+		$attendee->setActorType(Attendee::ACTOR_USERS);
+		$attendee->setActorId('author');
+		$participant = new Participant($chat, $attendee, null);
+		$comment = $this->createMock(IComment::class);
+		$comment->method('getId')->willReturn('123456');
+		$comment->method('getVerb')->willReturn('comment');
+		$comment->method('getActorType')->willReturn(Attendee::ACTOR_USERS);
+		$comment->method('getActorId')->willReturn('author');
+		$comment->method('getMetaData')->willReturn([Message::METADATA_SILENT => true]);
+		$comment->method('getMessage')->willReturn('Original message');
+
+		$chatManager = $this->getManager(['addSystemMessage']);
+		// Paging through the chat goes by time, an edit imported from the history must not be dated now
+		$chatManager->expects($this->once())
+			->method('addSystemMessage')
+			->with($chat, $participant, Attendee::ACTOR_USERS, 'author', $this->anything(), $this->equalTo(new \DateTime($expected)))
+			->willReturn($this->createStub(IComment::class));
+
+		$chatManager->editMessage($chat, $comment, $participant, new \DateTime('@1700000000'), 'Edited message', $systemMessageTime !== null ? new \DateTime($systemMessageTime) : null);
 	}
 
 	public static function dataSearchIsPartOfConversationNameOrAtAll(): array {
