@@ -55,8 +55,9 @@ describe('CallEndLeaveButton.vue', () => {
 	 * @param options options
 	 * @param options.isVoiceRoom whether the conversation is a voice room
 	 * @param options.isGuest whether the current actor is a guest
+	 * @param options.actorType actor type of a guest (defaults to a regular guest)
 	 */
-	async function mountAndLeave({ isVoiceRoom, isGuest }: { isVoiceRoom: boolean, isGuest: boolean }) {
+	async function mountAndLeave({ isVoiceRoom, isGuest, actorType = ATTENDEE.ACTOR_TYPE.GUESTS }: { isVoiceRoom: boolean, isGuest: boolean, actorType?: string }) {
 		store.dispatch('addConversation', {
 			token: TOKEN,
 			type: CONVERSATION.TYPE.PUBLIC,
@@ -65,7 +66,8 @@ describe('CallEndLeaveButton.vue', () => {
 			objectType: '',
 		})
 		const actorStore = useActorStore()
-		actorStore.actorType = isGuest ? ATTENDEE.ACTOR_TYPE.GUESTS : ATTENDEE.ACTOR_TYPE.USERS
+		actorStore.actorType = isGuest ? actorType : ATTENDEE.ACTOR_TYPE.USERS
+		actorStore.userId = isGuest ? null : 'user1'
 
 		wrapper = mount(CallEndLeaveButton, {
 			global: { plugins: [store, router] },
@@ -81,6 +83,13 @@ describe('CallEndLeaveButton.vue', () => {
 		expect(router.currentRoute.value.query.token).toBe(TOKEN)
 		// Leaving the conversation (and the call) is handled by the route change
 		expect(leaveCallAction).not.toHaveBeenCalled()
+	})
+
+	test('sends other actors that are not logged in to the left call page', async () => {
+		await mountAndLeave({ isVoiceRoom: true, isGuest: true, actorType: ATTENDEE.ACTOR_TYPE.EMAILS })
+
+		expect(router.currentRoute.value.name).toBe('leftcall')
+		expect(router.currentRoute.value.query.token).toBe(TOKEN)
 	})
 
 	test('sends users in a voice room to the dashboard', async () => {
