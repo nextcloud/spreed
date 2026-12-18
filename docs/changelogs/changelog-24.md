@@ -5,6 +5,14 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
+## 24.0.11 – 2026-12-18
+### Changed
+- Update translations
+
+### Fixed
+- fix(collaborators): Fix too strict type checking when searching
+  [#20866](https://github.com/nextcloud/spreed/pull/20866)
+
 ## 24.0.10 – 2026-12-17
 ### Changed
 - Update translations
