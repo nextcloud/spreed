@@ -26,6 +26,7 @@ import IconPencilOutline from 'vue-material-design-icons/PencilOutline.vue'
 import { AVATAR, PARTICIPANT } from '../../../constants.ts'
 import { useActorStore } from '../../../stores/actor.ts'
 import { useChatExtrasStore } from '../../../stores/chatExtras.ts'
+import { isMatrixConversation } from '../../../utils/conversation.ts'
 import { getDisplayNameWithFallback } from '../../../utils/getDisplayName.ts'
 import { parseToSimpleMessage } from '../../../utils/textParse.ts'
 import { notificationLevelIcons, notificationLevels } from './threadsConstants.ts'
@@ -78,12 +79,16 @@ const timeFormat = computed<Intl.DateTimeFormatOptions>(() => {
 
 const threadNotificationLabel = computed(() => notificationLevels.find((l) => l.value === thread.attendee.notificationLevel)?.label)
 
-const isModeratorOrOwner = computed(() => {
+const canRenameThread = computed(() => {
+	const conversation = store.getters.conversation(thread.thread.roomToken)
+	if (isMatrixConversation(conversation)) {
+		return false
+	}
+
 	if (thread.first?.actorId === actorStore.actorId && thread.first?.actorType === actorStore.actorType) {
 		return true
 	}
 
-	const conversation = store.getters.conversation(thread.thread.roomToken)
 	return conversation?.participantType === PARTICIPANT.TYPE.OWNER
 		|| conversation?.participantType === PARTICIPANT.TYPE.MODERATOR
 		|| conversation?.participantType === PARTICIPANT.TYPE.GUEST_MODERATOR
@@ -133,7 +138,7 @@ function handleActionsMenuOpen(open: boolean) {
 		<template #actions>
 			<template v-if="submenu === null">
 				<NcActionButton
-					v-if="isModeratorOrOwner"
+					v-if="canRenameThread"
 					key="rename-thread"
 					closeAfterClick
 					@click="renameThreadTitle">

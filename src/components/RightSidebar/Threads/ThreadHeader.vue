@@ -20,6 +20,7 @@ import { useGetToken } from '../../../composables/useGetToken.ts'
 import { PARTICIPANT } from '../../../constants.ts'
 import { useActorStore } from '../../../stores/actor.ts'
 import { useChatExtrasStore } from '../../../stores/chatExtras.ts'
+import { isMatrixConversation } from '../../../utils/conversation.ts'
 import { notificationLevelIcons, notificationLevels } from './threadsConstants.ts'
 
 const props = defineProps<{
@@ -43,7 +44,10 @@ const threadNotificationVariant = computed(() => {
 		: 'tertiary'
 })
 
-const isModeratorOrOwner = computed(() => {
+const canRenameThread = computed(() => {
+	if (isMatrixConversation(store.getters.conversation(token.value))) {
+		return false
+	}
 	return store.getters.isModerator
 		|| (currentThread.value?.first?.actorId === actorStore.actorId && currentThread.value?.first?.actorType === actorStore.actorType)
 })
@@ -120,7 +124,7 @@ async function renameThreadTitle() {
 		</NcActions>
 
 		<NcActions
-			v-if="isModeratorOrOwner"
+			v-if="canRenameThread"
 			:aria-label="t('spreed', 'Thread actions')"
 			:title="t('spreed', 'Thread actions')"
 			forceMenu>

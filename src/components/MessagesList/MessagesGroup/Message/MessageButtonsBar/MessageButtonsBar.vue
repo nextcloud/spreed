@@ -215,7 +215,7 @@
 							{{ t('spreed', 'Go to thread') }}
 						</NcActionButton>
 						<NcActionButton
-							v-if="isModeratorOrOwner"
+							v-if="canRenameThread"
 							key="edit-thread"
 							closeAfterClick
 							@click.stop="renameThread">
@@ -483,7 +483,7 @@ import { useChatExtrasStore } from '../../../../../stores/chatExtras.ts'
 import { useIntegrationsStore } from '../../../../../stores/integrations.js'
 import { useReactionsStore } from '../../../../../stores/reactions.js'
 import { useSharedItemsStore } from '../../../../../stores/sharedItems.ts'
-import { isClassifiedConversation } from '../../../../../utils/conversation.ts'
+import { isClassifiedConversation, isMatrixConversation } from '../../../../../utils/conversation.ts'
 import { generatePublicShareDownloadUrl, generateUserFileUrl, generateUserFolderUrl, isFederatedShareLink } from '../../../../../utils/davUtils.ts'
 import { convertToUnix, formatDateTime, ONE_DAY_IN_MS } from '../../../../../utils/formattedTime.ts'
 import { getCustomDateOptions } from '../../../../../utils/getCustomDateOptions.ts'
@@ -800,8 +800,9 @@ export default {
 			return this.$store.getters.isModerator
 		},
 
-		isModeratorOrOwner() {
-			return this.isCurrentUserOwnMessage || this.isModerator
+		canRenameThread() {
+			return (this.isCurrentUserOwnMessage || this.isModerator)
+				&& !isMatrixConversation(this.conversation)
 		},
 
 		pinInfo() {
