@@ -39,7 +39,7 @@ class LiveTranscriptionController extends AEnvironmentAwareOCSController {
 	/**
 	 * Enable the live transcription
 	 *
-	 * @return DataResponse<Http::STATUS_OK, null, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{error: 'app'|'classified'|'in-call'}, array{}>|DataResponse<Http::STATUS_NOT_ACCEPTABLE, null, array{}>
+	 * @return DataResponse<Http::STATUS_OK, null, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{error: 'app'|'classified'|'in-call'}, array{}>|DataResponse<Http::STATUS_NOT_ACCEPTABLE, array{error: 'matrix'}, array{}>
 	 *
 	 * 200: Live transcription enabled successfully
 	 * 400: The external app in Config::LIVE_TRANSCRIPTION_APP_ID for live transcription is not available
@@ -57,7 +57,7 @@ class LiveTranscriptionController extends AEnvironmentAwareOCSController {
 	])]
 	public function enable(): DataResponse {
 		if ($this->room->getObjectType() === Room::OBJECT_TYPE_MATRIX) {
-			return new DataResponse(null, Http::STATUS_NOT_ACCEPTABLE);
+			return new DataResponse(['error' => 'matrix'], Http::STATUS_NOT_ACCEPTABLE);
 		}
 
 		if ($this->room->isClassified()) {
