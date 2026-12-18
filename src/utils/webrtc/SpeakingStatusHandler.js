@@ -128,7 +128,7 @@ export default class SpeakingStatusHandler {
 	#handleSpeaking(callParticipantModel, speaking) {
 		const attendeeId = this.#store.getters.findParticipant(
 			this.#tokenStore.token,
-			{ sessionId: callParticipantModel.attributes.nextcloudSessionId },
+			callParticipantModel.attributes.nextcloudSessionId,
 		)?.attendeeId
 
 		if (!attendeeId) {
