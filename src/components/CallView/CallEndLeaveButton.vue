@@ -79,7 +79,13 @@ async function leaveCall(endMeetingForAll = false) {
 	}
 
 	if (isVoiceRoom.value) {
-		router.push({ name: 'root' })
+		// Joining a voice room always means joining its call, so leaving the call leaves the room.
+		// Only logged-in users have a dashboard to return to, so everyone else gets a page that lets them reopen the conversation.
+		if (!actorStore.isLoggedIn) {
+			router.push({ name: 'leftcall', query: { token: token.value } })
+		} else {
+			router.push({ name: 'root' })
+		}
 		// Call ending is handled in App.vue
 		return
 	}
