@@ -274,20 +274,38 @@ describe('MessageButtonsBar.vue', () => {
 				store = createStore(testStoreConfig)
 				messageProps.isThreadStarterMessage = true
 				messageProps.message.threadId = 123
-				useMessageInfoSpy.mockReturnValue({
-					isCurrentUserOwnMessage: computed(() => true),
-				})
 			})
 
-			test('shows edit thread action for own thread', () => {
+			/**
+			 * Mount the component and check whether the "Edit thread details" action is shown
+			 *
+			 * @param {boolean} isOwnMessage whether the current user started the thread
+			 * @param {number} participantType participant type of the current user
+			 */
+			function isEditThreadVisible(isOwnMessage, participantType) {
+				conversationProps.participantType = participantType
+				useMessageInfoSpy.mockReturnValue({
+					isCurrentUserOwnMessage: computed(() => isOwnMessage),
+				})
 				const wrapper = mountMessageButtonsBar(messageProps, true)
-				expect(findNcActionButton(wrapper, 'Edit thread details').exists()).toBe(true)
+				return findNcActionButton(wrapper, 'Edit thread details').exists()
+			}
+
+			test('shows edit thread action for own thread', () => {
+				expect(isEditThreadVisible(true, PARTICIPANT.TYPE.USER)).toBe(true)
+			})
+
+			test('shows edit thread action for moderator in thread of another user', () => {
+				expect(isEditThreadVisible(false, PARTICIPANT.TYPE.MODERATOR)).toBe(true)
+			})
+
+			test('hides edit thread action for regular user in thread of another user', () => {
+				expect(isEditThreadVisible(false, PARTICIPANT.TYPE.USER)).toBe(false)
 			})
 
 			test('hides edit thread action in Matrix conversations', () => {
 				conversationProps.objectType = CONVERSATION.OBJECT_TYPE.MATRIX
-				const wrapper = mountMessageButtonsBar(messageProps, true)
-				expect(findNcActionButton(wrapper, 'Edit thread details').exists()).toBe(false)
+				expect(isEditThreadVisible(true, PARTICIPANT.TYPE.USER)).toBe(false)
 			})
 		})
 
