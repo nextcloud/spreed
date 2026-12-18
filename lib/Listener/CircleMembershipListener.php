@@ -111,9 +111,12 @@ class CircleMembershipListener extends AMembershipListener {
 		if ($invitedBy->getUserType() === Member::TYPE_USER && $invitedBy->getUserId() !== '') {
 			$this->session->set('talk-overwrite-actor-id', $invitedBy->getUserId());
 			$this->session->set('talk-overwrite-actor-displayname', $invitedBy->getDisplayName());
-		} else {
-			// Added via occ, a group or an app, so there is no user to show as the actor
+		} elseif ($invitedBy->getUserType() === Member::TYPE_APP && $invitedBy->getBasedOn()?->getSource() === Member::APP_OCC) {
 			$this->session->set('talk-overwrite-actor-cli', 'cli');
+		} else {
+			// Added via a group, an app or another team, so there is no user to show as the actor
+			$this->session->set('talk-overwrite-actor-type', Attendee::ACTOR_GUESTS);
+			$this->session->set('talk-overwrite-actor-id', Attendee::ACTOR_ID_SYSTEM);
 		}
 
 		foreach ($userMembers as $userMember) {
@@ -122,6 +125,7 @@ class CircleMembershipListener extends AMembershipListener {
 		$this->session->remove('talk-overwrite-actor-displayname');
 		$this->session->remove('talk-overwrite-actor-id');
 		$this->session->remove('talk-overwrite-actor-cli');
+		$this->session->remove('talk-overwrite-actor-type');
 	}
 
 	protected function addNewMemberToRooms(array $rooms, Member $member): void {
