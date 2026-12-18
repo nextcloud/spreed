@@ -269,6 +269,11 @@
 								<IconArrowLeft class="bidirectional-icon" :size="20" />
 							</template>
 							{{ t('spreed', 'Back to conversations') }}
+							<template #badge>
+								<span v-if="showConversationsBubble" class="archived-conversations-bubble">
+									⬤
+								</span>
+							</template>
 						</LeftSidebarButton>
 					</template>
 					<LeftSidebarButton
@@ -736,6 +741,13 @@ export default {
 		showArchivedConversationsBubble() {
 			return this.archivedConversationsList
 				.some((conversation) => hasUnreadMentions(conversation) || hasCall(conversation))
+		},
+
+		showConversationsBubble() {
+			return this.conversationsList
+				.some((conversation) => !conversation.isArchived
+					&& conversation.token !== this.token
+					&& (hasUnreadMentions(conversation) || hasCall(conversation)))
 		},
 
 		filteredConversationsList() {
