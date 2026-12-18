@@ -8,6 +8,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { cloneDeep } from 'es-toolkit'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { reactive } from 'vue'
 import { createStore } from 'vuex'
 import LeftSidebar from './LeftSidebar.vue'
 import router from '../../__mocks__/router.js'
@@ -19,6 +20,7 @@ import { autocompleteQuery } from '../../services/coreService.ts'
 import { EventBus } from '../../services/EventBus.ts'
 import storeConfig from '../../store/storeConfig.js'
 import { useActorStore } from '../../stores/actor.ts'
+import { useChatExtrasStore } from '../../stores/chatExtras.ts'
 import { useTokenStore } from '../../stores/token.ts'
 import { findNcActionButton, findNcButton, generateOCSResponse } from '../../test-helpers.js'
 import { requestTabLeadership } from '../../utils/requestTabLeadership.js'
@@ -285,6 +287,35 @@ describe('LeftSidebar.vue', () => {
 				await flushPromises()
 
 				expect(getRenderedSections(wrapper)).toEqual(expected)
+			})
+		})
+
+		describe('unread dot on the "Back to conversations" button', () => {
+			afterEach(async () => {
+				await router.push({ name: 'root' })
+			})
+
+			test('follows mentions and calls of the other, not archived conversations', async () => {
+				const open = reactive({ ...conversationsList[0], notificationCalls: 1 })
+				const other = reactive({ ...conversationsList[2], notificationCalls: 1 })
+				conversationsListMock.mockImplementation(() => [open, other])
+				await router.push({ name: 'conversation', params: { token: open.token } })
+
+				const wrapper = mountComponent()
+				vi.spyOn(useChatExtrasStore(), 'fetchFollowedThreadsList').mockResolvedValue()
+				wrapper.vm.showThreadsList = true
+
+				const hasDotWhen = async (conversation, changes) => {
+					Object.assign(conversation, changes)
+					await flushPromises()
+					return wrapper.find('.archived-conversations-bubble').exists()
+				}
+
+				expect(await hasDotWhen(open, { unreadMention: true, hasCall: true })).toBe(false)
+				expect(await hasDotWhen(other, { unreadMention: true })).toBe(true)
+				expect(await hasDotWhen(other, { unreadMention: false })).toBe(false)
+				expect(await hasDotWhen(other, { hasCall: true })).toBe(true)
+				expect(await hasDotWhen(other, { isArchived: true })).toBe(false)
 			})
 		})
 

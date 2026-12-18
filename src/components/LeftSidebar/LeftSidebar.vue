@@ -782,7 +782,9 @@ export default {
 
 		showConversationsBubble() {
 			return this.conversationsList
-				.some((conversation) => !conversation.isArchived && (hasUnreadMentions(conversation) || hasCall(conversation)))
+				.some((conversation) => !conversation.isArchived
+					&& conversation.token !== this.token
+					&& (hasUnreadMentions(conversation) || hasCall(conversation)))
 		},
 
 		showRecentConversations() {
