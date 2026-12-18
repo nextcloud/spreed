@@ -269,6 +269,28 @@ describe('MessageButtonsBar.vue', () => {
 			})
 		})
 
+		describe('edit thread action', () => {
+			beforeEach(() => {
+				store = createStore(testStoreConfig)
+				messageProps.isThreadStarterMessage = true
+				messageProps.message.threadId = 123
+				useMessageInfoSpy.mockReturnValue({
+					isCurrentUserOwnMessage: computed(() => true),
+				})
+			})
+
+			test('shows edit thread action for own thread', () => {
+				const wrapper = mountMessageButtonsBar(messageProps, true)
+				expect(findNcActionButton(wrapper, 'Edit thread details').exists()).toBe(true)
+			})
+
+			test('hides edit thread action in Matrix conversations', () => {
+				conversationProps.objectType = CONVERSATION.OBJECT_TYPE.MATRIX
+				const wrapper = mountMessageButtonsBar(messageProps, true)
+				expect(findNcActionButton(wrapper, 'Edit thread details').exists()).toBe(false)
+			})
+		})
+
 		test('marks message as unread', async () => {
 			const updateLastReadMessageAction = vi.fn().mockResolvedValueOnce()
 			const fetchConversationAction = vi.fn().mockResolvedValueOnce()
