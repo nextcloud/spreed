@@ -33,7 +33,7 @@ class RoomPlugin implements ISearchPlugin {
 	 * {@inheritdoc}
 	 */
 	#[\Override]
-	public function search(string $search, int $limit, int $offset, ISearchResult $searchResult): bool {
+	public function search($search, $limit, $offset, ISearchResult $searchResult): bool {
 		/** @psalm-suppress TypeDoesNotContainType */
 		if (!is_string($search) || $search === '') {
 			return false;
