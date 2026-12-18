@@ -1031,39 +1031,32 @@ const actions = {
 	async fetchConversations({ dispatch, commit }, { modifiedSince, includeLastMessage = true }) {
 		const talkHashStore = useTalkHashStore()
 		const federationStore = useFederationStore()
-		try {
-			talkHashStore.clearMaintenanceMode()
-			modifiedSince = modifiedSince || 0
-			const response = await fetchConversations({
-				modifiedSince,
-				includeStatus: true,
-				includeLastMessage,
-			})
-			talkHashStore.updateTalkVersionHash(response)
-			federationStore.updatePendingSharesCount(response.headers['x-nextcloud-talk-federation-invites'])
+		modifiedSince = modifiedSince || 0
+		const response = await fetchConversations({
+			modifiedSince,
+			includeStatus: true,
+			includeLastMessage,
+		})
+		talkHashStore.clearMaintenanceMode()
+		talkHashStore.updateTalkVersionHash(response)
+		federationStore.updatePendingSharesCount(response.headers['x-nextcloud-talk-federation-invites'])
 
-			dispatch('patchConversations', {
-				conversations: response.data.ocs.data,
-				// Remove only when fetching a full list, not fresh updates
-				withRemoving: modifiedSince === 0,
-				withCaching: true,
-			})
+		dispatch('patchConversations', {
+			conversations: response.data.ocs.data,
+			// Remove only when fetching a full list, not fresh updates
+			withRemoving: modifiedSince === 0,
+			withCaching: true,
+		})
 
-			// Inform other tabs about successful fetch
-			talkBroadcastChannel.postMessage({
-				message: 'update-conversations',
-				conversations: response.data.ocs.data,
-				invites: response.headers['x-nextcloud-talk-federation-invites'],
-				withRemoving: modifiedSince === 0,
-			})
-			commit('setConversationsInitialised', true)
-			return response
-		} catch (error) {
-			if (error?.response) {
-				talkHashStore.checkMaintenanceMode(error.response)
-			}
-			throw error
-		}
+		// Inform other tabs about successful fetch
+		talkBroadcastChannel.postMessage({
+			message: 'update-conversations',
+			conversations: response.data.ocs.data,
+			invites: response.headers['x-nextcloud-talk-federation-invites'],
+			withRemoving: modifiedSince === 0,
+		})
+		commit('setConversationsInitialised', true)
+		return response
 	},
 
 	async setNotificationLevel({ commit }, { token, notificationLevel }) {
