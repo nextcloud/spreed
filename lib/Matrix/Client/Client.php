@@ -303,8 +303,10 @@ class Client {
 		}
 		$response = $this->transport->get(self::PREFIX . '/room_keys/keys', ['version' => $version]);
 		$sessions = [];
-		foreach (is_array($response['rooms'] ?? null) ? $response['rooms'] : [] as $room => $data) {
-			foreach (is_array($data['sessions'] ?? null) ? $data['sessions'] : [] as $session => $sessionData) {
+		$rooms = is_array($response['rooms'] ?? null) ? $response['rooms'] : [];
+		foreach ($rooms as $room => $data) {
+			$roomSessions = is_array($data['sessions'] ?? null) ? $data['sessions'] : [];
+			foreach ($roomSessions as $session => $sessionData) {
 				if (is_array($sessionData)) {
 					$sessions[(string)$room][(string)$session] = $sessionData;
 				}
@@ -340,7 +342,8 @@ class Client {
 	 */
 	public function getRoomMembers(string $roomId): array {
 		$members = [];
-		foreach ($this->getMemberEvents($roomId) as $event) {
+		$events = $this->getMemberEvents($roomId);
+		foreach ($events as $event) {
 			$membership = $event->content['membership'] ?? null;
 			if ($membership === Member::JOIN || $membership === Member::INVITE) {
 				$members[] = (string)$event->stateKey;

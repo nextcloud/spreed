@@ -206,8 +206,10 @@ final class Account {
 	public function pickle(): string {
 		$otk = [];
 		foreach ($this->oneTimeKeys as $id => $key) {
-			$otk[$id] = ['p' => Base64::encode($key['public']), 's' => Base64::encode($key['secret']), 'u' => $key['published']]
-				+ (isset($key['heldSince']) ? ['h' => $key['heldSince']] : []);
+			$otk[$id] = ['p' => Base64::encode($key['public']), 's' => Base64::encode($key['secret']), 'u' => $key['published']];
+			if (isset($key['heldSince'])) {
+				$otk[$id]['h'] = $key['heldSince'];
+			}
 		}
 		return json_encode([
 			'v' => 1,
