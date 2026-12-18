@@ -75,6 +75,28 @@ class ConversationTagMapper extends QBMapper {
 		$result->closeCursor();
 	}
 
+	/**
+	 * Whether any of the user's conversations still store this tag id.
+	 *
+	 * Matches the quoted id inside the JSON text, same as {@see clearTagFromAttendees},
+	 * so "1" does not match "12".
+	 */
+	public function isTagAssignedToUser(string $tagId, string $userId): bool {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('a.id')
+			->from('talk_attendees', 'a')
+			->where($qb->expr()->like('a.tag_ids', $qb->createNamedParameter('%"' . $this->db->escapeLikeParameter($tagId) . '"%')))
+			->andWhere($qb->expr()->eq('a.actor_type', $qb->createNamedParameter(Attendee::ACTOR_USERS)))
+			->andWhere($qb->expr()->eq('a.actor_id', $qb->createNamedParameter($userId)))
+			->setMaxResults(1);
+
+		$result = $qb->executeQuery();
+		$assigned = $result->fetchOne();
+		$result->closeCursor();
+
+		return $assigned !== false;
+	}
+
 	public function deleteAllByUserId(string $userId): void {
 		$query = $this->db->getQueryBuilder();
 		$query->delete('talk_conversation_tags')

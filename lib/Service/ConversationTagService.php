@@ -178,6 +178,65 @@ class ConversationTagService {
 		$this->mapper->delete($tag);
 	}
 
+	/**
+	 * Delete custom tags that this reassignment dropped and that no conversation still uses.
+	 *
+	 * Built-in tags are left in place. A missing tag is ignored.
+	 * Call this after the attendee row has been updated, so the conversation that
+	 * just lost the tag is not counted as still using it.
+	 *
+	 * @param list<string> $nextTagIds Validated tag ids now stored on the conversation
+	 */
+	public function deleteUnusedCustomTags(string $userId, ?string $previousTagIdsJson, array $nextTagIds): void {
+		$stillAssigned = [];
+		foreach ($nextTagIds as $tagId) {
+			if (is_string($tagId) || is_int($tagId)) {
+				$stillAssigned[(string)$tagId] = true;
+			}
+		}
+		foreach ($this->decodeStoredTagIds($previousTagIdsJson) as $tagId) {
+			if (isset($stillAssigned[$tagId])) {
+				continue;
+			}
+			$this->deleteCustomTagIfUnused($tagId, $userId);
+		}
+	}
+
+	private function deleteCustomTagIfUnused(string $tagId, string $userId): void {
+		try {
+			$tag = $this->mapper->findById($tagId, $userId);
+		} catch (DoesNotExistException) {
+			return;
+		}
+		if ($tag->getType() !== ConversationTag::TYPE_CUSTOM) {
+			return;
+		}
+		if ($this->mapper->isTagAssignedToUser($tagId, $userId)) {
+			return;
+		}
+		$this->mapper->delete($tag);
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	private function decodeStoredTagIds(?string $tagIdsJson): array {
+		if ($tagIdsJson === null || $tagIdsJson === '') {
+			return [];
+		}
+		$decoded = json_decode($tagIdsJson, true);
+		if (!is_array($decoded)) {
+			return [];
+		}
+		$ids = [];
+		foreach ($decoded as $id) {
+			if (is_string($id) || is_int($id)) {
+				$ids[] = (string)$id;
+			}
+		}
+		return $ids;
+	}
+
 	public function deleteAllTagsByUserId(string $userId): void {
 		$this->mapper->deleteAllByUserId($userId);
 	}

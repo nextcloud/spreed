@@ -738,10 +738,15 @@ export default {
 		},
 
 		async assignToTags(tagIds) {
-			this.$store.dispatch('assignConversationToTags', {
+			const removedTagIds = this.currentTagIds.filter((id) => !tagIds.includes(id))
+			await this.$store.dispatch('assignConversationToTags', {
 				token: this.item.token,
 				tagIds,
 			})
+			// The server deletes a custom tag once no conversation uses it.
+			if (removedTagIds.length > 0) {
+				await this.tagsStore.fetchTags()
+			}
 		},
 
 		async handleCreateTag() {

@@ -2437,8 +2437,11 @@ class RoomController extends AEnvironmentAwareOCSController {
 		'token' => '[a-z0-9]{4,30}',
 	])]
 	public function assignTags(array $tagIds = []): DataResponse {
-		$tagIds = $this->conversationTagService->validateTagIdsForUser($this->participant->getAttendee()->getActorId(), $tagIds);
+		$userId = $this->participant->getAttendee()->getActorId();
+		$previousTagIds = $this->participant->getAttendee()->getTagIds();
+		$tagIds = $this->conversationTagService->validateTagIdsForUser($userId, $tagIds);
 		$this->participantService->assignConversationToTags($this->participant, $tagIds);
+		$this->conversationTagService->deleteUnusedCustomTags($userId, $previousTagIds, $tagIds);
 		return new DataResponse($this->formatRoom($this->room, $this->participant));
 	}
 
