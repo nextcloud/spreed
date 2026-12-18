@@ -299,8 +299,33 @@ const getters = {
 		return 0
 	},
 
-	getParticipantBySessionId: (state) => (token, sessionId) => {
-		return Object.values(Object(state.attendees[token])).find((attendee) => attendee.sessionIds.includes(sessionId))
+	/**
+	 * Gets the participants of all conversations, indexed by session ID.
+	 *
+	 * @param {object} state - the state object.
+	 * @return {Object<string, Map<string, object>>} - for each conversation token, a map of session IDs to participants.
+	 */
+	participantsBySessionId: (state) => {
+		const participantsByToken = {}
+
+		for (const token in state.attendees) {
+			const participantsBySession = new Map()
+			for (const attendeeId in state.attendees[token]) {
+				const attendee = state.attendees[token][attendeeId]
+				for (const sessionId of attendee.sessionIds) {
+					if (!participantsBySession.has(sessionId)) {
+						participantsBySession.set(sessionId, attendee)
+					}
+				}
+			}
+			participantsByToken[token] = participantsBySession
+		}
+
+		return participantsByToken
+	},
+
+	getParticipantBySessionId: (state, getters) => (token, sessionId) => {
+		return getters.participantsBySessionId[token]?.get(sessionId)
 	},
 }
 

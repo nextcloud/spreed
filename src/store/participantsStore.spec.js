@@ -192,6 +192,34 @@ describe('participantsStore', () => {
 			)).toBe(null)
 		})
 
+		test('gets participant by session id', () => {
+			const getAttendeeId = (token, sessionId) => store.getters.getParticipantBySessionId(token, sessionId)?.attendeeId
+
+			store.dispatch('addParticipant', { token: TOKEN, participant: { attendeeId: 1, sessionIds: ['session-1', 'session-1-second'] } })
+			store.dispatch('addParticipant', { token: 'token-2', participant: { attendeeId: 2, sessionIds: ['session-2'] } })
+
+			expect(getAttendeeId(TOKEN, 'session-1')).toBe(1)
+			expect(getAttendeeId(TOKEN, 'session-1-second')).toBe(1)
+			// Session belongs to another conversation
+			expect(getAttendeeId(TOKEN, 'session-2')).toBeUndefined()
+			expect(getAttendeeId('token-unknown', 'session-1')).toBeUndefined()
+
+			// Participant rejoined with a new session
+			store.commit('updateParticipant', { token: TOKEN, attendeeId: 1, updatedData: { sessionIds: ['session-1-new'] } })
+			expect(getAttendeeId(TOKEN, 'session-1')).toBeUndefined()
+			expect(getAttendeeId(TOKEN, 'session-1-new')).toBe(1)
+
+			store.dispatch('purgeParticipantsStore', TOKEN)
+			expect(getAttendeeId(TOKEN, 'session-1-new')).toBeUndefined()
+		})
+
+		test('gets the first participant when several have the same session id', () => {
+			store.dispatch('addParticipant', { token: TOKEN, participant: { attendeeId: 1, sessionIds: ['session-shared'] } })
+			store.dispatch('addParticipant', { token: TOKEN, participant: { attendeeId: 2, sessionIds: ['session-shared'] } })
+
+			expect(store.getters.getParticipantBySessionId(TOKEN, 'session-shared').attendeeId).toBe(1)
+		})
+
 		test('find participant by actor', () => {
 			const attendee = { actorType: 'users', actorId: 'admin' }
 			store.dispatch('addParticipant', {
