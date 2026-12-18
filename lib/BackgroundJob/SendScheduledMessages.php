@@ -14,6 +14,7 @@ use OCA\Talk\Chat\MessageParser;
 use OCA\Talk\Exceptions\ParticipantNotFoundException;
 use OCA\Talk\Exceptions\RoomNotFoundException;
 use OCA\Talk\Manager;
+use OCA\Talk\Matrix\Service\SendService;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Model\ScheduledMessage;
 use OCA\Talk\Model\Thread;
@@ -44,6 +45,7 @@ class SendScheduledMessages extends TimedJob {
 		private readonly ChatManager $chatManager,
 		private readonly MessageParser $messageParser,
 		private readonly ThreadService $threadService,
+		private readonly SendService $matrixSendService,
 		private readonly IL10n $l10n,
 		private readonly LoggerInterface $logger,
 	) {
@@ -157,21 +159,34 @@ class SendScheduledMessages extends TimedJob {
 				$this->logger->debug('Sending scheduled message ' . $message->getId() . ' to room ' . $message->getRoomId() . ' for ' . $message->getActorType() . ' ' . $message->getActorId());
 				$metaData = $message->getDecodedMetaData();
 				$threadId = $message->getThreadId();
-				$threadTitle = $metaData[ScheduledMessage::METADATA_THREAD_TITLE] ?? null;
-				$comment = $this->chatManager->sendMessage(
-					$room,
-					$participant,
-					$message->getActorType(),
-					$message->getActorId(),
-					$message->getMessage(),
-					$this->time->getDateTime(),
-					$parent,
-					'',
-					$metaData[ScheduledMessage::METADATA_SILENT] ?? false,
-					threadId: $threadId,
-					threadTitle: $threadTitle,
-					fromScheduledMessage: true,
-				);
+				$threadTitle = $metaData[ScheduledMessage::METADATA_THREAD_TITLE] ?? '';
+				if ($room->getObjectType() === Room::OBJECT_TYPE_MATRIX) {
+					$comment = $this->matrixSendService->sendMessage(
+						$room,
+						$participant,
+						$message->getMessage(),
+						$parent,
+						'',
+						$metaData[ScheduledMessage::METADATA_SILENT] ?? false,
+						$threadId,
+						$threadTitle,
+					);
+				} else {
+					$comment = $this->chatManager->sendMessage(
+						$room,
+						$participant,
+						$message->getActorType(),
+						$message->getActorId(),
+						$message->getMessage(),
+						$this->time->getDateTime(),
+						$parent,
+						'',
+						$metaData[ScheduledMessage::METADATA_SILENT] ?? false,
+						threadId: $threadId,
+						threadTitle: $threadTitle,
+						fromScheduledMessage: true,
+					);
+				}
 				$this->logger->debug('Sent scheduled message ' . $message->getId() . ' to room ' . $message->getRoomId() . ' for ' . $message->getActorType() . ' ' . $message->getActorId());
 				if ($threadId === Thread::THREAD_CREATE && $threadTitle !== '') {
 					$thread = $this->threadService->createThread($room, (int)$comment->getId(), $threadTitle);

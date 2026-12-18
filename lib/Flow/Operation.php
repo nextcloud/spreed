@@ -195,6 +195,10 @@ class Operation implements IOperation {
 			throw new UnexpectedValueException('Room is a proxy conversation');
 		}
 
+		if ($room->getObjectType() === Room::OBJECT_TYPE_MATRIX) {
+			throw new UnexpectedValueException('Room is a Matrix conversation');
+		}
+
 		if ($mode === self::MESSAGE_MODES['ROOM_MENTION']) {
 			try {
 				$participant = $this->participantService->getParticipant($room, $uid, false);
