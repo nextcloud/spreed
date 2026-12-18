@@ -287,7 +287,8 @@ class CryptoService {
 	 */
 	public function getAuthenticatedSenders(Account $account, string $roomId, string $sessionId): array {
 		$senders = [];
-		foreach ($this->inboundGroupSessionMapper->findBySessionId((string)$account->getId(), $roomId, $sessionId) as $stored) {
+		$sessions = $this->inboundGroupSessionMapper->findBySessionId((string)$account->getId(), $roomId, $sessionId);
+		foreach ($sessions as $stored) {
 			if ($stored->getAuthenticated()) {
 				$senders[$stored->getSenderKey()] = $stored->getSender();
 			}
