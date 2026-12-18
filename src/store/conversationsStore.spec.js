@@ -630,13 +630,14 @@ describe('conversationsStore', () => {
 			expect(checkMaintenanceModeAction).toHaveBeenCalledWith(error.response)
 		})
 
-		test('fetch conversations failure checks for maintenance mode', async () => {
+		test('fetch conversations failure does not show the maintenance mode toast', async () => {
 			const error = generateOCSErrorResponse({ payload: [], status: 503 })
 			fetchConversations.mockRejectedValue(error)
 
 			await expect(store.dispatch('fetchConversations', {})).rejects.toMatchObject(error)
 
-			expect(checkMaintenanceModeAction).toHaveBeenCalledWith(error.response)
+			expect(checkMaintenanceModeAction).not.toHaveBeenCalled()
+			expect(clearMaintenanceModeAction).not.toHaveBeenCalled()
 		})
 
 		test('fetch conversations should update talkVersion', async () => {
