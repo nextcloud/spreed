@@ -35,7 +35,8 @@
 				:text="errorText" />
 
 			<NcButton
-				:disabled="isInstallDisabled"
+				v-else
+				:disabled="isInstalling"
 				@click="enableMatterbridgeApp">
 				<template v-if="isInstalling" #icon>
 					<NcLoadingIcon :size="20" />
@@ -107,10 +108,6 @@ export default {
 			} else {
 				return ''
 			}
-		},
-
-		isInstallDisabled() {
-			return this.isInstalling || this.error === 'proc_open'
 		},
 
 		customBinaryText() {
