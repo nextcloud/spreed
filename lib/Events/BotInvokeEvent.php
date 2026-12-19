@@ -32,7 +32,7 @@ use OCP\EventDispatcher\Event;
  *         type: 'Person',
  *         id: non-empty-string,
  *         name: non-empty-string,
- *         talkParticipantType: numeric-string,
+ *         talkParticipantType?: numeric-string,
  *     },
  *     object: array{
  *         type: 'Note',
@@ -48,6 +48,7 @@ use OCP\EventDispatcher\Event;
  *         id: non-empty-string,
  *         name: non-empty-string,
  *     },
+ *     published: string,
  * }
  * @psalm-type ReactionMessageData = array{
  *     type: 'Like',
@@ -71,6 +72,7 @@ use OCP\EventDispatcher\Event;
  *         name: non-empty-string,
  *     },
  *     content: string,
+ *     published?: ?string,
  * }
  * @psalm-type UndoReactionMessageData = array{
  *     type: 'Undo',
@@ -86,6 +88,7 @@ use OCP\EventDispatcher\Event;
  *         id: non-empty-string,
  *         name: non-empty-string,
  *     },
+ *     published: ?string,
  * }
  * @psalm-type BotManagementData = array{
  *     type: 'Join'|'Leave',
@@ -99,6 +102,7 @@ use OCP\EventDispatcher\Event;
  *         id: non-empty-string,
  *         name: non-empty-string,
  *     },
+ *     published: string,
  * }
  * @psalm-type InvocationData = ChatMessageData|ReactionMessageData|UndoReactionMessageData|BotManagementData
  */
