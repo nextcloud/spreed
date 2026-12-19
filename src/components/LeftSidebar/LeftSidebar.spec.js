@@ -224,6 +224,37 @@ describe('LeftSidebar.vue', () => {
 			expect(fetchConversationsAction).toHaveBeenCalled()
 		})
 
+		describe('refresh status bar', () => {
+			const refreshConversations = async () => {
+				EventBus.emit('should-refresh-conversations', {})
+				await flushPromises()
+			}
+
+			test.each([
+				['offline', new Error('Network Error'), 'refresh-status--error', 'The server is not reachable.'],
+				['maintenance', { response: { status: 503 } }, 'refresh-status--warning', 'The server is in maintenance mode.'],
+			])('shows progress after one failed refresh and a message after two when %s', async (_, error, className, message) => {
+				fetchConversationsAction.mockRejectedValueOnce(error)
+				const wrapper = mountComponent()
+				await requestTabLeadership()
+				await flushPromises()
+
+				expect(wrapper.find('.refresh-status').classes()).toContain('refresh-status--retrying')
+
+				fetchConversationsAction.mockRejectedValueOnce(error)
+				await refreshConversations()
+
+				const statusBar = wrapper.find('.refresh-status')
+				expect(statusBar.classes()).toContain(className)
+				expect(statusBar.text()).toBe(message)
+
+				fetchConversationsAction.mockResolvedValueOnce({ headers: {} })
+				await refreshConversations()
+
+				expect(wrapper.find('.refresh-status').exists()).toBe(false)
+			})
+		})
+
 		describe('with conversation in several tag sections', () => {
 			const tags = [
 				{ id: 'fav', name: 'Favorites', type: 'favorites', sortOrder: 0, collapsed: false },
