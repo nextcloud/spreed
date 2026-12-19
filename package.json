@@ -79,7 +79,7 @@
     "mockconsole": "0.0.1",
     "panzoom": "^9.4.4",
     "pinia": "^4.1.0",
-    "ua-parser-js": "^2.0.10",
+    "ua-parser-js": "^2.0.11",
     "util": "^0.12.5",
     "uuid": "^14.0.3",
     "vue": "^3.5.47",
