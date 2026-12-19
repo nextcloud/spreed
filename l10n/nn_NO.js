@@ -105,6 +105,7 @@ OC.L10N.register(
     "Hello, {displayName}" : "Hallo {displayName}",
     "New conversation" : "Ny samtale",
     "Log in" : "Logg inn",
+    "Remove from favorites" : "Fjern frå favorittar",
     "Add to favorites" : "Legg til i favorittar",
     "Archived" : "Arkivert",
     "Favorite" : "Favoritt",
