@@ -5,13 +5,13 @@
 <script setup lang="ts">
 
 import { t } from '@nextcloud/l10n'
-import { computed, onMounted } from 'vue'
+import { vResizeObserver } from '@vueuse/components'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useStore } from 'vuex'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcListItem from '@nextcloud/vue/components/NcListItem'
-import NcPopover from '@nextcloud/vue/components/NcPopover'
 import NcRichText from '@nextcloud/vue/components/NcRichText'
 import IconChevronDown from 'vue-material-design-icons/ChevronDown.vue'
 import IconClose from 'vue-material-design-icons/Close.vue'
@@ -24,11 +24,15 @@ import { useSharedItemsStore } from '../../../stores/sharedItems.ts'
 import { parseToSimpleMessage } from '../../../utils/textParse.ts'
 import { getRichParameters } from '../MessagesGroup/Message/getRichParameters.ts'
 
+const emit = defineEmits<{ resize: [height: number] }>()
+
 const store = useStore()
 const actorStore = useActorStore()
 const route = useRoute()
 const token = useGetToken()
 const sharedItemsStore = useSharedItemsStore()
+const expanded = ref(false)
+const toggleLabel = computed(() => expanded.value ? t('spreed', 'Collapse') : t('spreed', 'Expand'))
 const conversation = computed(() => store.getters.conversation(token.value))
 const richSubline = computed(() => {
 	if (!pinnedMessage.value) {
@@ -61,6 +65,10 @@ const pinnedMessage = computed(() => {
 		return pinnedMessages.value.find((item) => +item.id === fallbackId)
 	}
 	return item.id !== conversation.value.hiddenPinnedId ? item : null
+})
+
+watch([token, () => pinnedMessage.value?.id], () => {
+	expanded.value = false
 })
 
 // Display name for the pinned message
@@ -102,9 +110,20 @@ const to = computed(() => ({
 }))
 
 /**
+ * Keep sticky date headers and avatars below the pin
+ *
+ * @param entries Observed banner size
+ */
+function onResize(entries: ResizeObserverEntry[]) {
+	emit('resize', entries[0].target.getBoundingClientRect().height)
+}
+
+/**
  * Handle click on pinned message
  */
 function handlePinClick() {
+	// The expanded pin would cover the message
+	expanded.value = false
 	if (pinnedMessage.value?.id && route.hash === '#message_' + pinnedMessage.value.id) {
 		// Already on this message route, just trigger highlight
 		EventBus.emit('focus-message', { messageId: pinnedMessage.value.id })
@@ -128,7 +147,7 @@ onMounted(() => {
 </script>
 
 <template>
-	<div v-if="pinnedMessage" class="pin_wrapper">
+	<div v-if="pinnedMessage" v-resize-observer="onResize" class="pin_wrapper">
 		<NcListItem
 			:title="richSubline"
 			:active="false"
@@ -142,7 +161,7 @@ onMounted(() => {
 					{{ displayNameDetails }}
 				</span>
 			</template>
-			<template #subname>
+			<template v-if="!expanded" #subname>
 				{{ richSubline }}
 			</template>
 			<template #actions>
@@ -167,25 +186,24 @@ onMounted(() => {
 				</NcActionButton>
 			</template>
 		</NcListItem>
-		<NcPopover>
-			<template #trigger>
-				<NcButton
-					variant="tertiary"
-					:title="t('spreed', 'Expand')"
-					:aria-label="t('spreed', 'Expand')">
-					<template #icon>
-						<IconChevronDown :size="20" />
-					</template>
-				</NcButton>
+		<NcButton
+			variant="tertiary"
+			:title="toggleLabel"
+			:aria-label="toggleLabel"
+			@click="expanded = !expanded">
+			<template #icon>
+				<IconChevronDown :class="{ 'pin-chevron--expanded': expanded }" :size="20" />
 			</template>
-			<div class="pinned-message" tabindex="0">
-				<NcRichText
-					:text="pinnedMessage.message"
-					:arguments="richParameters"
-					dir="auto"
-					:useExtendedMarkdown="pinnedMessage.markdown" />
-			</div>
-		</NcPopover>
+		</NcButton>
+		<div
+			v-if="expanded"
+			class="pinned-message">
+			<NcRichText
+				:text="pinnedMessage.message"
+				:arguments="richParameters"
+				dir="auto"
+				:useExtendedMarkdown="pinnedMessage.markdown" />
+		</div>
 	</div>
 </template>
 
@@ -194,8 +212,9 @@ onMounted(() => {
 
 .pinned-message {
 	padding: calc(var(--default-grid-baseline) * 2);
-	max-width: 50em;
-	max-height: 50vh;
+	padding-inline-start: calc(var(--default-grid-baseline) * 4);
+	flex-basis: 100%;
+	max-height: 40cqh;
 	overflow: auto;
 
 	:deep(.rich-text--wrapper) {
@@ -203,8 +222,13 @@ onMounted(() => {
 	}
 }
 
+.pin-chevron--expanded {
+	transform: rotate(180deg);
+}
+
 .pin_wrapper {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	padding-inline-end: var(--default-grid-baseline);
 }
