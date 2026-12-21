@@ -35,27 +35,25 @@
 				disabled />
 			<NcActions
 				v-if="canFilter"
-				ref="filterMenu"
 				:variant="participantsFilter ? 'secondary' : 'tertiary'"
 				:aria-label="t('spreed', 'Filter participants')"
-				:title="t('spreed', 'Filter participants')"
-				@keydown.enter.stop
-				@keydown.esc="handleFilterEscape">
+				:title="t('spreed', 'Filter participants')">
 				<template #icon>
 					<IconFilterVariant :size="20" />
 				</template>
 				<NcActionButton
 					v-for="(label, filter) in PARTICIPANT_FILTER_LABELS"
 					:key="filter"
-					:modelValue="participantsFilter"
+					v-model="participantsFilter"
+					closeAfterClick
 					type="radio"
-					:value="filter"
-					@click="setParticipantsFilter(filter)">
+					:value="filter">
 					{{ label }}
 				</NcActionButton>
 				<NcActionButton
 					v-if="participantsFilter"
-					@click="setParticipantsFilter(null)">
+					closeAfterClick
+					@click="participantsFilter = null">
 					<template #icon>
 						<IconFilterVariantRemove :size="20" />
 					</template>
@@ -73,7 +71,7 @@
 
 		<NavigationHint
 			v-if="!isSearching && participantsFilter && participantsInitialised && !participants.length"
-			:hint="t('spreed', 'No search results')" />
+			:hint="t('spreed', 'No participants match this filter')" />
 		<ParticipantsListVirtual
 			v-else-if="!isSearching"
 			:key="token"
@@ -162,9 +160,9 @@ import { PARTICIPANT_FILTERS } from '../../../utils/participants.ts'
 
 const isFederationEnabled = getTalkConfig('local', 'federation', 'enabled')
 const PARTICIPANT_FILTER_LABELS = {
-	custom: t('spreed', 'Custom permissions'),
-	none: t('spreed', 'No permissions'),
-	lobby: t('spreed', 'Can bypass lobby'),
+	CUSTOM: t('spreed', 'Custom permissions'),
+	NONE: t('spreed', 'No permissions'),
+	LOBBY: t('spreed', 'Can bypass lobby'),
 }
 
 export default {
@@ -245,9 +243,11 @@ export default {
 		},
 
 		participants() {
-			return this.$store.getters.participantsList(this.token)
-				.filter((this.canFilter && PARTICIPANT_FILTERS[this.participantsFilter]) || (() => true))
-				.sort(this.sortParticipants)
+			const participants = this.$store.getters.participantsList(this.token)
+			if (this.canFilter && this.participantsFilter) {
+				return participants.filter(PARTICIPANT_FILTERS[this.participantsFilter]).sort(this.sortParticipants)
+			}
+			return participants.slice().sort(this.sortParticipants)
 		},
 
 		filteredParticipants() {
@@ -367,19 +367,6 @@ export default {
 
 		handleClose() {
 			this.$store.dispatch('hideSidebar')
-		},
-
-		setParticipantsFilter(filter) {
-			this.participantsFilter = filter
-			this.$refs.filterMenu.closeMenu(true)
-		},
-
-		handleFilterEscape(event) {
-			// Escape can reach Talk's home shortcut before focus moves into the menu.
-			if (event.target.getAttribute('aria-expanded') === 'true') {
-				event.stopPropagation()
-				this.$refs.filterMenu.closeMenu()
-			}
 		},
 
 		handleInput() {

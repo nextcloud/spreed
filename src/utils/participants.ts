@@ -7,11 +7,14 @@ import type { Participant } from '../types/index.ts'
 
 import { ATTENDEE, PARTICIPANT } from '../constants.ts'
 
+export const MODERATOR_TYPES: number[] = [PARTICIPANT.TYPE.OWNER, PARTICIPANT.TYPE.MODERATOR, PARTICIPANT.TYPE.GUEST_MODERATOR]
+
 // Options to filter the participants of a conversation by their permissions
-export const PARTICIPANT_FILTERS: Record<string, (participant: Pick<Participant, 'attendeePermissions' | 'permissions'>) => boolean> = {
-	custom: (participant) => participant.attendeePermissions !== PARTICIPANT.PERMISSIONS.DEFAULT,
-	none: (participant) => (participant.permissions & ~PARTICIPANT.PERMISSIONS.CUSTOM) === 0,
-	lobby: (participant) => (participant.permissions & PARTICIPANT.PERMISSIONS.LOBBY_IGNORE) !== 0,
+export const PARTICIPANT_FILTERS: Record<string, (participant: Pick<Participant, 'attendeePermissions' | 'permissions' | 'participantType'>) => boolean> = {
+	CUSTOM: (participant) => participant.attendeePermissions !== PARTICIPANT.PERMISSIONS.DEFAULT,
+	NONE: (participant) => (participant.permissions & ~PARTICIPANT.PERMISSIONS.CUSTOM) === 0,
+	LOBBY: (participant) => !MODERATOR_TYPES.includes(participant.participantType)
+		&& (participant.permissions & PARTICIPANT.PERMISSIONS.LOBBY_IGNORE) !== 0,
 }
 
 /**
