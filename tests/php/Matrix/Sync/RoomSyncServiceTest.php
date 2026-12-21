@@ -109,12 +109,16 @@ class RoomSyncServiceTest extends TestCase {
 				$this->historyEvents[] = HistoryEvent::fromRow([
 					'id' => (string)++$this->lastHistoryEventId,
 					'matrix_room_id' => $matrixRoomId,
+					'event_id' => $event->eventId,
 					'event' => json_encode($event->toArray(), JSON_THROW_ON_ERROR),
 				]);
 			}
 		});
 		$this->historyEventMapper->method('getOldest')->willReturnCallback(fn (string $matrixRoomId, int $limit): array => array_slice(array_reverse(array_values(array_filter(
 			$this->historyEvents, static fn (HistoryEvent $historyEvent): bool => $historyEvent->getMatrixRoomId() === $matrixRoomId))), 0, $limit));
+		$this->historyEventMapper->method('getByEventIds')->willReturnCallback(fn (string $matrixRoomId, array $eventIds): array => array_values(array_filter(
+			$this->historyEvents, static fn (HistoryEvent $historyEvent): bool => $historyEvent->getMatrixRoomId() === $matrixRoomId && in_array($historyEvent->getEventId(), $eventIds, true))));
+		$this->historyEventMapper->method('update')->willReturnArgument(0);
 		$this->historyEventMapper->method('deleteUpTo')->willReturnCallback(function (string $matrixRoomId, HistoryEvent $newest): void {
 			$this->historyEvents = array_values(array_filter($this->historyEvents, static fn (HistoryEvent $historyEvent): bool => $historyEvent->getMatrixRoomId() !== $matrixRoomId
 				|| (int)$historyEvent->getId() < (int)$newest->getId()));
@@ -1147,6 +1151,58 @@ class RoomSyncServiceTest extends TestCase {
 		$this->service->process($this->account(), $this->client, self::batch([
 			'timeline' => ['events' => [self::messageEvent('$4')], 'limited' => true, 'prev_batch' => 't3'],
 		]), false);
+	}
+
+	/**
+	 * @return array<string, array<string, mixed>> Content of the events the search found in the room, by event id
+	 */
+	private function historyContents(string $matrixRoomId): array {
+		$contents = [];
+		foreach ($this->historyEvents as $historyEvent) {
+			if ($historyEvent->getMatrixRoomId() !== $matrixRoomId) {
+				continue;
+			}
+			$contents[$historyEvent->getEventId()] = Event::fromArray(json_decode($historyEvent->getEvent(), true, 512, JSON_THROW_ON_ERROR))->content;
+		}
+		return $contents;
+	}
+
+	public function testRedactionsPruneTheFoundHistory(): void {
+		$matrixRoom = $this->loadingRoom(MatrixRoom::HISTORY_SEEK, 'b3');
+		$matrixRoom->setPowerLevels(json_encode(['users' => ['@mod:example.org' => 50]], JSON_THROW_ON_ERROR));
+		$encrypted = Event::fromArray(['event_id' => '$secret', 'type' => 'm.room.encrypted', 'sender' => '@bob:example.org', 'content' => ['algorithm' => 'm.megolm.v1.aes-sha2', 'ciphertext' => 'abc', 'session_id' => 's']]);
+		$carol = Event::fromArray(['event_id' => '$carol', 'type' => 'm.room.message', 'sender' => '@carol:example.org', 'content' => ['body' => 'Carol']]);
+		$name = new Event('$name', 'm.room.name', '@bob:example.org', ['name' => 'Room'], '');
+		$this->historyEventMapper->add('100', [self::message('$own'), $encrypted, $carol, self::message('$moderated'), $name, self::message('$kept')]);
+		$this->historyEventMapper->add('101', [self::message('$own')]);
+		$this->roomMapper->method('getByMatrixRoomId')->willReturn($matrixRoom);
+		$this->manager->method('getRoomById')->with(23)->willReturn($this->room);
+		$this->memberMapper->method('getForRoom')->willReturn(['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
+		$this->participantService->method('getParticipantsForRoom')->willReturn([]);
+		$this->messageSyncService->expects(self::never())->method('apply');
+
+		$redaction = static fn (string $eventId, string $sender, string $redacts): array => ['event_id' => $eventId, 'type' => 'm.room.redaction', 'sender' => $sender, 'content' => ['redacts' => $redacts]];
+		$this->service->process($this->account(), $this->client, self::batch([
+			'timeline' => ['events' => [
+				$redaction('$r1', '@bob:example.org', '$own'),
+				$redaction('$r2', '@bob:example.org', '$secret'),
+				// Bob may only redact his own events
+				$redaction('$r3', '@bob:example.org', '$carol'),
+				$redaction('$r4', '@mod:example.org', '$moderated'),
+				$redaction('$r5', '@bob:example.org', '$name'),
+			]],
+		]), false);
+
+		self::assertSame([
+			'$own' => [],
+			// Like a redacted event from the homeserver, it gets no placeholder and is never decrypted
+			'$secret' => [],
+			'$carol' => ['body' => 'Carol'],
+			'$moderated' => [],
+			'$name' => ['name' => 'Room'],
+			'$kept' => ['msgtype' => 'm.text', 'body' => '$kept'],
+		], $this->historyContents('100'));
+		self::assertSame(['$own' => ['msgtype' => 'm.text', 'body' => '$own']], $this->historyContents('101'), 'Events of other rooms are kept');
 	}
 
 	public function testHistoryIsLoadedOldestFirst(): void {

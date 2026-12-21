@@ -496,6 +496,9 @@ class RoomSyncService {
 			}
 		}
 		if ($matrixRoom->getHistoryState() !== MatrixRoom::HISTORY_COMPLETE) {
+			if (in_array($matrixRoom->getHistoryState(), self::IMPORT_STATES, true)) {
+				$this->pruneFoundHistory($matrixRoom, $joined->timeline);
+			}
 			return $messages;
 		}
 
@@ -785,6 +788,43 @@ class RoomSyncService {
 		}
 		$this->logger->debug('Found history of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' for ' . $account->getMxid() . ': ' . count($events) . ' events mirrored up to ' . $events[count($events) - 1]->eventId);
 		return $messages;
+	}
+
+	/**
+	 * The redactions in the skipped timeline remove the content of the events the
+	 * search found, before the import mirrors them. The import only reaches the
+	 * redactions themselves after all found events.
+	 *
+	 * @param list<Event> $timeline
+	 * @throws \JsonException
+	 */
+	protected function pruneFoundHistory(MatrixRoom $matrixRoom, array $timeline): void {
+		$redactedBy = [];
+		foreach ($timeline as $event) {
+			if ($event->type === 'm.room.redaction' && $event->redacts !== null) {
+				$redactedBy[$event->redacts][] = $event->sender;
+			}
+		}
+		if ($redactedBy === []) {
+			return;
+		}
+
+		$historyEvents = $this->historyEventMapper->getByEventIds((string)$matrixRoom->getId(), array_keys($redactedBy));
+		foreach ($historyEvents as $historyEvent) {
+			$event = Event::fromArray((array)json_decode($historyEvent->getEvent(), true, 512, JSON_THROW_ON_ERROR));
+			// Redacted state keeps parts of its content, the import does not show it
+			if ($event->isState() || $event->content === []) {
+				continue;
+			}
+			$allowed = array_filter($redactedBy[$event->eventId] ?? [], static fn (string $userId): bool => $matrixRoom->canRedact($userId, $event->sender));
+			if ($allowed === []) {
+				continue;
+			}
+			// Like the homeserver returns a redacted event, encrypted ones lose their ciphertext
+			$pruned = new Event($event->eventId, $event->type, $event->sender, [], null, $event->originServerTs, $event->redacts);
+			$historyEvent->setEvent(json_encode($pruned->toArray(), JSON_THROW_ON_ERROR));
+			$this->historyEventMapper->update($historyEvent);
+		}
 	}
 
 	/**

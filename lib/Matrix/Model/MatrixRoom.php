@@ -197,6 +197,14 @@ class MatrixRoom extends SnowflakeAwareEntity {
 	}
 
 	/**
+	 * Whether a redaction by the user removes the event of the sender. Homeservers
+	 * also deliver redactions of other users' events without the redact power level.
+	 */
+	public function canRedact(string $userId, string $sender): bool {
+		return $userId === $sender || $this->getPowerLevelsModel()->canRedact($userId);
+	}
+
+	/**
 	 * Whether events can be sent, encrypted rooms need an algorithm that Talk supports
 	 */
 	public function canSend(): bool {

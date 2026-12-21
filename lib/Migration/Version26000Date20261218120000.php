@@ -19,7 +19,7 @@ use OCP\Migration\IOutput;
 use OCP\Migration\SimpleMigrationStep;
 use Override;
 
-#[CreateTable(table: 'talk_matrix_history', columns: ['id', 'matrix_room_id', 'event'], description: 'Events found while searching the start of the history of a Matrix room, until they are mirrored')]
+#[CreateTable(table: 'talk_matrix_history', columns: ['id', 'matrix_room_id', 'event_id', 'event'], description: 'Events found while searching the start of the history of a Matrix room, until they are mirrored')]
 #[AddColumn(table: 'talk_matrix_rooms', name: 'history_resume_token', type: ColumnType::TEXT, description: 'Pagination token of the newest event when the search of the history started, the import continues there after the found events')]
 class Version26000Date20261218120000 extends SimpleMigrationStep {
 	/**
@@ -38,9 +38,10 @@ class Version26000Date20261218120000 extends SimpleMigrationStep {
 			$table = $schema->createTable('talk_matrix_history');
 			$table->addColumn('id', Types::BIGINT, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
 			$table->addColumn('matrix_room_id', Types::BIGINT, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
+			$table->addColumn('event_id', Types::STRING, ['notnull' => true, 'length' => 255]);
 			$table->addColumn('event', Types::TEXT, ['notnull' => false]);
 			$table->setPrimaryKey(['id']);
-			$table->addIndex(['matrix_room_id'], 'tmh_room');
+			$table->addIndex(['matrix_room_id', 'event_id'], 'tmh_room_event');
 			$changed = true;
 		}
 

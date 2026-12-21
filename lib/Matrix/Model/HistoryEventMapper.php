@@ -32,6 +32,7 @@ class HistoryEventMapper extends QBMapper {
 		foreach ($events as $event) {
 			$historyEvent = new HistoryEvent();
 			$historyEvent->setMatrixRoomId($matrixRoomId);
+			$historyEvent->setEventId($event->eventId);
 			$historyEvent->setEvent(json_encode($event->toArray(), JSON_THROW_ON_ERROR));
 			$this->insert($historyEvent);
 		}
@@ -48,6 +49,24 @@ class HistoryEventMapper extends QBMapper {
 			->orderBy('id', 'DESC')
 			->setMaxResults($limit);
 		return $this->findEntities($qb);
+	}
+
+	/**
+	 * @param list<string> $eventIds
+	 * @return list<HistoryEvent>
+	 */
+	public function getByEventIds(string $matrixRoomId, array $eventIds): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('matrix_room_id', $qb->createNamedParameter($matrixRoomId)))
+			->andWhere($qb->expr()->in('event_id', $qb->createParameter('eventIds')));
+		$historyEvents = [];
+		foreach (array_chunk($eventIds, IQueryBuilder::MAX_IN_PARAMETERS) as $chunk) {
+			$qb->setParameter('eventIds', $chunk, IQueryBuilder::PARAM_STR_ARRAY);
+			$historyEvents[] = $this->findEntities($qb);
+		}
+		return array_merge(...$historyEvents);
 	}
 
 	/**

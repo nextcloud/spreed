@@ -488,8 +488,7 @@ class MessageSyncService {
 		if ($target === null) {
 			return null;
 		}
-		if ($target->getSender() !== $event->sender && !$matrixRoom->getPowerLevelsModel()->canRedact($event->sender)) {
-			// The homeserver also delivers redactions of other users' events that clients must not apply without the redact power level
+		if (!$matrixRoom->canRedact($event->sender, $target->getSender())) {
 			return null;
 		}
 		if ($target->getCiphertext() !== null) {

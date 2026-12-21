@@ -152,7 +152,7 @@ class SendService {
 		if ($target === null) {
 			throw new SendException('message', Http::STATUS_NOT_FOUND);
 		}
-		if ($target->getSender() !== $account->getMxid() && !$matrixRoom->getPowerLevelsModel()->canRedact($account->getMxid())) {
+		if (!$matrixRoom->canRedact($account->getMxid(), $target->getSender())) {
 			throw new SendException('permission', Http::STATUS_FORBIDDEN);
 		}
 

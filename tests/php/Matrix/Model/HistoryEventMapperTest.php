@@ -61,6 +61,14 @@ class HistoryEventMapperTest extends TestCase {
 		self::assertSame(['$other'], self::eventIds($this->mapper->getOldest($this->otherRoomId, 4)));
 	}
 
+	public function testFoundEventsByEventId(): void {
+		$this->mapper->add($this->matrixRoomId, [self::message('$2'), self::message('$1')]);
+		$this->mapper->add($this->otherRoomId, [self::message('$other')]);
+
+		$found = $this->mapper->getByEventIds($this->matrixRoomId, ['$1', '$other', '$missing']);
+		self::assertSame(['$1'], array_map(static fn (HistoryEvent $historyEvent): string => $historyEvent->getEventId(), $found));
+	}
+
 	public function testEventIsStoredAsReceived(): void {
 		$event = Event::fromArray(['event_id' => '$redaction', 'type' => 'm.room.redaction', 'sender' => '@bob:example.org', 'content' => [], 'origin_server_ts' => 5, 'redacts' => '$1']);
 		$state = new Event('$name', 'm.room.name', '@bob:example.org', ['name' => 'Room'], '', 6);
