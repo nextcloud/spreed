@@ -364,7 +364,7 @@ OC.L10N.register(
     "You can also dial-in via phone with the following details" : "Присоединиться к вызову можно и по телефону, используя данные ниже",
     "Dial-in information" : "Сведения для звонка",
     "Meeting ID" : "Идентификатор встречи (ID)",
-    "Your PIN" : "Ваш ПИН",
+    "Your PIN" : "Ваш PIN-код",
     "Click the button below to join the lobby now." : "Нажмите кнопку ниже, чтобы присоединиться к лобби прямо сейчас.",
     "Click the link below to join the lobby now." : "Нажмите ссылку ниже, чтобы присоединиться к лобби прямо сейчас.",
     "Join lobby for \"%s\"" : "Присоединиться к лобби в «%s»",
