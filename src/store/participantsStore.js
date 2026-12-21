@@ -231,7 +231,7 @@ const getters = {
 			const participantsBySession = new Map()
 			for (const attendeeId in state.attendees[token]) {
 				const attendee = state.attendees[token][attendeeId]
-				for (const sessionId of attendee.sessionIds) {
+				for (const sessionId of attendee.sessionIds ?? []) {
 					if (!participantsBySession.has(sessionId)) {
 						participantsBySession.set(sessionId, attendee)
 					}
