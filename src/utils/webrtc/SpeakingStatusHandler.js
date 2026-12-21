@@ -126,9 +126,9 @@ export default class SpeakingStatusHandler {
 	 * @param {boolean} speaking whether the participant is speaking or not
 	 */
 	#handleSpeaking(callParticipantModel, speaking) {
-		const attendeeId = this.#store.getters.findParticipant(
+		const attendeeId = this.#store.getters.getParticipantBySessionId(
 			this.#tokenStore.token,
-			{ sessionId: callParticipantModel.attributes.nextcloudSessionId },
+			callParticipantModel.attributes.nextcloudSessionId,
 		)?.attendeeId
 
 		if (!attendeeId) {

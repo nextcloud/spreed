@@ -372,9 +372,7 @@ export default {
 			 * This only works for logged-in users. Guests can not load the data
 			 * via the participant list
 			 */
-			return this.$store.getters.findParticipant(this.token, {
-				sessionId: this.nextcloudSessionId,
-			}) || {}
+			return this.$store.getters.getParticipantBySessionId(this.token, this.nextcloudSessionId) || {}
 		},
 
 		participantActorType() {
