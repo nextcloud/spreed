@@ -136,28 +136,6 @@ class AccountMapper extends QBMapper {
 	}
 
 	/**
-	 * Active accounts with rooms that are due to load the next events of their history
-	 *
-	 * @param list<int> $states History states of the rooms
-	 * @return list<Account>
-	 */
-	public function getLoadingHistory(array $states, int $now, int $limit): array {
-		$qb = $this->db->getQueryBuilder();
-		$rooms = $this->db->getQueryBuilder();
-		$rooms->select('account_id')
-			->from('talk_matrix_rooms')
-			->where($rooms->expr()->in('history_state', $qb->createNamedParameter($states, IQueryBuilder::PARAM_INT_ARRAY)))
-			->andWhere($rooms->expr()->lte('history_retry_at', $qb->createNamedParameter($now, IQueryBuilder::PARAM_INT)));
-		$qb->select('*')
-			->from($this->getTableName())
-			->where($qb->expr()->eq('status', $qb->createNamedParameter(Account::STATUS_ACTIVE, IQueryBuilder::PARAM_INT)))
-			->andWhere($qb->expr()->in('id', $qb->createFunction($rooms->getSQL())))
-			->orderBy('id', 'ASC')
-			->setMaxResults($limit);
-		return $this->findEntities($qb);
-	}
-
-	/**
 	 * Take the sync lock of the account unless another process holds an unexpired one
 	 *
 	 * @return ?Account The account as stored once the lock is held, as the previous holder may have changed it, null when another process holds the lock

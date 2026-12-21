@@ -14,6 +14,7 @@ use OCA\Talk\Events\AAttendeeRemovedEvent;
 use OCA\Talk\Exceptions\ParticipantNotFoundException;
 use OCA\Talk\Exceptions\RoomNotFoundException;
 use OCA\Talk\Manager;
+use OCA\Talk\Matrix\BackgroundJob\MatrixRoomHistoryImport;
 use OCA\Talk\Matrix\Client\Client;
 use OCA\Talk\Matrix\Client\Exception\MatrixException;
 use OCA\Talk\Matrix\Client\Exception\RateLimitedException;
@@ -43,6 +44,7 @@ use OCA\Talk\Service\RoomService;
 use OCA\Talk\Webinary;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\BackgroundJob\IJobList;
 use OCP\Comments\IComment;
 use OCP\IL10N;
 use OCP\Lock\LockedException;
@@ -73,6 +75,7 @@ class RoomSyncServiceTest extends TestCase {
 	private AvatarService&MockObject $avatarService;
 	private Client&MockObject $client;
 	private INotificationManager&MockObject $notificationManager;
+	private IJobList&MockObject $jobList;
 	private INotification&MockObject $notification;
 	private Room&MockObject $room;
 	/** @var array<string, MatrixMember> */
@@ -135,6 +138,7 @@ class RoomSyncServiceTest extends TestCase {
 			$this->notification->method($setter)->willReturnSelf();
 		}
 		$this->notificationManager = $this->createMock(INotificationManager::class);
+		$this->jobList = $this->createMock(IJobList::class);
 		$this->notificationManager->method('createNotification')->willReturn($this->notification);
 		$timeFactory = $this->createMock(ITimeFactory::class);
 		$timeFactory->method('getDateTime')->willReturnCallback(static fn (string $time = 'now'): \DateTime => new \DateTime($time === 'now' ? '2026-10-09 12:00:00' : $time));
@@ -159,6 +163,7 @@ class RoomSyncServiceTest extends TestCase {
 			$this->cryptoService,
 			$this->avatarService,
 			$this->notificationManager,
+			$this->jobList,
 			$timeFactory,
 			$l,
 			$this->logger,
@@ -703,6 +708,7 @@ class RoomSyncServiceTest extends TestCase {
 		$matrixRoom->setHistoryState(MatrixRoom::HISTORY_PENDING);
 		$this->client->expects(self::once())->method('getMemberEvents')->willReturn([Event::fromArray(self::memberEvent('@alice:example.org', 'join', 'Alice'))]);
 		$this->messageSyncService->expects(self::never())->method('apply');
+		$this->jobList->expects(self::once())->method('add')->with(MatrixRoomHistoryImport::class, ['matrixRoom' => '100']);
 
 		$this->service->process($this->account(), $this->client, self::batch(['timeline' => ['events' => [self::messageEvent('$1')]]]), false);
 
@@ -715,6 +721,7 @@ class RoomSyncServiceTest extends TestCase {
 		$matrixRoom->setHistoryState(MatrixRoom::HISTORY_PENDING);
 		$this->client->expects(self::once())->method('getMemberEvents')->willThrowException(new MatrixException('Unreachable'));
 		$this->messageSyncService->expects(self::never())->method('apply');
+		$this->jobList->expects(self::never())->method('add');
 		$this->roomService->method('setReadOnly')->willReturnCallback(static function (Room $room, int $state): bool {
 			self::assertSame(Room::READ_ONLY, $state);
 			return false;
@@ -1087,6 +1094,7 @@ class RoomSyncServiceTest extends TestCase {
 		$this->memberMapper->expects(self::once())->method('deleteForRoom')->with('100');
 		$this->eventMapMapper->expects(self::once())->method('deleteForRoom')->with('100');
 		$this->historyEventMapper->expects(self::once())->method('deleteForRoom')->with('100');
+		$this->jobList->expects(self::once())->method('remove')->with(MatrixRoomHistoryImport::class, ['matrixRoom' => '100']);
 		$this->roomMapper->expects(self::once())->method('delete')->with($matrixRoom);
 		// The conversation is deleted already
 		$this->roomService->expects(self::never())->method('deleteRoom');

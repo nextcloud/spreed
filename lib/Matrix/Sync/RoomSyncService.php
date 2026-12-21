@@ -13,6 +13,7 @@ use OCA\Talk\Events\AAttendeeRemovedEvent;
 use OCA\Talk\Exceptions\ParticipantNotFoundException;
 use OCA\Talk\Exceptions\RoomNotFoundException;
 use OCA\Talk\Manager;
+use OCA\Talk\Matrix\BackgroundJob\MatrixRoomHistoryImport;
 use OCA\Talk\Matrix\Client\Client;
 use OCA\Talk\Matrix\Client\Exception\MatrixException;
 use OCA\Talk\Matrix\Client\Exception\RateLimitedException;
@@ -43,6 +44,7 @@ use OCA\Talk\Service\ParticipantService;
 use OCA\Talk\Service\RoomService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\BackgroundJob\IJobList;
 use OCP\DB\Exception;
 use OCP\IL10N;
 use OCP\Lock\LockedException;
@@ -99,6 +101,7 @@ class RoomSyncService {
 		private readonly CryptoService $cryptoService,
 		private readonly AvatarService $avatarService,
 		private readonly INotificationManager $notificationManager,
+		private readonly IJobList $jobList,
 		private readonly ITimeFactory $timeFactory,
 		private readonly IL10N $l,
 		private readonly LoggerInterface $logger,
@@ -478,6 +481,7 @@ class RoomSyncService {
 			// incomplete member list a later sync tries again after fetching it.
 			$matrixRoom->setHistoryState(MatrixRoom::HISTORY_SEEK);
 			$this->roomMapper->update($matrixRoom);
+			$this->jobList->add(MatrixRoomHistoryImport::class, MatrixRoomHistoryImport::argument((string)$matrixRoom->getId()));
 		}
 		$this->updateAvatar($client, $room, $matrixRoom, $state, $account);
 
@@ -621,37 +625,59 @@ class RoomSyncService {
 	 */
 	public function loadHistory(Account $account, Client $client, int $deadline, array $states): array {
 		$stats = ['rooms' => 0, 'messages' => 0, 'failed' => 0];
-		$now = $this->timeFactory->getTime();
-		foreach ($this->roomMapper->getLoadingHistory((string)$account->getId(), $states, $now, self::HISTORY_ROOMS_PER_RUN) as $matrixRoom) {
+		$matrixRooms = $this->roomMapper->getLoadingHistory((string)$account->getId(), $states, $this->timeFactory->getTime(), self::HISTORY_ROOMS_PER_RUN);
+		foreach ($matrixRooms as $matrixRoom) {
 			if ($this->timeFactory->getTime() >= $deadline) {
 				break;
 			}
-			try {
-				$stats['messages'] += $this->loadHistoryOfRoom($account, $client, $matrixRoom, $deadline);
-				$stats['rooms']++;
-			} catch (UnknownTokenException $e) {
-				throw $e;
-			} catch (LockedException $e) {
-				// The sync uses the keys of the account at the same time, no failure of the room
-				$this->logger->info('History of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' is loaded later for ' . $account->getMxid() . ', the keys of the account are in use', ['exception' => $e]);
-				$matrixRoom->setHistoryRetryAt($now + self::FAILED_ROOM_RETRY_DELAY);
-				$this->roomMapper->update($matrixRoom);
-			} catch (\Throwable $e) {
-				$stats['failed']++;
-				$attempts = $matrixRoom->getHistoryAttempts();
-				if (self::isHomeserverUnavailable($e)) {
-					$this->logger->warning('History of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' could not be loaded for ' . $account->getMxid() . ', the homeserver is unavailable', ['exception' => $e]);
-					$matrixRoom->setHistoryRetryAt($now + self::getRetryDelay($attempts));
-					$this->roomMapper->update($matrixRoom);
-					break;
-				}
-				$this->logger->error('History of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' could not be loaded for ' . $account->getMxid(), ['exception' => $e]);
-				$matrixRoom->setHistoryAttempts(min($attempts + 1, 1000));
-				$matrixRoom->setHistoryRetryAt($now + self::getRetryDelay($attempts + 1));
-				$this->roomMapper->update($matrixRoom);
+			$result = $this->loadRoomHistory($account, $client, $matrixRoom, $deadline);
+			$stats['messages'] += $result['messages'];
+			$stats['rooms'] += $result['loaded'] ? 1 : 0;
+			$stats['failed'] += $result['failed'] ? 1 : 0;
+			if ($result['unavailable']) {
+				break;
 			}
 		}
 		return $stats;
+	}
+
+	/**
+	 * Load the history of one room until the deadline, failures are retried later
+	 *
+	 * Unavailable means the homeserver is unavailable, the other rooms wait as well.
+	 *
+	 * @return array{messages: int, loaded: bool, failed: bool, unavailable: bool}
+	 * @throws UnknownTokenException
+	 */
+	public function loadRoomHistory(Account $account, Client $client, MatrixRoom $matrixRoom, int $deadline): array {
+		$result = ['messages' => 0, 'loaded' => false, 'failed' => false, 'unavailable' => false];
+		$now = $this->timeFactory->getTime();
+		try {
+			$result['messages'] = $this->loadHistoryOfRoom($account, $client, $matrixRoom, $deadline);
+			$result['loaded'] = true;
+		} catch (UnknownTokenException $e) {
+			throw $e;
+		} catch (LockedException $e) {
+			// The sync uses the keys of the account at the same time, no failure of the room
+			$this->logger->info('History of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' is loaded later for ' . $account->getMxid() . ', the keys of the account are in use', ['exception' => $e]);
+			$matrixRoom->setHistoryRetryAt($now + self::FAILED_ROOM_RETRY_DELAY);
+			$this->roomMapper->update($matrixRoom);
+		} catch (\Throwable $e) {
+			$result['failed'] = true;
+			$attempts = $matrixRoom->getHistoryAttempts();
+			if (self::isHomeserverUnavailable($e)) {
+				$this->logger->warning('History of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' could not be loaded for ' . $account->getMxid() . ', the homeserver is unavailable', ['exception' => $e]);
+				$matrixRoom->setHistoryRetryAt($now + self::getRetryDelay($attempts));
+				$this->roomMapper->update($matrixRoom);
+				$result['unavailable'] = true;
+				return $result;
+			}
+			$this->logger->error('History of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' could not be loaded for ' . $account->getMxid(), ['exception' => $e]);
+			$matrixRoom->setHistoryAttempts(min($attempts + 1, 1000));
+			$matrixRoom->setHistoryRetryAt($now + self::getRetryDelay($attempts + 1));
+			$this->roomMapper->update($matrixRoom);
+		}
+		return $result;
 	}
 
 	/**
@@ -1140,6 +1166,7 @@ class RoomSyncService {
 		$this->memberMapper->deleteForRoom((string)$matrixRoom->getId());
 		$this->eventMapMapper->deleteForRoom((string)$matrixRoom->getId());
 		$this->historyEventMapper->deleteForRoom((string)$matrixRoom->getId());
+		$this->jobList->remove(MatrixRoomHistoryImport::class, MatrixRoomHistoryImport::argument((string)$matrixRoom->getId()));
 		$this->roomMapper->delete($matrixRoom);
 	}
 
