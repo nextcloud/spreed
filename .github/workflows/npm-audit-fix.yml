@@ -92,7 +92,8 @@ jobs:
         uses: nextcloud-libraries/npm-audit-action@93a763ab26bff47ab61dc2e69eec79884957c3fa # v0.3.0
 
       - name: Run npm ci and npm run build
-        if: steps.freeze.outputs.active != 'true' && steps.checkout.outcome == 'success'
+        # Compiled assets are built and committed by npmbuildbot after merging
+        if: steps.freeze.outputs.active != 'true' && steps.checkout.outcome == 'success' && hashFiles('.github/npmbuildbot.json') == ''
         env:
           CYPRESS_INSTALL_BINARY: 0
         run: |
