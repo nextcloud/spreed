@@ -78,9 +78,14 @@ async function leaveCall(endMeetingForAll = false) {
 		console.info('Leaving call')
 	}
 
-	// Guests have no dashboard to return to, so they leave the call like in any other room
-	if (isVoiceRoom.value && actorStore.actorType !== ATTENDEE.ACTOR_TYPE.GUESTS) {
-		router.push({ name: 'root' })
+	if (isVoiceRoom.value) {
+		// Joining a voice room always means joining its call, so leaving the call leaves the room.
+		// Guests have no dashboard to return to, so they get a page that lets them rejoin instead.
+		if (actorStore.actorType === ATTENDEE.ACTOR_TYPE.GUESTS) {
+			router.push({ name: 'leftcall', query: { token: token.value } })
+		} else {
+			router.push({ name: 'root' })
+		}
 		// Call ending is handled in App.vue
 		return
 	}
