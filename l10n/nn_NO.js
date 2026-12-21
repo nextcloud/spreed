@@ -148,6 +148,7 @@ OC.L10N.register(
     "Details" : "Detaljar",
     "Search in {name}" : "Søk i {name}",
     "Load more results" : "Last fleire resultat",
+    "Save name" : "Lagre namn",
     "Notification settings" : "Varsel innstillingar",
     "Close" : "Lukk",
     "Privacy" : "Personvern",

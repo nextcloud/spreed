@@ -900,6 +900,7 @@
     "TURN settings saved" : "S'han desat els paràmetres de TURN",
     "TURN servers" : "Servidors TURN",
     "Add a new TURN server" : "Afegeix un nou servidor TURN",
+    "Checking …" : "S'està comprovant…",
     "Failed: \".wasm\" and \".tflite\" files were not properly returned by the web server. Please check \"System requirements\" section in Talk documentation." : "Error: el servidor web no ha retornat correctament els fitxers \".wasm\" i \".tflite\". Consulteu la secció \"Requisits del sistema\" a la documentació de Talk.",
     "It seems that the PHP and Apache configuration is not compatible. Please note that PHP can only be used with the MPM_PREFORK module and PHP-FPM can only be used with the MPM_EVENT module." : "Sembla que la configuració de PHP i Apache no és compatible. Tingueu en compte que PHP només es pot utilitzar amb el mòdul MPM_PREFORK i PHP-FPM només es pot utilitzar amb el mòdul MPM_EVENT.",
     "OK" : "OK",
