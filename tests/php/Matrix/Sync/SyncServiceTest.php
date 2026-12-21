@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\Talk\Tests\php\Matrix\Sync;
 
+use OCA\Talk\Matrix\BackgroundJob\MatrixReleaseHeldRooms;
 use OCA\Talk\Matrix\Client\Client;
 use OCA\Talk\Matrix\Client\Exception\TransportException;
 use OCA\Talk\Matrix\Client\Exception\UnknownTokenException;
@@ -22,6 +23,7 @@ use OCA\Talk\Matrix\Sync\RoomSyncService;
 use OCA\Talk\Matrix\Sync\SyncService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\BackgroundJob\IJobList;
 use OCP\Lock\LockedException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -41,6 +43,7 @@ class SyncServiceTest extends TestCase {
 	private array $historyStates = [];
 	private MatrixRoomMapper&MockObject $roomMapper;
 	private ExclusiveLock&MockObject $exclusiveLock;
+	private IJobList&MockObject $jobList;
 	private ITimeFactory&MockObject $timeFactory;
 	private SyncService $service;
 
@@ -58,6 +61,7 @@ class SyncServiceTest extends TestCase {
 		});
 		$this->roomMapper = $this->createMock(MatrixRoomMapper::class);
 		$this->exclusiveLock = $this->createMock(ExclusiveLock::class);
+		$this->jobList = $this->createMock(IJobList::class);
 		$this->exclusiveLock->method('run')->willReturnCallback(static fn (string $key, \Closure $callback): mixed => $callback());
 		$this->timeFactory = $this->createMock(ITimeFactory::class);
 		$this->timeFactory->method('getTime')->willReturn(1000);
@@ -71,6 +75,7 @@ class SyncServiceTest extends TestCase {
 			$this->roomSyncService,
 			$this->roomMapper,
 			$this->exclusiveLock,
+			$this->jobList,
 			$this->timeFactory,
 			$this->createMock(LoggerInterface::class),
 		);
@@ -186,18 +191,26 @@ class SyncServiceTest extends TestCase {
 		self::assertSame('1 rooms failed to sync again, see the log', $account->getLastError());
 	}
 
-	public function testHeldRoomsAreReleasedBeforeTheRetries(): void {
+	public function testVerifiedDeviceQueuesTheRelease(): void {
 		$account = $this->account('first');
 		$this->accountMapper->method('acquireLock')->willReturnArgument(0);
 		$this->client->method('sync')->willReturn(self::batch('second', true));
 		$this->roomSyncService->method('process')->willReturn(['rooms' => 0, 'messages' => 0, 'failed' => 0]);
-		$this->roomSyncService->expects(self::once())
-			->method('releaseHeldRooms')
-			->with($account, $this->client)
-			->willReturnCallback(static fn (Account $account) => $account->setFailedRoomsArray(['!room:example.org' => ['attempts' => 0, 'retryAt' => 0]]));
-		$this->roomSyncService->expects(self::once())->method('retryFailedRooms')->willReturn(['rooms' => 1, 'messages' => 0, 'failed' => 0]);
+		$this->roomSyncService->method('canReleaseHeldRooms')->with($account, $this->client)->willReturn(true);
+		// Many rooms don't fit into the budget of the sync
+		$this->jobList->expects(self::once())->method('add')->with(MatrixReleaseHeldRooms::class, ['account' => '7']);
 
 		$this->service->syncAccount($account, 30);
+	}
+
+	public function testNoReleaseWhileHeldBack(): void {
+		$this->accountMapper->method('acquireLock')->willReturnArgument(0);
+		$this->client->method('sync')->willReturn(self::batch('second', true));
+		$this->roomSyncService->method('process')->willReturn(['rooms' => 0, 'messages' => 0, 'failed' => 0]);
+		$this->roomSyncService->method('canReleaseHeldRooms')->willReturn(false);
+		$this->jobList->expects(self::never())->method('add');
+
+		$this->service->syncAccount($this->account('first'), 30);
 	}
 
 	public function testNoRetryWithoutFailedRooms(): void {
@@ -531,5 +544,61 @@ class SyncServiceTest extends TestCase {
 		$this->accountService->expects(self::once())->method('markTokenInvalid')->with($account, 'Token expired');
 
 		self::assertSame(1000 + SyncService::INACTIVE_DELAY, $this->service->importRoomHistory('100', 30));
+	}
+
+	public function testHeldRoomsAreReleasedUnderTheSyncLock(): void {
+		$account = $this->account('first');
+		$this->accountMapper->method('getById')->with('7')->willReturn($account);
+		$this->accountMapper->expects(self::once())->method('acquireLock')->with($account, 1000, 1000 + 25 + SyncService::LOCK_SECONDS)->willReturnArgument(0);
+		$this->accountMapper->expects(self::once())->method('releaseLock')->with($account);
+		$this->accountMapper->expects(self::never())->method('update');
+		$this->roomSyncService->expects(self::once())
+			->method('releaseHeldRooms')
+			->with($account, $this->client, 1025)
+			->willReturn(['rooms' => 3, 'messages' => 9, 'failed' => 0, 'next' => 1000]);
+
+		self::assertSame(1000, $this->service->releaseHeldRooms('7', 25));
+	}
+
+	public function testFailedReleaseIsShown(): void {
+		$account = $this->account('first');
+		$this->accountMapper->method('getById')->willReturn($account);
+		$this->accountMapper->method('acquireLock')->willReturnArgument(0);
+		$this->roomSyncService->method('releaseHeldRooms')->willReturn(['rooms' => 1, 'messages' => 0, 'failed' => 2, 'next' => null]);
+		$this->accountMapper->expects(self::once())->method('update')->with($account);
+
+		self::assertNull($this->service->releaseHeldRooms('7', 25));
+		self::assertSame('2 rooms failed to sync again, see the log', $account->getLastError());
+	}
+
+	public function testReleaseWaitsForTheSyncLock(): void {
+		$this->accountMapper->method('getById')->willReturn($this->account('first'));
+		$this->accountMapper->method('acquireLock')->willReturn(null);
+		$this->roomSyncService->expects(self::never())->method('releaseHeldRooms');
+
+		self::assertSame(1000 + SyncService::SYNC_INTERVAL, $this->service->releaseHeldRooms('7', 25));
+	}
+
+	public function testReleaseOfRemovedAccountEndsTheJob(): void {
+		$this->accountMapper->method('getById')->willThrowException(new DoesNotExistException(''));
+
+		self::assertNull($this->service->releaseHeldRooms('7', 25));
+	}
+
+	public function testReleaseOfInactiveAccountWaitsForTheLogin(): void {
+		$this->accountMapper->method('getById')->willReturn($this->account('first', Account::STATUS_TOKEN_INVALID));
+		$this->accountMapper->expects(self::never())->method('acquireLock');
+
+		self::assertSame(1000 + SyncService::INACTIVE_DELAY, $this->service->releaseHeldRooms('7', 25));
+	}
+
+	public function testRejectedTokenDuringRelease(): void {
+		$account = $this->account('first');
+		$this->accountMapper->method('getById')->willReturn($account);
+		$this->accountMapper->method('acquireLock')->willReturnArgument(0);
+		$this->roomSyncService->method('releaseHeldRooms')->willThrowException(new UnknownTokenException('Token expired', 401, 'M_UNKNOWN_TOKEN'));
+		$this->accountService->expects(self::once())->method('markTokenInvalid')->with($account, 'Token expired');
+
+		self::assertSame(1000 + SyncService::INACTIVE_DELAY, $this->service->releaseHeldRooms('7', 25));
 	}
 }

@@ -377,28 +377,102 @@ class RoomSyncServiceTest extends TestCase {
 		]), false);
 	}
 
-	public function testHeldRoomsAreSyncedAgainOnceVerified(): void {
-		$held = MatrixRoom::fromRow(['id' => '100', 'account_id' => '7', 'room_id' => 0, 'matrix_room_id' => '!room:example.org', 'held_back' => true]);
-		$this->roomMapper->method('getHeldBack')->with('7')->willReturn([$held]);
+	private function heldRoom(string $matrixRoomId = '!room:example.org'): MatrixRoom {
+		return MatrixRoom::fromRow(['id' => '100', 'account_id' => '7', 'room_id' => 0, 'matrix_room_id' => $matrixRoomId, 'held_back' => true]);
+	}
+
+	public static function dataCanReleaseHeldRooms(): array {
+		return [
+			'verified' => [true, false, true],
+			'unverified' => [true, true, false],
+			'nothing held back' => [false, false, false],
+		];
+	}
+
+	#[DataProvider('dataCanReleaseHeldRooms')]
+	public function testCanReleaseHeldRooms(bool $held, bool $holdsBack, bool $expected): void {
+		$this->roomMapper->method('getHeldBack')->with('7')->willReturn($held ? [$this->heldRoom()] : []);
+		$this->cryptoService->method('holdsBackEncryptedRooms')->willReturn($holdsBack);
+
+		self::assertSame($expected, $this->service->canReleaseHeldRooms($this->account(), $this->client));
+	}
+
+	public function testHeldRoomsAreMirroredOnceVerified(): void {
+		$this->existingRoom(null, ['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')]);
+		$this->roomMapper->method('getHeldBack')->with('7')->willReturn([$this->heldRoom()]);
 		$this->cryptoService->method('holdsBackEncryptedRooms')->willReturn(false);
-		$this->roomMapper->expects(self::once())->method('update')->with($held);
+		$this->client->expects(self::once())
+			->method('sync')
+			->with('', self::callback(static fn (string $filter): bool => json_decode($filter, true)['room']['rooms'] === ['!room:example.org']))
+			->willReturn(self::batch(['timeline' => ['events' => []]]));
+		$this->messageSyncService->expects(self::once())->method('apply')->willReturn(2);
 		$account = $this->account();
 
-		$this->service->releaseHeldRooms($account, $this->client);
-
-		self::assertFalse($held->getHeldBack());
-		self::assertSame(['!room:example.org' => ['attempts' => 0, 'retryAt' => 0]], $account->getFailedRoomsArray());
+		self::assertSame(['rooms' => 1, 'messages' => 2, 'failed' => 0, 'next' => null], $this->service->releaseHeldRooms($account, $this->client, PHP_INT_MAX));
+		// Not mixed with the rooms that failed
+		self::assertNull($account->getFailedRooms());
 	}
 
 	public function testHeldRoomsWaitForVerification(): void {
-		$this->roomMapper->method('getHeldBack')->willReturn([MatrixRoom::fromRow(['id' => '100', 'account_id' => '7', 'room_id' => 0, 'matrix_room_id' => '!room:example.org', 'held_back' => true])]);
+		$this->roomMapper->method('getHeldBack')->willReturn([$this->heldRoom()]);
 		$this->cryptoService->method('holdsBackEncryptedRooms')->willReturn(true);
+		$this->client->expects(self::never())->method('sync');
 		$this->roomMapper->expects(self::never())->method('update');
+
+		self::assertSame(['rooms' => 0, 'messages' => 0, 'failed' => 0, 'next' => null], $this->service->releaseHeldRooms($this->account(), $this->client, PHP_INT_MAX));
+	}
+
+	public function testReleaseContinuesAfterTheDeadline(): void {
+		$this->now = 1000;
+		$left = $this->heldRoom();
+		$other = $this->heldRoom('!other:example.org');
+		$this->roomMapper->method('getHeldBack')->willReturn([$left, $other]);
+		$this->cryptoService->method('holdsBackEncryptedRooms')->willReturn(false);
+		$this->client->expects(self::once())
+			->method('sync')
+			->willReturnCallback(function (): SyncBatch {
+				$this->now = 1010;
+				return self::batch([]);
+			});
+
+		self::assertSame(['rooms' => 1, 'messages' => 0, 'failed' => 0, 'next' => 1010], $this->service->releaseHeldRooms($this->account(), $this->client, 1010));
+		self::assertFalse($left->getHeldBack(), 'The account left the room, nothing to release');
+		self::assertTrue($other->getHeldBack(), 'The other room waits for the next turn');
+	}
+
+	public function testFailingHeldRoomContinuesAsFailedRoom(): void {
+		$this->now = 1000;
+		$held = $this->heldRoom();
+		$this->roomMapper->method('getHeldBack')->willReturn([$held]);
+		$this->cryptoService->method('holdsBackEncryptedRooms')->willReturn(false);
+		$this->client->method('sync')->willThrowException(new \RuntimeException('Database error'));
 		$account = $this->account();
 
-		$this->service->releaseHeldRooms($account, $this->client);
+		self::assertSame(['rooms' => 0, 'messages' => 0, 'failed' => 1, 'next' => null], $this->service->releaseHeldRooms($account, $this->client, PHP_INT_MAX));
+		self::assertFalse($held->getHeldBack());
+		self::assertSame(['!room:example.org' => ['attempts' => 0, 'retryAt' => 1000 + RoomSyncService::FAILED_ROOM_RETRY_DELAY]], $account->getFailedRoomsArray());
+	}
 
+	public function testReleaseWaitsForAnUnavailableHomeserver(): void {
+		$this->now = 1000;
+		$held = $this->heldRoom();
+		$this->roomMapper->method('getHeldBack')->willReturn([$held, $this->heldRoom('!other:example.org')]);
+		$this->cryptoService->method('holdsBackEncryptedRooms')->willReturn(false);
+		$this->client->expects(self::once())->method('sync')->willThrowException(new TransportException('Timeout'));
+		$account = $this->account();
+
+		self::assertSame(['rooms' => 0, 'messages' => 0, 'failed' => 1, 'next' => 1000 + RoomSyncService::FAILED_ROOM_RETRY_DELAY], $this->service->releaseHeldRooms($account, $this->client, PHP_INT_MAX));
+		self::assertTrue($held->getHeldBack());
 		self::assertNull($account->getFailedRooms());
+	}
+
+	public function testReleaseStopsOnRejectedToken(): void {
+		$this->roomMapper->method('getHeldBack')->willReturn([$this->heldRoom()]);
+		$this->cryptoService->method('holdsBackEncryptedRooms')->willReturn(false);
+		$this->client->method('sync')->willThrowException(new UnknownTokenException('Token expired'));
+
+		$this->expectException(UnknownTokenException::class);
+		$this->service->releaseHeldRooms($this->account(), $this->client, PHP_INT_MAX);
 	}
 
 	public function testWaitingRoomKeysAreRequestedAgain(): void {

@@ -187,9 +187,7 @@ class RoomSyncService {
 			}
 			$roomId = (string)$roomId;
 			try {
-				$filter = SyncService::FILTER;
-				$filter['room']['rooms'] = [$roomId];
-				$batch = $client->sync('', json_encode($filter, JSON_THROW_ON_ERROR));
+				$batch = $this->syncAlone($client, $roomId);
 				$stats['messages'] += $this->resyncRoom($account, $client, $roomId, $batch, $room['attempts'] >= self::FAILED_ROOM_SKIP_EVENTS_AFTER);
 				$stats['rooms']++;
 				unset($failedRooms[$roomId]);
@@ -214,6 +212,16 @@ class RoomSyncService {
 	}
 
 	/**
+	 * Initial sync of only this room, with the full state and the latest events
+	 * @throws \JsonException
+	 */
+	private function syncAlone(Client $client, string $roomId): SyncBatch {
+		$filter = SyncService::FILTER;
+		$filter['room']['rooms'] = [$roomId];
+		return $client->sync('', json_encode($filter, JSON_THROW_ON_ERROR));
+	}
+
+	/**
 	 * @param SyncBatch $batch Initial sync of only this room
 	 * @param bool $skipFailingEvents Whether events that can not be mirrored are skipped
 	 * @return int Number of new messages
@@ -234,21 +242,62 @@ class RoomSyncService {
 	}
 
 	/**
-	 * Sync the held back encrypted rooms again on their own once the device
-	 * is verified, which mirrors them and loads their history
+	 * Whether the device was verified while encrypted rooms are held back
+	 * @throws Exception
 	 */
-	public function releaseHeldRooms(Account $account, Client $client): void {
+	public function canReleaseHeldRooms(Account $account, Client $client): bool {
+		return $this->roomMapper->getHeldBack((string)$account->getId()) !== []
+			&& !$this->cryptoService->holdsBackEncryptedRooms($account, $client);
+	}
+
+	/**
+	 * Sync the held back encrypted rooms again on their own once the device
+	 * is verified, which mirrors them and loads their history. A room that
+	 * fails continues as a failed room, so it doesn't hold up the others.
+	 *
+	 * @param int $deadline Time after which no further room is started, one room is always synced
+	 * @return array{rooms: int, messages: int, failed: int, next: ?int} next: time to continue at, null when no room is left to release
+	 * @throws UnknownTokenException
+	 */
+	public function releaseHeldRooms(Account $account, Client $client, int $deadline): array {
+		$stats = ['rooms' => 0, 'messages' => 0, 'failed' => 0, 'next' => null];
 		$heldRooms = $this->roomMapper->getHeldBack((string)$account->getId());
 		if ($heldRooms === [] || $this->cryptoService->holdsBackEncryptedRooms($account, $client)) {
-			return;
+			return $stats;
 		}
-		$failedRooms = $account->getFailedRoomsArray();
 		foreach ($heldRooms as $matrixRoom) {
-			$matrixRoom->setHeldBack(false);
-			$this->roomMapper->update($matrixRoom);
-			$failedRooms[$matrixRoom->getMatrixRoomId()] ??= ['attempts' => 0, 'retryAt' => 0];
+			if ($stats['rooms'] + $stats['failed'] > 0 && $this->timeFactory->getTime() >= $deadline) {
+				$stats['next'] = $this->timeFactory->getTime();
+				break;
+			}
+			$roomId = $matrixRoom->getMatrixRoomId();
+			try {
+				$batch = $this->syncAlone($client, $roomId);
+				// Mirroring the room ends the hold-back
+				$stats['messages'] += $this->resyncRoom($account, $client, $roomId, $batch, false);
+				$stats['rooms']++;
+				if (!isset($batch->joined[$roomId])) {
+					// Not joined anymore, nothing to release
+					$matrixRoom->setHeldBack(false);
+					$this->roomMapper->update($matrixRoom);
+				}
+			} catch (UnknownTokenException $e) {
+				throw $e;
+			} catch (\Throwable $e) {
+				$stats['failed']++;
+				if (self::isHomeserverUnavailable($e)) {
+					// The other rooms would fail the same way, they wait for the next turn
+					$this->logger->warning('Held back Matrix room ' . $roomId . ' could not be synced for ' . $account->getMxid() . ', the homeserver is unavailable', ['exception' => $e]);
+					$stats['next'] = $this->timeFactory->getTime() + self::FAILED_ROOM_RETRY_DELAY;
+					break;
+				}
+				$this->logger->error('Held back Matrix room ' . $roomId . ' could not be synced for ' . $account->getMxid(), ['exception' => $e]);
+				$matrixRoom->setHeldBack(false);
+				$this->roomMapper->update($matrixRoom);
+				$this->recordFailedRoom($account, $roomId);
+			}
 		}
-		$account->setFailedRoomsArray($failedRooms);
+		return $stats;
 	}
 
 	/**

@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\Talk\Matrix\Sync;
 
+use OCA\Talk\Matrix\BackgroundJob\MatrixReleaseHeldRooms;
 use OCA\Talk\Matrix\Client\Client;
 use OCA\Talk\Matrix\Client\Exception\MatrixException;
 use OCA\Talk\Matrix\Client\Exception\UnknownTokenException;
@@ -18,6 +19,7 @@ use OCA\Talk\Matrix\Service\AccountService;
 use OCA\Talk\Matrix\Service\ExclusiveLock;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\BackgroundJob\IJobList;
 use OCP\Lock\LockedException;
 use Psr\Log\LoggerInterface;
 
@@ -55,6 +57,7 @@ class SyncService {
 		private readonly RoomSyncService $roomSyncService,
 		private readonly MatrixRoomMapper $roomMapper,
 		private readonly ExclusiveLock $exclusiveLock,
+		private readonly IJobList $jobList,
 		private readonly ITimeFactory $timeFactory,
 		private readonly LoggerInterface $logger,
 	) {
@@ -156,7 +159,10 @@ class SyncService {
 				$this->recordError($account, $error);
 			}
 
-			$this->roomSyncService->releaseHeldRooms($account, $client);
+			if ($this->roomSyncService->canReleaseHeldRooms($account, $client)) {
+				// The sync budget is too small for many rooms, they are mirrored by their own job
+				$this->jobList->add(MatrixReleaseHeldRooms::class, MatrixReleaseHeldRooms::argument((string)$account->getId()));
+			}
 			if ($account->getFailedRooms() !== null) {
 				$result = $this->roomSyncService->retryFailedRooms($account, $client, $start + $budget);
 				$stats['rooms'] += $result['rooms'];
@@ -193,6 +199,48 @@ class SyncService {
 			$this->accountMapper->releaseLock($account);
 		}
 		return $stats;
+	}
+
+	/**
+	 * Mirror the encrypted rooms that were held back until the device was
+	 * verified, under the sync lock as both change the account
+	 *
+	 * @param int $budget Seconds to spend at most, a running request is not interrupted
+	 * @return ?int Time to continue at, null when no room is left to release or the account is gone
+	 */
+	public function releaseHeldRooms(string $accountId, int $budget): ?int {
+		try {
+			$account = $this->accountMapper->getById($accountId);
+		} catch (DoesNotExistException) {
+			return null;
+		}
+		$now = $this->timeFactory->getTime();
+		if ($account->getStatus() !== Account::STATUS_ACTIVE) {
+			// Continues once the user logged in again
+			return $now + self::INACTIVE_DELAY;
+		}
+		$account = $this->accountMapper->acquireLock($account, $now, $now + $budget + self::LOCK_SECONDS);
+		if ($account === null) {
+			return $now + self::SYNC_INTERVAL;
+		}
+
+		try {
+			$client = $this->accountService->getClient($account, 60);
+			$result = $this->roomSyncService->releaseHeldRooms($account, $client, $now + $budget);
+			if ($result['failed'] > 0) {
+				$account->setLastError($result['failed'] . ' rooms failed to sync again, see the log');
+				$this->accountMapper->update($account);
+			}
+			return $result['next'];
+		} catch (UnknownTokenException $e) {
+			$this->accountService->markTokenInvalid($account, $e->getMessage());
+			return $now + self::INACTIVE_DELAY;
+		} catch (\Throwable $e) {
+			$this->logger->error('Held back Matrix rooms could not be released for ' . $account->getMxid(), ['exception' => $e]);
+			return $now + RoomSyncService::FAILED_ROOM_RETRY_DELAY;
+		} finally {
+			$this->accountMapper->releaseLock($account);
+		}
 	}
 
 	/**
