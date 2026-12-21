@@ -19,7 +19,7 @@ import IconChevronUp from 'vue-material-design-icons/ChevronUp.vue'
 import IconPhoneHangupOutline from 'vue-material-design-icons/PhoneHangupOutline.vue'
 import IconPhoneOffOutline from 'vue-material-design-icons/PhoneOffOutline.vue'
 import { useGetToken } from '../../composables/useGetToken.ts'
-import { ATTENDEE, CONVERSATION, PARTICIPANT } from '../../constants.ts'
+import { CONVERSATION, PARTICIPANT } from '../../constants.ts'
 import { EventBus } from '../../services/EventBus.ts'
 import { useActorStore } from '../../stores/actor.ts'
 import { useBreakoutRoomsStore } from '../../stores/breakoutRooms.ts'
@@ -80,8 +80,8 @@ async function leaveCall(endMeetingForAll = false) {
 
 	if (isVoiceRoom.value) {
 		// Joining a voice room always means joining its call, so leaving the call leaves the room.
-		// Guests have no dashboard to return to, so they get a page that lets them rejoin instead.
-		if (actorStore.actorType === ATTENDEE.ACTOR_TYPE.GUESTS) {
+		// Only logged-in users have a dashboard to return to, so everyone else gets a page that lets them reopen the conversation.
+		if (!actorStore.isLoggedIn) {
 			router.push({ name: 'leftcall', query: { token: token.value } })
 		} else {
 			router.push({ name: 'root' })

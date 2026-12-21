@@ -18,9 +18,9 @@ const router = useRouter()
 const token = computed(() => typeof route.query.token === 'string' ? route.query.token : '')
 
 /**
- * Go back to the conversation, which joins the call again in voice rooms
+ * Open the conversation again
  */
-function rejoinCall() {
+function reopenConversation() {
 	router.push({ name: 'conversation', params: { token: token.value } })
 }
 </script>
@@ -35,7 +35,7 @@ function rejoinCall() {
 			<IconPhoneHangupOutline />
 		</template>
 		<template v-if="token" #action>
-			<NcButton variant="primary" @click="rejoinCall">
+			<NcButton variant="primary" @click="reopenConversation">
 				<template #icon>
 					<IconPhoneOutline :size="20" />
 				</template>
