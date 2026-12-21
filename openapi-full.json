@@ -2535,6 +2535,10 @@
                         "type": "string",
                         "description": "Server name of the Matrix room (only available for conversations synced with a Matrix room)"
                     },
+                    "matrixEncrypted": {
+                        "type": "boolean",
+                        "description": "Whether the Matrix room is end-to-end encrypted. Messages in it without `metaData.matrixAuthenticated` were sent unencrypted or still wait for their key (only available for conversations synced with a Matrix room)"
+                    },
                     "mentionPermissions": {
                         "type": "integer",
                         "format": "int64",

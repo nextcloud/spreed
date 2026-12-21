@@ -752,6 +752,8 @@ export type components = {
             lobbyTimer: number;
             /** @description Server name of the Matrix room (only available for conversations synced with a Matrix room) */
             matrixServer?: string;
+            /** @description Whether the Matrix room is end-to-end encrypted. Messages in it without `metaData.matrixAuthenticated` were sent unencrypted or still wait for their key (only available for conversations synced with a Matrix room) */
+            matrixEncrypted?: boolean;
             /**
              * Format: int64
              * @description Whether all participants can mention using `@all` or only moderators (see [constants list](https://nextcloud-talk.readthedocs.io/en/latest/constants#mention-permissions)) (only available with `mention-permissions` capability)

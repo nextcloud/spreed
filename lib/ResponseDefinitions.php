@@ -611,6 +611,8 @@ namespace OCA\Talk;
  *     lobbyTimer: int,
  *     // Server name of the Matrix room (only available for conversations synced with a Matrix room)
  *     matrixServer?: string,
+ *     // Whether the Matrix room is end-to-end encrypted. Messages in it without `metaData.matrixAuthenticated` were sent unencrypted or still wait for their key (only available for conversations synced with a Matrix room)
+ *     matrixEncrypted?: bool,
  *     // Whether all participants can mention using `@all` or only moderators (see [constants list](https://nextcloud-talk.readthedocs.io/en/latest/constants#mention-permissions)) (only available with `mention-permissions` capability)
  *     mentionPermissions: 0|1,
  *     // The message expiration time in seconds in this chat. Zero if disabled. (only available with `message-expiration` capability)
