@@ -474,7 +474,19 @@ class MessageSyncService {
 		}
 
 		try {
-			return $this->reactionManager->addReactionMessage($room, $actorType, $actorId, $this->getDisplayName($room, $actorType, $actorId, $members[$event->sender] ?? null), $target->getCommentId(), $reaction);
+			return $this->reactionManager->addReactionMessage(
+				$room,
+				$actorType,
+				$actorId,
+				$this->getDisplayName(
+					$room,
+					$actorType,
+					$actorId,
+					$members[$event->sender] ?? null,
+				),
+				$target->getCommentId(),
+				$reaction,
+			);
 		} catch (ReactionAlreadyExistsException) {
 			return null;
 		}

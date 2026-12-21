@@ -19,7 +19,7 @@ use OCP\BackgroundJob\QueuedJob;
  */
 class MatrixAccountSync extends QueuedJob {
 	/** Seconds the sync may take, later batches are left to {@see MatrixSync} */
-	public const BUDGET = 25;
+	public const int BUDGET = 25;
 
 	public function __construct(
 		ITimeFactory $time,

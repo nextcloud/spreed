@@ -20,11 +20,11 @@ use OCP\BackgroundJob\QueuedJob;
  */
 class MatrixReleaseHeldRooms extends QueuedJob {
 	/** Seconds a turn may take */
-	public const BUDGET = 25;
+	public const int BUDGET = 25;
 	/** Seconds after which the job runs again when its process died during the turn */
-	public const WATCHDOG_DELAY = 900;
+	public const int WATCHDOG_DELAY = 900;
 	/** Seconds until the job checks again while the Matrix integration is disabled */
-	public const DISABLED_DELAY = 3600;
+	public const int DISABLED_DELAY = 3600;
 
 	public function __construct(
 		ITimeFactory $time,
