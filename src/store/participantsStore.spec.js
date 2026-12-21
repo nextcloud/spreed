@@ -197,6 +197,8 @@ describe('participantsStore', () => {
 
 			store.dispatch('addParticipant', { token: TOKEN, participant: { attendeeId: 1, sessionIds: ['session-1', 'session-1-second'] } })
 			store.dispatch('addParticipant', { token: 'token-2', participant: { attendeeId: 2, sessionIds: ['session-2'] } })
+			// Participant without session data
+			store.dispatch('addParticipant', { token: TOKEN, participant: { attendeeId: 3 } })
 
 			expect(getAttendeeId(TOKEN, 'session-1')).toBe(1)
 			expect(getAttendeeId(TOKEN, 'session-1-second')).toBe(1)
