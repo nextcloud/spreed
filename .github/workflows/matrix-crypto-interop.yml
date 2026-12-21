@@ -20,7 +20,7 @@ permissions:
 
 jobs:
   vodozemac:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON_UBUNTU_LATEST || '"ubuntu-latest"') }}
 
     name: Olm and Megolm against vodozemac
     steps:
