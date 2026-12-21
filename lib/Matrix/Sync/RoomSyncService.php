@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\Talk\Matrix\Sync;
 
+use OCA\Talk\Chat\ChatManager;
 use OCA\Talk\Events\AAttendeeRemovedEvent;
 use OCA\Talk\Exceptions\ParticipantNotFoundException;
 use OCA\Talk\Exceptions\RoomNotFoundException;
@@ -42,6 +43,7 @@ use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\DB\Exception;
 use OCP\IL10N;
+use OCP\Lock\LockedException;
 use OCP\Notification\IManager as INotificationManager;
 use OCP\Notification\INotification;
 use Psr\Log\LoggerInterface;
@@ -58,12 +60,8 @@ class RoomSyncService {
 	public const DEFAULT_PERMISSIONS = Attendee::PERMISSIONS_CUSTOM | Attendee::PERMISSIONS_CHAT | Attendee::PERMISSIONS_REACT;
 	/** Pixels of the avatar thumbnails */
 	public const AVATAR_SIZE = 512;
-	/** Events loaded from before the timeline of a new conversation or after a gap */
-	public const HISTORY_LIMIT = 50;
 	/** Seconds between two attempts to fetch the full member list of a room */
 	public const MEMBERS_RETRY_FETCH_COOLDOWN = 300;
-	/** Pages of history loaded at most, in case they only contain state events */
-	public const HISTORY_PAGES = 3;
 	/** Seconds before a room that failed to sync is synced again, doubled with every failed retry */
 	public const FAILED_ROOM_RETRY_DELAY = 60;
 	/** Seconds between two retries of a failed room at most */
@@ -72,6 +70,18 @@ class RoomSyncService {
 	public const FAILED_ROOM_SKIP_EVENTS_AFTER = 3;
 	/** Failed rooms synced again in one run at most */
 	public const FAILED_ROOMS_PER_RUN = 5;
+	/** Events loaded with one request while loading the history */
+	public const HISTORY_PAGE_SIZE = 100;
+	/** Times the homeserver is asked again when the history ends before the creation of the room, about two hours */
+	public const HISTORY_SEEK_RETRIES = 6;
+	/** History states loaded by the history import job: the start search and the import of new conversations */
+	public const IMPORT_STATES = [MatrixRoom::HISTORY_SEEK, MatrixRoom::HISTORY_IMPORT];
+	/** History states loaded by the sync, under its lock, as it skips the timeline of these rooms */
+	public const GAP_STATES = [MatrixRoom::HISTORY_GAP];
+	/** Rooms whose history is loaded in one run at most */
+	public const HISTORY_ROOMS_PER_RUN = 10;
+	/** Seconds a gap is loaded right away, so small gaps don't lock the conversation */
+	public const GAP_LOAD_SECONDS = 5;
 
 	public function __construct(
 		private readonly Manager $manager,
@@ -82,6 +92,7 @@ class RoomSyncService {
 		private readonly AttendeeMapper $attendeeMapper,
 		private readonly EventMapMapper $eventMapMapper,
 		private readonly MessageSyncService $messageSyncService,
+		private readonly ChatManager $chatManager,
 		private readonly CryptoService $cryptoService,
 		private readonly AvatarService $avatarService,
 		private readonly INotificationManager $notificationManager,
@@ -104,9 +115,10 @@ class RoomSyncService {
 			$roomKeys = [...$roomKeys, ...$this->requestWaitingKeysAgain($account, $client)];
 		}
 
+		$since = $initial ? null : $account->getNextBatch();
 		foreach ($batch->joined as $roomId => $joined) {
 			try {
-				$stats['messages'] += $this->applyJoinedRoom($account, $client, $joined, $initial, $batch->nextBatch);
+				$stats['messages'] += $this->applyJoinedRoom($account, $client, $joined, $initial, $batch->nextBatch, $since);
 				$stats['rooms']++;
 			} catch (\Throwable $e) {
 				$stats['failed']++;
@@ -150,7 +162,7 @@ class RoomSyncService {
 	/**
 	 * Sync the rooms that failed before on their own, with the full state
 	 * and the latest events, so changes they missed are applied. The
-	 * messages they missed are filled up to the history limit.
+	 * messages they missed are loaded after the last mirrored event.
 	 *
 	 * @param int $deadline Time after which no further room is started, one
 	 *                      due room is always synced so a sync that used up
@@ -204,7 +216,7 @@ class RoomSyncService {
 		if (isset($batch->joined[$roomId])) {
 			// The member list may have missed changes as well
 			$this->markMembersOutdated($account, $roomId);
-			return $this->applyJoinedRoom($account, $client, $batch->joined[$roomId], false, $batch->nextBatch, $skipFailingEvents);
+			return $this->applyJoinedRoom($account, $client, $batch->joined[$roomId], false, $batch->nextBatch, null, $skipFailingEvents);
 		}
 		if (isset($batch->invited[$roomId])) {
 			$this->applyInvite($account, $roomId, $batch->invited[$roomId]);
@@ -217,7 +229,7 @@ class RoomSyncService {
 
 	/**
 	 * Sync the held back encrypted rooms again on their own once the device
-	 * is verified, which mirrors them with their latest messages
+	 * is verified, which mirrors them and loads their history
 	 */
 	public function releaseHeldRooms(Account $account, Client $client): void {
 		$heldRooms = $this->roomMapper->getHeldBack((string)$account->getId());
@@ -331,11 +343,13 @@ class RoomSyncService {
 
 	/**
 	 * @param string $at Sync position after the batch
+	 * @param ?string $since Sync position before the batch, null for an initial sync
 	 * @param bool $skipFailingEvents Whether events that can not be mirrored are skipped, otherwise the room fails at them
 	 * @return int Number of new messages
 	 * @throws Exception
+	 * @throws \JsonException
 	 */
-	protected function applyJoinedRoom(Account $account, Client $client, JoinedRoom $joined, bool $initial, string $at, bool $skipFailingEvents = false): int {
+	protected function applyJoinedRoom(Account $account, Client $client, JoinedRoom $joined, bool $initial, string $at, ?string $since = null, bool $skipFailingEvents = false): int {
 		$matrixRoom = $this->findMatrixRoom($account, $joined->roomId);
 		$state = new RoomState($joined->roomId);
 		$members = [];
@@ -413,7 +427,7 @@ class RoomSyncService {
 		$room = $this->findTalkRoom($matrixRoom);
 		if ($room === null && $state->encrypted && $this->cryptoService->holdsBackEncryptedRooms($account, $client)) {
 			// Other devices may not share room keys with an unverified device. The room is
-			// synced again once the device is verified, with its latest messages.
+			// synced again once the device is verified, then its history is loaded.
 			$matrixRoom->setHeldBack(true);
 			$this->roomMapper->update($matrixRoom);
 			return 0;
@@ -422,9 +436,14 @@ class RoomSyncService {
 
 		$name = $this->getName($state, $matrixRoom, $account);
 		$description = mb_substr($state->topic ?? '', 0, Room::DESCRIPTION_MAXIMUM_LENGTH);
-		// Messages to encrypted rooms need the sodium extension
-		$readOnly = $state->encrypted && !$this->cryptoService->isAvailable() ? Room::READ_ONLY : Room::READ_WRITE;
-		$created = $room === null;
+		if ($room === null) {
+			// Messages are ordered by their id, so the history is loaded oldest first before new events are mirrored
+			$matrixRoom->setHistoryState(MatrixRoom::HISTORY_PENDING);
+			$matrixRoom->setHistoryToken(null);
+			$matrixRoom->setHistoryAttempts(0);
+			$matrixRoom->setHistoryRetryAt(0);
+		}
+		$readOnly = $this->getReadOnly($matrixRoom);
 		if ($room === null) {
 			$room = $this->roomService->createConversation(
 				Room::TYPE_GROUP,
@@ -436,6 +455,7 @@ class RoomSyncService {
 				description: $description,
 			);
 			$matrixRoom->setRoomId($room->getId());
+			$this->postConversationCreated($room, $state, $account);
 		} else {
 			$this->roomService->setName($room, $name);
 			$this->roomService->setDescription($room, $description);
@@ -449,20 +469,326 @@ class RoomSyncService {
 		$powerLevels = $state->getPowerLevels();
 		$this->updateAttendees($room, $members, $accounts, $powerLevels);
 		$this->updateRoles($room, $powerLevels, $accounts);
+		if ($matrixRoom->getHistoryState() === MatrixRoom::HISTORY_PENDING && !$matrixRoom->getMembersOutdated()) {
+			// All members are participants now, the history import job may start. With an
+			// incomplete member list a later sync tries again after fetching it.
+			$matrixRoom->setHistoryState(MatrixRoom::HISTORY_SEEK);
+			$this->roomMapper->update($matrixRoom);
+		}
 		$this->updateAvatar($client, $room, $matrixRoom, $state, $account);
 
-		$timeline = $joined->timeline;
-		if (($created || $joined->limited) && $joined->prevBatch !== null) {
-			$timeline = [...$this->getHistory($client, $matrixRoom, $joined->prevBatch), ...$timeline];
+		$messages = 0;
+		$gapStarted = $joined->limited && $matrixRoom->getHistoryState() === MatrixRoom::HISTORY_COMPLETE && $this->startGap($client, $matrixRoom, $since);
+		if ($gapStarted) {
+			try {
+				$messages = $this->loadHistoryOfRoom($account, $client, $matrixRoom, $this->timeFactory->getTime() + self::GAP_LOAD_SECONDS);
+			} catch (UnknownTokenException $e) {
+				throw $e;
+			} catch (\Throwable $e) {
+				$this->logger->info('Gap of Matrix room ' . $joined->roomId . ' could not be loaded right away for ' . $account->getMxid(), ['exception' => $e]);
+			}
+			if ($matrixRoom->getHistoryState() !== MatrixRoom::HISTORY_COMPLETE) {
+				$this->roomService->setReadOnly($room, $this->getReadOnly($matrixRoom));
+			}
 		}
-		$timeline = array_map(fn (Event $event): Event => $event->type === 'm.room.encrypted'
-			? $this->cryptoService->decryptRoomEvent($account, $client, $joined->roomId, $event) ?? $event
-			: $event, $timeline);
-		$messages = $this->messageSyncService->apply($room, $matrixRoom, $timeline, $members, $accounts, $initial || $created, $skipFailingEvents);
-		$fromBackup = $this->cryptoService->requestRoomKeys($account, $client, $joined->roomId, array_values(array_filter($timeline, static fn (Event $event): bool => $event->type === 'm.room.encrypted')));
-		$this->decryptWaitingEvents($account, $client, $fromBackup);
+		if ($matrixRoom->getHistoryState() !== MatrixRoom::HISTORY_COMPLETE) {
+			return $messages;
+		}
+
+		if (!$gapStarted) {
+			// Otherwise loading the gap reached the events of the timeline
+			$messages += $this->applyTimeline($account, $client, $room, $matrixRoom, $joined->timeline, $members, $accounts, $initial, $skipFailingEvents);
+		}
 		$this->applyReadReceipts($room, $matrixRoom, $joined->readReceipts, $accounts);
 		return $messages;
+	}
+
+	/**
+	 * Load the events the sync skipped like the history, from the position
+	 * before the batch or after the last mirrored event
+	 *
+	 * @return bool Whether there is a position to load the gap from, otherwise the
+	 *              events in the gap are missing and the timeline is mirrored
+	 * @throws MatrixException
+	 */
+	protected function startGap(Client $client, MatrixRoom $matrixRoom, ?string $since): bool {
+		$token = $since;
+		if ($token === null) {
+			$newest = $this->eventMapMapper->findNewest((string)$matrixRoom->getId());
+			if ($newest === null) {
+				return false;
+			}
+			try {
+				$token = $client->getTokenAfter($matrixRoom->getMatrixRoomId(), $newest->getEventId());
+			} catch (MatrixException $e) {
+				if ($e->getHttpStatus() !== 404) {
+					throw $e;
+				}
+				// Purged or not visible anymore, the room would fail at it on every sync
+				$this->logger->warning('Gap of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' is not loaded, the last mirrored event ' . $newest->getEventId() . ' is not available anymore', ['exception' => $e]);
+				return false;
+			}
+			if ($token === null) {
+				$this->logger->warning('Gap of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' is not loaded, the homeserver gave no position after the last mirrored event ' . $newest->getEventId());
+				return false;
+			}
+		}
+		$matrixRoom->setHistoryState(MatrixRoom::HISTORY_GAP);
+		$matrixRoom->setHistoryToken($token);
+		$matrixRoom->setHistoryAttempts(0);
+		$matrixRoom->setHistoryRetryAt(0);
+		$this->roomMapper->update($matrixRoom);
+		return true;
+	}
+
+	/**
+	 * Decrypt and mirror events and ask for the room keys that are missing
+	 *
+	 * @param list<Event> $timeline
+	 * @param array<string, MatrixMember> $members
+	 * @param array<string, Account> $accounts
+	 * @return int Number of new messages
+	 */
+	protected function applyTimeline(Account $account, Client $client, Room $room, MatrixRoom $matrixRoom, array $timeline, array $members, array $accounts, bool $silent, bool $skipFailingEvents): int {
+		$matrixRoomId = $matrixRoom->getMatrixRoomId();
+		$timeline = array_map(fn (Event $event): Event => $event->type === 'm.room.encrypted'
+			? $this->cryptoService->decryptRoomEvent($account, $client, $matrixRoomId, $event) ?? $event
+			: $event, $timeline);
+		$messages = $this->messageSyncService->apply($room, $matrixRoom, $timeline, $members, $accounts, $silent, $skipFailingEvents);
+		$fromBackup = $this->cryptoService->requestRoomKeys($account, $client, $matrixRoomId, array_values(array_filter($timeline, static fn (Event $event): bool => $event->type === 'm.room.encrypted')));
+		$this->decryptWaitingEvents($account, $client, $fromBackup);
+		return $messages;
+	}
+
+	/**
+	 * Dated when the Matrix room was created, before all of its events, so the
+	 * history loaded afterwards is ordered after it by time as well as by id.
+	 * The conversation is never empty, clients start polling from this message.
+	 */
+	protected function postConversationCreated(Room $room, RoomState $state, Account $account): void {
+		[$actorType, $actorId] = match ($state->creator) {
+			'' => [Attendee::ACTOR_GUESTS, Attendee::ACTOR_ID_CLI],
+			$account->getMxid() => [Attendee::ACTOR_USERS, $account->getUserId()],
+			default => [Attendee::ACTOR_MATRIX, $state->creator],
+		};
+		$this->chatManager->addSystemMessage(
+			$room,
+			null,
+			$actorType,
+			$actorId,
+			json_encode(['message' => 'conversation_created', 'parameters' => []], JSON_THROW_ON_ERROR),
+			$this->timeFactory->getDateTime('@' . intdiv($state->createdAt, 1000)),
+			false,
+			silent: true,
+		);
+	}
+
+	/**
+	 * Messages to encrypted rooms need the sodium extension, and messages
+	 * sent while the history is loaded would be ordered before it
+	 */
+	protected function getReadOnly(MatrixRoom $matrixRoom): int {
+		$encryptedWithoutSodium = $matrixRoom->getEncrypted() && !$this->cryptoService->isAvailable();
+		return $encryptedWithoutSodium || $matrixRoom->getHistoryState() !== MatrixRoom::HISTORY_COMPLETE ? Room::READ_ONLY : Room::READ_WRITE;
+	}
+
+	/**
+	 * Whether rooms of the account are due to load events of their history
+	 *
+	 * @param list<int> $states {@see self::IMPORT_STATES} or {@see self::GAP_STATES}
+	 */
+	public function hasHistoryToLoad(Account $account, array $states): bool {
+		return $this->roomMapper->getLoadingHistory((string)$account->getId(), $states, $this->timeFactory->getTime(), 1) !== [];
+	}
+
+	/**
+	 * Load the history of rooms oldest first, page by page, until the
+	 * newest event is reached or the deadline passed. The start of the
+	 * history of a new conversation is searched backwards first. The position
+	 * is kept after every page, so a later run continues there.
+	 *
+	 * @param list<int> $states {@see self::IMPORT_STATES} or {@see self::GAP_STATES}
+	 * @return array{rooms: int, messages: int, failed: int}
+	 * @throws UnknownTokenException
+	 */
+	public function loadHistory(Account $account, Client $client, int $deadline, array $states): array {
+		$stats = ['rooms' => 0, 'messages' => 0, 'failed' => 0];
+		$now = $this->timeFactory->getTime();
+		foreach ($this->roomMapper->getLoadingHistory((string)$account->getId(), $states, $now, self::HISTORY_ROOMS_PER_RUN) as $matrixRoom) {
+			if ($this->timeFactory->getTime() >= $deadline) {
+				break;
+			}
+			try {
+				$stats['messages'] += $this->loadHistoryOfRoom($account, $client, $matrixRoom, $deadline);
+				$stats['rooms']++;
+			} catch (UnknownTokenException $e) {
+				throw $e;
+			} catch (LockedException $e) {
+				// The sync uses the keys of the account at the same time, no failure of the room
+				$this->logger->info('History of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' is loaded later for ' . $account->getMxid() . ', the keys of the account are in use', ['exception' => $e]);
+				$matrixRoom->setHistoryRetryAt($now + self::FAILED_ROOM_RETRY_DELAY);
+				$this->roomMapper->update($matrixRoom);
+			} catch (\Throwable $e) {
+				$stats['failed']++;
+				$attempts = $matrixRoom->getHistoryAttempts();
+				if (self::isHomeserverUnavailable($e)) {
+					$this->logger->warning('History of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' could not be loaded for ' . $account->getMxid() . ', the homeserver is unavailable', ['exception' => $e]);
+					$matrixRoom->setHistoryRetryAt($now + self::getRetryDelay($attempts));
+					$this->roomMapper->update($matrixRoom);
+					break;
+				}
+				$this->logger->error('History of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' could not be loaded for ' . $account->getMxid(), ['exception' => $e]);
+				$matrixRoom->setHistoryAttempts(min($attempts + 1, 1000));
+				$matrixRoom->setHistoryRetryAt($now + self::getRetryDelay($attempts + 1));
+				$this->roomMapper->update($matrixRoom);
+			}
+		}
+		return $stats;
+	}
+
+	/**
+	 * @return int Number of new messages
+	 * @throws \Throwable
+	 */
+	protected function loadHistoryOfRoom(Account $account, Client $client, MatrixRoom $matrixRoom, int $deadline): int {
+		$room = $this->findTalkRoom($matrixRoom);
+		if ($room === null) {
+			$this->finishHistory($matrixRoom, null, $account);
+			return 0;
+		}
+		$members = $this->memberMapper->getForRoom((string)$matrixRoom->getId());
+		$accounts = [$account->getMxid() => $account];
+		$messages = 0;
+		do {
+			if ($matrixRoom->getHistoryState() === MatrixRoom::HISTORY_SEEK) {
+				$found = $this->seekHistoryStart($account, $client, $room, $matrixRoom, $members, $accounts);
+				if ($found === null) {
+					return $messages;
+				}
+				$messages += $found;
+				continue;
+			}
+			$import = $matrixRoom->getHistoryState() === MatrixRoom::HISTORY_IMPORT;
+			// The search resets the attempts, waiting for the homeserver is no failure of the events
+			$skipFailingEvents = $matrixRoom->getHistoryAttempts() >= self::FAILED_ROOM_SKIP_EVENTS_AFTER;
+			$page = $client->getMessages($matrixRoom->getMatrixRoomId(), $matrixRoom->getHistoryToken(), self::HISTORY_PAGE_SIZE, true);
+			$this->logger->debug('History page of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' for ' . $account->getMxid() . ' from ' . ($matrixRoom->getHistoryToken() ?? 'the start')
+				. ': ' . count($page['events']) . ' events, last ' . ($page['events'] === [] ? 'none' : $page['events'][count($page['events']) - 1]->eventId) . ', end ' . ($page['end'] ?? 'none'));
+			$messages += $this->applyTimeline($account, $client, $room, $matrixRoom, $page['events'], $members, $accounts, $import, $skipFailingEvents);
+			if ($import) {
+				$this->markRead($room, $account);
+			}
+			// Pages can be empty when the homeserver hides their events from the user, only a missing end is the end.
+			// The same token again means the homeserver does not move on.
+			if ($page['end'] === null || $page['end'] === $matrixRoom->getHistoryToken()) {
+				if ($import) {
+					$this->handOverToSync($matrixRoom, $account);
+				} else {
+					$this->finishHistory($matrixRoom, $room, $account);
+				}
+				return $messages;
+			}
+			$matrixRoom->setHistoryToken($page['end']);
+			$matrixRoom->setHistoryAttempts(0);
+			$this->roomMapper->update($matrixRoom);
+		} while ($this->timeFactory->getTime() < $deadline);
+		return $messages;
+	}
+
+	/**
+	 * Go back one page from the newest event. The events are only loaded so the
+	 * homeserver fetches the ones it does not have yet from other servers, they
+	 * are mirrored oldest first afterwards. Paginating forwards from the start
+	 * of the room instead only returns the events the homeserver already has.
+	 *
+	 * Only the creation of the room is certainly the start: homeservers also
+	 * return no further page when they could not fetch older events from other
+	 * servers, so they are asked again later. When the history is only visible
+	 * since joining or being invited, it ends before the creation anyway.
+	 *
+	 * @param array<string, MatrixMember> $members
+	 * @param array<string, Account> $accounts
+	 * @return ?int Number of new messages, null when the homeserver is asked again later
+	 * @throws MatrixException
+	 */
+	protected function seekHistoryStart(Account $account, Client $client, Room $room, MatrixRoom $matrixRoom, array $members, array $accounts): ?int {
+		$token = $matrixRoom->getHistoryToken();
+		$page = $client->getMessages($matrixRoom->getMatrixRoomId(), $token, self::HISTORY_PAGE_SIZE);
+		$this->logger->debug('History search of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' for ' . $account->getMxid() . ' from ' . ($token ?? 'the newest event')
+			. ': ' . count($page['events']) . ' events, oldest ' . ($page['events'] === [] ? 'none' : $page['events'][count($page['events']) - 1]->eventId) . ', end ' . ($page['end'] ?? 'none'));
+		$created = array_filter($page['events'], static fn (Event $event): bool => $event->type === 'm.room.create' && $event->stateKey === '') !== [];
+		if (!$created && $page['end'] !== null && $page['end'] !== $token) {
+			$matrixRoom->setHistoryToken($page['end']);
+			$matrixRoom->setHistoryAttempts(0);
+			$this->roomMapper->update($matrixRoom);
+			return 0;
+		}
+
+		$attempts = $matrixRoom->getHistoryAttempts();
+		if (!$created && $attempts < self::HISTORY_SEEK_RETRIES
+			&& !in_array($client->getHistoryVisibility($matrixRoom->getMatrixRoomId()), ['invited', 'joined'], true)) {
+			$matrixRoom->setHistoryAttempts($attempts + 1);
+			$matrixRoom->setHistoryRetryAt($this->timeFactory->getTime() + self::getRetryDelay($attempts + 1));
+			$this->roomMapper->update($matrixRoom);
+			$this->logger->debug('History of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' ends before its creation for ' . $account->getMxid() . ', the homeserver is asked again later');
+			return null;
+		}
+
+		// The events of this page are the oldest. The end of the previous page is the
+		// position before its oldest event, the import continues there after them.
+		$messages = $page['events'] === [] ? 0 : $this->applyTimeline($account, $client, $room, $matrixRoom, array_reverse($page['events']), $members, $accounts, true,
+			$attempts >= self::HISTORY_SEEK_RETRIES + self::FAILED_ROOM_SKIP_EVENTS_AFTER);
+		$this->markRead($room, $account);
+		$matrixRoom->setHistoryState(MatrixRoom::HISTORY_IMPORT);
+		$matrixRoom->setHistoryAttempts(0);
+		$matrixRoom->setHistoryRetryAt(0);
+		$this->roomMapper->update($matrixRoom);
+		$this->logger->debug('Start of the history of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' is found for ' . $account->getMxid()
+			. ($created ? ' at its creation' : ' without its creation') . ', the import continues from ' . ($token ?? 'the start'));
+		return $messages;
+	}
+
+	/**
+	 * The import reached the newest event. The sync skipped the timeline of the room
+	 * meanwhile, it loads the events since the last page as a gap under its lock, so
+	 * none is lost between the import and the sync. Events of the last page that are
+	 * loaded again are already mirrored.
+	 */
+	protected function handOverToSync(MatrixRoom $matrixRoom, Account $account): void {
+		$matrixRoom->setHistoryState(MatrixRoom::HISTORY_GAP);
+		$matrixRoom->setHistoryAttempts(0);
+		$matrixRoom->setHistoryRetryAt(0);
+		$this->roomMapper->update($matrixRoom);
+		$this->logger->debug('History of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' is imported for ' . $account->getMxid() . ', the sync loads the events since then');
+	}
+
+	/**
+	 * The newest event was reached, the sync mirrors the events from now on
+	 */
+	protected function finishHistory(MatrixRoom $matrixRoom, ?Room $room, Account $account): void {
+		$matrixRoom->setHistoryState(MatrixRoom::HISTORY_COMPLETE);
+		$matrixRoom->setHistoryToken(null);
+		$matrixRoom->setHistoryAttempts(0);
+		$matrixRoom->setHistoryRetryAt(0);
+		$this->roomMapper->update($matrixRoom);
+		if ($room !== null) {
+			$this->roomService->setReadOnly($room, $this->getReadOnly($matrixRoom));
+		}
+		$this->logger->debug('History of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' is loaded for ' . $account->getMxid());
+	}
+
+	/**
+	 * Move the read marker of the user of the account to the newest message
+	 */
+	protected function markRead(Room $room, Account $account): void {
+		try {
+			$participant = $this->participantService->getParticipantByActor($room, Attendee::ACTOR_USERS, $account->getUserId());
+		} catch (ParticipantNotFoundException) {
+			return;
+		}
+		if ($participant->getAttendee()->getLastReadMessage() < $room->getLastMessageId()) {
+			$this->participantService->updateLastReadMessage($participant, $room->getLastMessageId());
+		}
 	}
 
 	/**
@@ -521,38 +847,6 @@ class RoomSyncService {
 				$this->messageSyncService->applyDecrypted($room, $matrixRoom, $eventMap, $event, $members, $accounts);
 			}
 		}
-	}
-
-	/**
-	 * Events before the timeline, oldest first, until an already mirrored
-	 * event or the limit is reached. Messages are ordered by their id, so
-	 * history can only be added before the newer events of the timeline.
-	 *
-	 * @return list<Event>
-	 */
-	protected function getHistory(Client $client, MatrixRoom $matrixRoom, string $from): array {
-		$history = [];
-		try {
-			for ($page = 0; $page < self::HISTORY_PAGES; $page++) {
-				$messages = $client->getMessages($matrixRoom->getMatrixRoomId(), $from, self::HISTORY_LIMIT);
-				foreach ($messages['events'] as $event) {
-					if ($event->isState()) {
-						continue;
-					}
-					if (count($history) >= self::HISTORY_LIMIT || $this->eventMapMapper->findByEventId((string)$matrixRoom->getId(), $event->eventId) !== null) {
-						return array_reverse($history);
-					}
-					$history[] = $event;
-				}
-				if ($messages['end'] === null) {
-					break;
-				}
-				$from = $messages['end'];
-			}
-		} catch (MatrixException $e) {
-			$this->logger->info('History of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' could not be loaded', ['exception' => $e]);
-		}
-		return array_reverse($history);
 	}
 
 	/**
@@ -739,15 +1033,34 @@ class RoomSyncService {
 
 	/**
 	 * The conversation only belongs to the account, so it is deleted with the mirror
+	 * @throws Exception
 	 */
 	protected function deleteMirror(MatrixRoom $matrixRoom): void {
 		$room = $this->findTalkRoom($matrixRoom);
-		$this->memberMapper->deleteForRoom((string)$matrixRoom->getId());
-		$this->eventMapMapper->deleteForRoom((string)$matrixRoom->getId());
-		$this->roomMapper->delete($matrixRoom);
+		$this->deleteMirrorData($matrixRoom);
 		if ($room !== null) {
 			$this->roomService->deleteRoom($room);
 		}
+	}
+
+	/**
+	 * @throws Exception
+	 * @throws \JsonException
+	 */
+	public function forgetMirror(Account $account, MatrixRoom $matrixRoom): void {
+		$this->deleteMirrorData($matrixRoom);
+		$failedRooms = $account->getFailedRoomsArray();
+		$failedRooms[$matrixRoom->getMatrixRoomId()] = ['attempts' => 0, 'retryAt' => 0];
+		$account->setFailedRoomsArray($failedRooms);
+	}
+
+	/**
+	 * @throws Exception
+	 */
+	protected function deleteMirrorData(MatrixRoom $matrixRoom): void {
+		$this->memberMapper->deleteForRoom((string)$matrixRoom->getId());
+		$this->eventMapMapper->deleteForRoom((string)$matrixRoom->getId());
+		$this->roomMapper->delete($matrixRoom);
 	}
 
 	/**

@@ -326,6 +326,10 @@ class SendServiceTest extends TestCase {
 		self::assertSame($expected, json_decode(json_encode($this->service->getTextContent($message), JSON_THROW_ON_ERROR), true));
 	}
 
+	public function testEmptyMentionsAreSentAsObject(): void {
+		self::assertStringContainsString('"m.mentions":{}', json_encode($this->service->getTextContent('Hello'), JSON_THROW_ON_ERROR));
+	}
+
 	public function testEncryptedRoomWithoutEncryptionIsRefused(): void {
 		$this->encrypted = true;
 		$this->cryptoService->method('isAvailable')->willReturn(false);

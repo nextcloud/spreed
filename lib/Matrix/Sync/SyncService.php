@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\Talk\Matrix\Sync;
 
+use OCA\Talk\Matrix\Client\Client;
 use OCA\Talk\Matrix\Client\Exception\MatrixException;
 use OCA\Talk\Matrix\Client\Exception\UnknownTokenException;
 use OCA\Talk\Matrix\Model\Account;
@@ -98,6 +99,13 @@ class SyncService {
 					$this->accountMapper->update($account);
 				}
 
+				if ($this->roomSyncService->hasHistoryToLoad($account, RoomSyncService::GAP_STATES)) {
+					$result = $this->roomSyncService->loadHistory($account, $client, min($start + RoomSyncService::GAP_LOAD_SECONDS, $start + $budget), RoomSyncService::GAP_STATES);
+					$stats['rooms'] += $result['rooms'];
+					$stats['messages'] += $result['messages'];
+					$stats['failed'] += $result['failed'];
+				}
+
 				do {
 					$since = $account->getNextBatch() ?? '';
 					$batch = $client->sync($since, (string)$account->getFilterId(), $since !== '' ? $longPoll * 1000 : 0);
@@ -140,6 +148,19 @@ class SyncService {
 					$this->accountMapper->update($account);
 				}
 			}
+
+			// Only with the time that is left, gaps are loaded over many runs. They stay with the
+			// sync, as it skips the timeline of these rooms, the history import has its own job.
+			if ($error === null && $this->timeFactory->getTime() < $start + $budget) {
+				$result = $this->roomSyncService->loadHistory($account, $client, $start + $budget, RoomSyncService::GAP_STATES);
+				$stats['rooms'] += $result['rooms'];
+				$stats['messages'] += $result['messages'];
+				$stats['failed'] += $result['failed'];
+				if ($result['failed'] > 0) {
+					$account->setLastError($result['failed'] . ' rooms failed to load their history, see the log');
+					$this->accountMapper->update($account);
+				}
+			}
 		} catch (UnknownTokenException $e) {
 			$this->accountService->markTokenInvalid($account, $e->getMessage());
 		} catch (MatrixException|DoesNotExistException $e) {
@@ -151,6 +172,70 @@ class SyncService {
 			$this->accountMapper->releaseLock($account);
 		}
 		return $stats;
+	}
+
+	/** @return list<Account> */
+	public function getAccountsImportingHistory(int $limit): array {
+		return $this->accountMapper->getLoadingHistory(RoomSyncService::IMPORT_STATES, $this->timeFactory->getTime(), $limit);
+	}
+
+	/**
+	 * Search the start of the history of new conversations and import it, outside
+	 * of the sync lock, so the sync is not held up by it
+	 *
+	 * @param int $budget Seconds to spend at most, a running request is not interrupted
+	 * @return array{rooms: int, messages: int, failed: int}|null null when the account is not active or failed
+	 */
+	public function importHistory(Account $account, int $budget): ?array {
+		if ($account->getStatus() !== Account::STATUS_ACTIVE) {
+			return null;
+		}
+		try {
+			$client = $this->accountService->getClient($account, 60);
+			$result = $this->roomSyncService->loadHistory($account, $client, $this->timeFactory->getTime() + $budget, RoomSyncService::IMPORT_STATES);
+			if ($result['failed'] > 0) {
+				$account->setLastError($result['failed'] . ' rooms failed to load their history, see the log');
+				$this->accountMapper->update($account);
+			}
+			$gaps = $this->loadGapsWhileNoSyncRuns($account, $client);
+			return [
+				'rooms' => $result['rooms'] + $gaps['rooms'],
+				'messages' => $result['messages'] + $gaps['messages'],
+				'failed' => $result['failed'] + $gaps['failed'],
+			];
+		} catch (UnknownTokenException $e) {
+			$this->accountService->markTokenInvalid($account, $e->getMessage());
+		} catch (\Throwable $e) {
+			$this->logger->error('Matrix history import failed for ' . $account->getMxid(), ['exception' => $e]);
+		}
+		return null;
+	}
+
+	/**
+	 * Imports that reached the newest event left the rest to the sync as a gap. When no
+	 * sync runs, it is loaded right away under the sync lock, so the conversation is
+	 * unlocked without waiting for the next sync with time to spare. Otherwise the
+	 * running sync loads it.
+	 *
+	 * @return array{rooms: int, messages: int, failed: int}
+	 * @throws UnknownTokenException
+	 * @throws DoesNotExistException when the account was removed meanwhile
+	 */
+	protected function loadGapsWhileNoSyncRuns(Account $account, Client $client): array {
+		$none = ['rooms' => 0, 'messages' => 0, 'failed' => 0];
+		if (!$this->roomSyncService->hasHistoryToLoad($account, RoomSyncService::GAP_STATES)) {
+			return $none;
+		}
+		$now = $this->timeFactory->getTime();
+		$locked = $this->accountMapper->acquireLock($account, $now, $now + RoomSyncService::GAP_LOAD_SECONDS + self::LOCK_SECONDS);
+		if ($locked === null) {
+			return $none;
+		}
+		try {
+			return $this->roomSyncService->loadHistory($locked, $client, $now + RoomSyncService::GAP_LOAD_SECONDS, RoomSyncService::GAP_STATES);
+		} finally {
+			$this->accountMapper->releaseLock($locked);
+		}
 	}
 
 	/**

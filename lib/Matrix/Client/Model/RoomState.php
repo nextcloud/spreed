@@ -18,6 +18,8 @@ final class RoomState {
 	public ?string $avatarUrl = null;
 	public ?string $roomType = null;
 	public string $creator = '';
+	/** Time of m.room.create in milliseconds, 0 when it is unknown */
+	public int $createdAt = 0;
 	/** @var list<string> Creators with the creator level, since room version 12 */
 	public array $creators = [];
 	public bool $encrypted = false;
@@ -53,6 +55,7 @@ final class RoomState {
 			case 'm.room.create':
 				$this->roomType = is_string($content['type'] ?? null) ? $content['type'] : null;
 				$this->creator = is_string($content['creator'] ?? null) ? $content['creator'] : $event->sender;
+				$this->createdAt = max(0, $event->originServerTs);
 				$this->creators = [];
 				$version = is_string($content['room_version'] ?? null) ? $content['room_version'] : '1';
 				if (!in_array($version, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'], true)) {
