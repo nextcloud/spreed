@@ -33,6 +33,7 @@ use OCP\Comments\ICommentsManager;
 use OCP\Comments\NotFoundException;
 use OCP\Files\File;
 use OCP\IL10N;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
 use Test\TestCase;
@@ -416,6 +417,54 @@ class MessageSyncServiceTest extends TestCase {
 			], 'session', 7, 'senderkey', true);
 
 		self::assertSame(1, $this->apply([$event]));
+	}
+
+	public static function dataDecryptedMessageIsMarked(): array {
+		return [
+			'sent by the device itself' => [true],
+			'forwarded or backed up key' => [false],
+		];
+	}
+
+	#[DataProvider('dataDecryptedMessageIsMarked')]
+	public function testDecryptedMessageIsMarked(bool $authenticated): void {
+		$this->chatManager->expects(self::once())
+			->method('sendMessage')
+			->willReturnCallback(function (mixed ...$arguments) use ($authenticated): IComment {
+				self::assertSame([Message::METADATA_MATRIX_AUTHENTICATED => $authenticated], $arguments[14]);
+				return $this->comment(11);
+			});
+		$event = self::event('$secret', 'm.room.encrypted', [])->withDecryptedContent('m.room.message', ['msgtype' => 'm.text', 'body' => 'Secret'], 'session', 7, 'senderkey', $authenticated);
+
+		self::assertSame(1, $this->apply([$event]));
+	}
+
+	public function testPlaintextAndPlaceholderAreNotMarked(): void {
+		$this->chatManager->expects(self::exactly(2))
+			->method('sendMessage')
+			->willReturnCallback(function (mixed ...$arguments): IComment {
+				// Only decrypted messages can be authenticated
+				self::assertSame([], $arguments[14]);
+				return $this->comment(11);
+			});
+
+		$this->apply([
+			self::event('$plain', 'm.room.message', ['msgtype' => 'm.text', 'body' => 'Hello']),
+			self::event('$encrypted', 'm.room.encrypted', ['algorithm' => 'm.megolm.v1.aes-sha2', 'ciphertext' => 'abc', 'session_id' => 'session']),
+		]);
+	}
+
+	public function testDecryptedAttachmentIsMarked(): void {
+		$this->mediaService->method('store')->willReturn($this->storedFile(42, 'image/jpeg'));
+		$this->chatManager->expects(self::once())
+			->method('addSystemMessage')
+			->willReturnCallback(function (mixed ...$arguments): IComment {
+				self::assertSame([Message::METADATA_MATRIX_AUTHENTICATED => false], $arguments[12]);
+				return $this->comment(11, ChatManager::VERB_OBJECT_SHARED);
+			});
+		$event = self::event('$image', 'm.room.encrypted', [])->withDecryptedContent('m.room.message', ['msgtype' => 'm.image', 'body' => 'cat.jpg', 'url' => 'mxc://example.org/cat'], 'session', 7, 'senderkey', false);
+
+		$this->apply([$event]);
 	}
 
 	public function testDecryptedMessage(): void {

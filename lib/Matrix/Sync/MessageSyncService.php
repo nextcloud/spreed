@@ -163,6 +163,8 @@ class MessageSyncService {
 		}
 
 		$sharedObject = $this->getSharedObject($room, $matrixRoom, $event);
+		// Only decrypted messages, plaintext and placeholders can't be authenticated
+		$metaData = $event->megolmSession !== null ? [Message::METADATA_MATRIX_AUTHENTICATED => $event->authenticated] : [];
 
 		if ($sharedObject !== null) {
 			return $this->chatManager->addSystemMessage(
@@ -176,6 +178,7 @@ class MessageSyncService {
 				replyTo: $replyTo,
 				silent: $silent,
 				threadId: $threadId,
+				extraMetaData: $metaData,
 			);
 		}
 
@@ -205,6 +208,7 @@ class MessageSyncService {
 			silent: $silent,
 			rateLimitGuestMentions: false,
 			threadId: $threadId,
+			extraMetaData: $metaData,
 		);
 	}
 
