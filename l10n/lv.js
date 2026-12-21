@@ -511,6 +511,7 @@ OC.L10N.register(
     "Projects" : "Projekti",
     "Link to a conversation" : "Saite uz sarunu",
     "Select conversation" : "Atlasīt sarunu",
+    "Save name" : "Saglabāt nosaukumu",
     "Notification settings" : "Paziņojumu iestatījumi",
     "Close" : "Aizvērt",
     "Error while setting read status privacy" : "Kļūda lasīšanas stāvokļa privātuma iestatīšanas laikā",
