@@ -236,6 +236,7 @@ Feature: sharing-1/conversation-folder
     And user "participant1" adds user "participant2" to room "group room" with 200 (v4)
     When user "participant1" probes attachment folder for room "group room" with files "photo.jpg, notes.txt" with 200 (v1)
     Then the probe response folder matches "/^Talk\/.+-[a-z0-9]+\/Draft$/"
+    And the probe response targetFolder matches "/^Talk\/.+-[a-z0-9]+\/.+-participant1$/"
     And the probe response renames "photo.jpg" to "photo.jpg"
     And the probe response renames "notes.txt" to "notes.txt"
 
