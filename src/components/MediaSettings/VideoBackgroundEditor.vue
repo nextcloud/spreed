@@ -85,7 +85,7 @@ import IconFileUpload from '../../../img/material-icons/file-upload.svg?raw'
 import { VIRTUAL_BACKGROUND } from '../../constants.ts'
 import BrowserStorage from '../../services/BrowserStorage.js'
 import { getTalkConfig } from '../../services/CapabilitiesManager.ts'
-import { getDavClient } from '../../services/DavClient.ts'
+import { ensureFolderExists, getDavClient } from '../../services/DavClient.ts'
 import { useActorStore } from '../../stores/actor.ts'
 import { useSettingsStore } from '../../stores/settings.ts'
 import { findUniquePath } from '../../utils/fileUpload.ts'
@@ -175,7 +175,7 @@ export default {
 		}
 
 		try {
-			await this.ensureBackgroundsFolder()
+			await ensureFolderExists('/files/' + this.actorStore.userId, this.relativeBackgroundsFolderPath)
 		} catch (error) {
 			console.debug(error)
 		}
@@ -183,17 +183,6 @@ export default {
 
 	methods: {
 		t,
-		/**
-		 * Create the backgrounds folder, including a missing attachment folder
-		 */
-		async ensureBackgroundsFolder() {
-			const client = getDavClient()
-			const absoluteBackgroundsFolderPath = getRootPath() + this.relativeBackgroundsFolderPath
-			if (await client.exists(absoluteBackgroundsFolderPath) === false) {
-				await client.createDirectory(absoluteBackgroundsFolderPath, { recursive: true })
-			}
-		},
-
 		handleSelectBackground(path) {
 			this.$emit('updateBackground', path)
 			this.selectedBackground = path
