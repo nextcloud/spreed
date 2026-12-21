@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   update-nextcloud-openapi:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON_UBUNTU_LATEST || '"ubuntu-latest"') }}
 
     strategy:
       fail-fast: false
