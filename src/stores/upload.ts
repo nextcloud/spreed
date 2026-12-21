@@ -22,7 +22,7 @@ import { useTemporaryMessage } from '../composables/useTemporaryMessage.ts'
 import { MESSAGE, SHARED_ITEM } from '../constants.ts'
 import BrowserStorage from '../services/BrowserStorage.js'
 import { getTalkConfig } from '../services/CapabilitiesManager.ts'
-import { getDavClient } from '../services/DavClient.ts'
+import { ensureFolderExists, getDavClient } from '../services/DavClient.ts'
 import { EventBus } from '../services/EventBus.ts'
 import {
 	postAttachment,
@@ -685,8 +685,15 @@ export const useUploadStore = defineStore('upload', () => {
 		}
 
 		// Regular attachment-folder upload: use PROPFIND to find unique paths.
-		const client = getDavClient()
 		const userRoot = '/files/' + actorStore.userId
+		try {
+			await ensureFolderExists(userRoot, settingsStore.attachmentFolder)
+		} catch (error) {
+			// The folder may exist anyway (e.g. created by a parallel upload); if not, each file upload fails with its own error
+			console.error('Error while creating the attachment folder: ', error)
+		}
+
+		const client = getDavClient()
 
 		// Store propfind attempts within one action to reduce amount of requests for duplicates
 		const knownPaths: Record<string, number> = {}
