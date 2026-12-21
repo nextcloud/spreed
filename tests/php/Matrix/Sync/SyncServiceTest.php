@@ -381,6 +381,21 @@ class SyncServiceTest extends TestCase {
 		$this->service->syncAccount($account, 30);
 	}
 
+	public function testSyncOfRemovedAccountIsSkipped(): void {
+		$this->accountMapper->method('getById')->with('7')->willThrowException(new DoesNotExistException(''));
+		$this->accountMapper->expects(self::never())->method('acquireLock');
+
+		$this->service->syncAccountById('7', 25);
+	}
+
+	public function testSyncById(): void {
+		$account = $this->account();
+		$this->accountMapper->method('getById')->with('7')->willReturn($account);
+		$this->accountMapper->expects(self::once())->method('acquireLock')->with($account, 1000, 1000 + 25 + SyncService::LOCK_SECONDS)->willReturn(null);
+
+		$this->service->syncAccountById('7', 25);
+	}
+
 	private function importingRoom(int $state = MatrixRoom::HISTORY_IMPORT, int $retryAt = 0): MatrixRoom {
 		$matrixRoom = MatrixRoom::fromRow([
 			'id' => '100',

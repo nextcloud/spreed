@@ -80,6 +80,20 @@ class SyncService {
 	}
 
 	/**
+	 * Sync the account unless it was removed meanwhile
+	 *
+	 * @param int $budget Seconds to spend at most, a running request is not interrupted
+	 */
+	public function syncAccountById(string $accountId, int $budget): void {
+		try {
+			$account = $this->accountMapper->getById($accountId);
+		} catch (DoesNotExistException) {
+			return;
+		}
+		$this->syncAccount($account, $budget);
+	}
+
+	/**
 	 * Sync until the budget is used up or the homeserver has nothing new
 	 *
 	 * @param int $budget Seconds to spend at most, a running request is not interrupted
