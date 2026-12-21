@@ -27,7 +27,7 @@ abcb8206c3f6c5a9dc86cccf57846bfc update-nextcloud-ocp-approve-merge.yml
 88abd55c0334861cf7af07faa693dff0 lint-typescript.yml
 b80caa55ba1b5c2e290781536246b098 sync-workflow-templates.yml
 ea52a16c71081514a41df3e15364ef82 ai-policy.yml
-09afbe83ba75ae9929eccb6e3b45d1a8 npm-build.yml
-0441cd166b1c20603bf5d305583d01fb npm-audit-fix.yml
+24eeefce30ee7ccc4c1b14c41b8adbeb npm-build.yml
+f94c5292616cf9a0ae7d8224f81cd8f0 npm-audit-fix.yml
 88c38f5b804530a52706b3ef4f54b246 rector-apply.yml
 3e3f2e8c60b239e731d4ebe4508aca65 release-relay.yml
