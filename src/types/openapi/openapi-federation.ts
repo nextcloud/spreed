@@ -496,6 +496,8 @@ export type components = {
              * @enum {string}
              */
             actorRole?: "owner" | "moderator";
+            /** @description Set only for decrypted messages in Matrix conversations: whether the room key came from the sending device itself. `false` when it came from a forwarded copy or the key backup, so the message can not be attributed to the sender with certainty. Missing for unencrypted messages and messages still waiting for their key */
+            matrixAuthenticated?: boolean;
             /**
              * Format: int64
              * @description Set only when a message in a convo is private replied on a 1-1 room. Represents the parent message id

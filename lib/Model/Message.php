@@ -34,6 +34,7 @@ class Message {
 	public const METADATA_PINNED_UNTIL = 'pinned_until';
 	public const METADATA_ACTOR_PARTICIPANT_TYPE = 'actor_participant_type';
 	public const METADATA_ACTOR_ROLE = 'actor_role';
+	public const METADATA_MATRIX_AUTHENTICATED = 'matrix_authenticated';
 	public const ACTOR_ROLE_OWNER = 'owner';
 	public const ACTOR_ROLE_MODERATOR = 'moderator';
 	public const EXPOSED_METADATA_KEYS = [
@@ -45,6 +46,7 @@ class Message {
 		self::METADATA_THREAD_ID => 'threadId',
 		self::METADATA_THREAD_TITLE => 'threadTitle',
 		self::METADATA_ACTOR_ROLE => 'actorRole',
+		self::METADATA_MATRIX_AUTHENTICATED => 'matrixAuthenticated',
 	];
 
 	protected bool $visible = true;

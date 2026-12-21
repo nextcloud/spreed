@@ -210,6 +210,8 @@ namespace OCA\Talk;
  *     threadTitle?: string,
  *     // Role of the author at the time of posting. If missing, the author was a regular participant, the conversation has no ranks or the message predates it
  *     actorRole?: 'owner'|'moderator',
+ *     // Set only for decrypted messages in Matrix conversations: whether the room key came from the sending device itself. `false` when it came from a forwarded copy or the key backup, so the message can not be attributed to the sender with certainty. Missing for unencrypted messages and messages still waiting for their key
+ *     matrixAuthenticated?: bool,
  *     // Set only when a message in a convo is private replied on a 1-1 room. Represents the parent message id
  *     replyToMessageId?: int,
  *     // Set only when a message in a convo is private replied on a 1-1 room. Represents the parent message's group conversation token.
