@@ -7,7 +7,7 @@ import { showError } from '@nextcloud/dialogs'
 import { mount } from '@vue/test-utils'
 import { CanceledError } from 'axios'
 import { createPinia, setActivePinia } from 'pinia'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { h } from 'vue'
 import { createStore } from 'vuex'
 import { ATTENDEE, CONVERSATION } from '../../../constants.ts'
@@ -16,7 +16,7 @@ import { searchListedConversations } from '../../../services/conversationsServic
 import { autocompleteQuery, searchMessages } from '../../../services/coreService.ts'
 import { useActorStore } from '../../../stores/actor.ts'
 import { generateOCSResponse } from '../../../test-helpers.js'
-import { MESSAGES_SEARCH_DELAY, useSearchConversationsResults } from './useSearchConversationsResults.ts'
+import { useSearchConversationsResults } from './useSearchConversationsResults.ts'
 
 vi.mock('../../../services/conversationsService', () => ({
 	searchListedConversations: vi.fn(),
@@ -146,21 +146,7 @@ describe('useSearchConversationsResults', () => {
 		return { composable, wrapper }
 	}
 
-	/**
-	 * Search for a query and skip the time, which the messages request waits for it to change
-	 *
-	 * @param {object} composable the composable
-	 * @param {string} query search text to look for
-	 * @return {Promise<boolean>} whether the results of the search were applied
-	 */
-	async function searchAndSkipDelay(composable, query) {
-		const search = composable.search(query)
-		await vi.advanceTimersByTimeAsync(MESSAGES_SEARCH_DELAY)
-		return search
-	}
-
 	beforeEach(() => {
-		vi.useFakeTimers()
 		vi.clearAllMocks()
 		BrowserStorage.getItem.mockReturnValue(null)
 		setActivePinia(createPinia())
@@ -196,10 +182,6 @@ describe('useSearchConversationsResults', () => {
 		})
 	})
 
-	afterEach(() => {
-		vi.useRealTimers()
-	})
-
 	describe('successful search', () => {
 		test('applies the results and stops loading', async () => {
 			// Arrange
@@ -213,11 +195,11 @@ describe('useSearchConversationsResults', () => {
 			const search = composable.search('query')
 
 			// Assert
-			expect(composable.searchResultsLoading.value).toBeTruthy()
+			expect(composable.searchResultsLoading.value.conversations).toBeTruthy()
 			await expect(search).resolves.toBeTruthy()
 			expect(composable.searchResultsListedConversations.value).toEqual([{ id: 1, token: 'listed' }])
 			expect(composable.searchResultsPossibleConversations.value).toEqual([autocompleteResult('one', ATTENDEE.ACTOR_TYPE.USERS)])
-			expect(composable.searchResultsLoading.value).toBeFalsy()
+			expect(composable.searchResultsLoading.value.conversations).toBeFalsy()
 			expect(showError).not.toHaveBeenCalled()
 		})
 
@@ -303,6 +285,20 @@ describe('useSearchConversationsResults', () => {
 			expect(searchMessages).not.toHaveBeenCalled()
 		})
 
+		test('searches in the given filters only', async () => {
+			// Arrange
+			const { composable } = mountComposable()
+			composable.searchFilters.value = ['conversations', 'messages']
+
+			// Act
+			composable.search('query', ['messages'])
+
+			// Assert
+			expect(searchMessages).toHaveBeenCalledTimes(1)
+			expect(searchListedConversations).not.toHaveBeenCalled()
+			expect(autocompleteQuery).not.toHaveBeenCalled()
+		})
+
 		test('applies message results with a router link to the message', async () => {
 			// Arrange
 			searchMessages.mockResolvedValueOnce(generateOCSResponse({
@@ -312,7 +308,7 @@ describe('useSearchConversationsResults', () => {
 			composable.searchFilters.value = ['messages']
 
 			// Act: search in the messages filter only
-			await searchAndSkipDelay(composable, 'query')
+			await composable.search('query')
 
 			// Assert
 			expect(searchMessages).toHaveBeenCalledWith(
@@ -336,11 +332,11 @@ describe('useSearchConversationsResults', () => {
 			// Arrange: search in all filters
 			searchListedConversations.mockResolvedValueOnce(generateOCSResponse({ payload: [{ id: 1, token: 'listed' }] }))
 			autocompleteQuery.mockResolvedValueOnce(generateOCSResponse({ payload: [] }))
-			searchMessages.mockResolvedValueOnce(messagesPage(101, 10, 10))
+			searchMessages.mockResolvedValueOnce(generateOCSResponse({ payload: { entries: [messageResult('101')] } }))
 			const { composable } = mountComposable()
 			composable.searchFilters.value = ['conversations', 'messages']
-			await searchAndSkipDelay(composable, 'query')
-			expect(composable.searchResultsMessagesHasMore.value).toBeTruthy()
+			await composable.search('query')
+			expect(composable.searchResultsMessages.value).toHaveLength(1)
 
 			searchListedConversations.mockResolvedValueOnce(generateOCSResponse({ payload: [{ id: 1, token: 'listed' }] }))
 			autocompleteQuery.mockResolvedValueOnce(generateOCSResponse({ payload: [] }))
@@ -352,7 +348,6 @@ describe('useSearchConversationsResults', () => {
 			// Assert
 			expect(searchMessages).toHaveBeenCalledTimes(1)
 			expect(composable.searchResultsMessages.value).toEqual([])
-			expect(composable.searchResultsMessagesHasMore.value).toBeFalsy()
 			expect(composable.searchResultsListedConversations.value).toEqual([{ id: 1, token: 'listed' }])
 		})
 
@@ -362,7 +357,7 @@ describe('useSearchConversationsResults', () => {
 
 			// Act: drop the messages filter while the other requests are still pending
 			composable.searchFilters.value = ['conversations', 'messages']
-			const search = searchAndSkipDelay(composable, 'query')
+			const search = composable.search('query')
 			composable.toggleFilter('query', 'messages')
 			listedRequests[0].resolve(generateOCSResponse({ payload: [{ id: 1, token: 'listed' }] }))
 			possibleRequests[0].resolve(generateOCSResponse({ payload: [autocompleteResult('one', ATTENDEE.ACTOR_TYPE.USERS)] }))
@@ -373,7 +368,7 @@ describe('useSearchConversationsResults', () => {
 			expect(composable.searchResultsPossibleConversations.value).toEqual([autocompleteResult('one', ATTENDEE.ACTOR_TYPE.USERS)])
 			expect(composable.searchResultsMessages.value).toEqual([])
 			// The outdated search does not stop loading, dropping the filter has to
-			expect(composable.searchResultsLoading.value).toBeFalsy()
+			expect(composable.searchResultsLoading.value).toEqual({ conversations: false, messages: false })
 		})
 
 		test('searches a single filter without invalidating the others', async () => {
@@ -388,8 +383,8 @@ describe('useSearchConversationsResults', () => {
 			// Assert
 			await expect(messagesSearch).resolves.toBeTruthy()
 			expect(composable.searchResultsMessages.value).toHaveLength(1)
-			// The other filters are still pending, so loading is kept
-			expect(composable.searchResultsLoading.value).toBeTruthy()
+			// The other filters are still pending, so their loading is kept
+			expect(composable.searchResultsLoading.value).toEqual({ conversations: true, messages: false })
 
 			// Act: the other filters receive their results
 			listedRequests[0].resolve(generateOCSResponse({ payload: [{ id: 1, token: 'listed' }] }))
@@ -399,157 +394,7 @@ describe('useSearchConversationsResults', () => {
 			await expect(search).resolves.toBeTruthy()
 			expect(composable.searchResultsMessages.value).toHaveLength(1)
 			expect(composable.searchResultsListedConversations.value).toEqual([{ id: 1, token: 'listed' }])
-			expect(composable.searchResultsLoading.value).toBeFalsy()
-		})
-	})
-
-	describe('re-enabled filters', () => {
-		/**
-		 * Search in both filters and disable the messages one afterwards
-		 *
-		 * @param {string} query search text to look for
-		 * @return {object} the composable
-		 */
-		async function searchAndDisableMessages(query) {
-			searchListedConversations.mockResolvedValueOnce(generateOCSResponse({ payload: [] }))
-			autocompleteQuery.mockResolvedValueOnce(generateOCSResponse({ payload: [] }))
-			searchMessages.mockResolvedValueOnce(generateOCSResponse({ payload: { entries: [messageResult('101')] } }))
-			const { composable } = mountComposable()
-			composable.searchFilters.value = ['conversations', 'messages']
-			await searchAndSkipDelay(composable, query)
-			await composable.toggleFilter(query, 'messages')
-
-			return composable
-		}
-
-		test('keeps the results of a disabled filter', async () => {
-			// Act: disable the messages filter after a successful search
-			const composable = await searchAndDisableMessages('query')
-
-			// Assert: the results are kept to be shown again, the consumer hides them meanwhile
-			expect(composable.searchFilters.value).toEqual(['conversations'])
-			expect(composable.searchResultsMessages.value).toHaveLength(1)
-		})
-
-		test('does not request again if the query did not change', async () => {
-			// Arrange
-			const composable = await searchAndDisableMessages('query')
-
-			// Act: enable the messages filter again, without searching in between
-			await expect(composable.toggleFilter('query', 'messages')).resolves.toBeTruthy()
-
-			// Assert: the results of the previous search are shown again
-			expect(searchMessages).toHaveBeenCalledTimes(1)
-			expect(composable.searchResultsMessages.value).toHaveLength(1)
-			expect(composable.searchResultsLoading.value).toBeFalsy()
-		})
-
-		test('requests again if the query changed meanwhile', async () => {
-			// Arrange
-			const composable = await searchAndDisableMessages('query')
-			searchListedConversations.mockResolvedValueOnce(generateOCSResponse({ payload: [] }))
-			autocompleteQuery.mockResolvedValueOnce(generateOCSResponse({ payload: [] }))
-			searchMessages.mockResolvedValueOnce(generateOCSResponse({ payload: { entries: [messageResult('102')] } }))
-
-			// Act: search for another query, then enable the messages filter again
-			await composable.search('another query')
-			await expect(composable.toggleFilter('another query', 'messages')).resolves.toBeTruthy()
-
-			// Assert
-			expect(searchMessages).toHaveBeenCalledTimes(2)
-			expect(searchMessages).toHaveBeenLastCalledWith({ term: 'another query', limit: expect.any(Number) }, expect.anything())
-			expect(composable.searchResultsMessages.value).toEqual([expect.objectContaining(messageResult('102'))])
-		})
-
-		test('requests again if the disabled filter had a pending request', async () => {
-			// Arrange
-			const { composable } = mountComposable()
-			composable.searchFilters.value = ['conversations', 'messages']
-
-			// Act: disable the messages filter while its request is still pending
-			composable.search('query')
-			await vi.advanceTimersByTimeAsync(MESSAGES_SEARCH_DELAY)
-			await composable.toggleFilter('query', 'messages')
-			// and enable it again with an unchanged query
-			const messagesSearch = composable.toggleFilter('query', 'messages')
-			messageRequests[1].resolve(generateOCSResponse({ payload: { entries: [messageResult('101')] } }))
-
-			// Assert: results of the aborted request are incomplete and not reused
-			await expect(messagesSearch).resolves.toBeTruthy()
-			expect(searchMessages).toHaveBeenCalledTimes(2)
-			expect(composable.searchResultsMessages.value).toHaveLength(1)
-		})
-
-		test('requests again after the search was aborted', async () => {
-			// Arrange
-			const composable = await searchAndDisableMessages('query')
-			searchMessages.mockResolvedValueOnce(generateOCSResponse({ payload: { entries: [messageResult('102')] } }))
-
-			// Act: abort the search (the search box was cleared), then start over with the same query
-			composable.abortSearchRequests()
-			await expect(composable.toggleFilter('query', 'messages')).resolves.toBeTruthy()
-
-			// Assert
-			expect(searchMessages).toHaveBeenCalledTimes(2)
-			expect(composable.searchResultsMessages.value).toEqual([expect.objectContaining(messageResult('102'))])
-		})
-	})
-
-	describe('delayed messages search', () => {
-		test('requests messages only once the query stays unchanged', async () => {
-			// Arrange
-			const { composable } = mountComposable()
-			composable.searchFilters.value = ['conversations', 'messages']
-
-			// Act: search for a query that is being typed
-			composable.search('query')
-			await vi.advanceTimersByTimeAsync(MESSAGES_SEARCH_DELAY - 1)
-
-			// Assert: only the cheaper requests are sent meanwhile
-			expect(searchListedConversations).toHaveBeenCalledTimes(1)
-			expect(autocompleteQuery).toHaveBeenCalledTimes(1)
-			expect(searchMessages).not.toHaveBeenCalled()
-
-			// Act: the next input comes just before the delay ends
-			composable.postponeMessagesSearch()
-			await vi.advanceTimersByTimeAsync(MESSAGES_SEARCH_DELAY - 1)
-
-			// Assert: still loading, as the delay started again
-			expect(searchMessages).not.toHaveBeenCalled()
-			expect(composable.searchResultsLoading.value).toBeTruthy()
-
-			// Act: the delay ends
-			await vi.advanceTimersByTimeAsync(1)
-
-			// Assert
-			expect(searchMessages).toHaveBeenCalledTimes(1)
-			expect(searchMessages).toHaveBeenCalledWith({ term: 'query', limit: expect.any(Number) }, expect.anything())
-		})
-
-		test('does not request messages of a query that changed while waiting', async () => {
-			// Arrange
-			const { composable } = mountComposable()
-			composable.searchFilters.value = ['messages']
-
-			// Act: keep typing just before the delay of the first query ends
-			const outdatedSearch = composable.search('que')
-			await vi.advanceTimersByTimeAsync(MESSAGES_SEARCH_DELAY - 1)
-			const currentSearch = composable.search('query')
-			await vi.advanceTimersByTimeAsync(1)
-
-			// Assert: still loading, as the newer search waits for its own delay
-			await expect(outdatedSearch).resolves.toBeFalsy()
-			expect(searchMessages).not.toHaveBeenCalled()
-			expect(composable.searchResultsLoading.value).toBeTruthy()
-
-			// Act: the query stays unchanged
-			await vi.advanceTimersByTimeAsync(MESSAGES_SEARCH_DELAY)
-			messageRequests[0].resolve(messagesPage(101, 1, null))
-
-			// Assert: only the final query reached the server
-			await expect(currentSearch).resolves.toBeTruthy()
-			expect(searchMessages).toHaveBeenCalledTimes(1)
-			expect(searchMessages).toHaveBeenCalledWith({ term: 'query', limit: expect.any(Number) }, expect.anything())
+			expect(composable.searchResultsLoading.value).toEqual({ conversations: false, messages: false })
 		})
 	})
 
@@ -566,7 +411,7 @@ describe('useSearchConversationsResults', () => {
 			searchMessages.mockResolvedValueOnce(firstPage)
 			const { composable } = mountComposable()
 			composable.searchFilters.value = ['messages']
-			await searchAndSkipDelay(composable, 'query')
+			await composable.search('query')
 
 			return composable
 		}
@@ -636,6 +481,17 @@ describe('useSearchConversationsResults', () => {
 			expect(searchMessages).toHaveBeenCalledTimes(2)
 		})
 
+		test('has no more messages after the search was aborted', async () => {
+			// Arrange
+			const composable = await searchMessagesOnly(messagesPage(101, LIMIT, LIMIT))
+
+			// Act
+			composable.abortSearchRequests()
+
+			// Assert
+			expect(composable.searchResultsMessagesHasMore.value).toBeFalsy()
+		})
+
 		test('keeps the known messages if requesting more fails', async () => {
 			// Arrange
 			// Test setup makes console.error throw, but a failure is expected here
@@ -665,7 +521,7 @@ describe('useSearchConversationsResults', () => {
 			// Act: search for another query while more messages are requested
 			const loadMore = composable.loadMoreMessages()
 			const search = composable.search('another query')
-			await vi.advanceTimersByTimeAsync(MESSAGES_SEARCH_DELAY)
+			expect(composable.searchResultsMessagesHasMore.value).toBeFalsy()
 			messageRequests[1].resolve(messagesPage(201, 1, LIMIT))
 			await search
 			messageRequests[0].resolve(messagesPage(111, LIMIT, 2 * LIMIT))
@@ -676,6 +532,97 @@ describe('useSearchConversationsResults', () => {
 			expect(composable.searchResultsMessagesHasMore.value).toBeFalsy()
 			expect(composable.searchResultsMessagesLoadingMore.value).toBeFalsy()
 			expect(showError).not.toHaveBeenCalled()
+		})
+	})
+
+	describe('re-enabled filters', () => {
+		/**
+		 * Search in both filters and disable the messages one afterwards
+		 *
+		 * @param {string} query search text to look for
+		 * @return {object} the composable
+		 */
+		async function searchAndDisableMessages(query) {
+			searchListedConversations.mockResolvedValueOnce(generateOCSResponse({ payload: [] }))
+			autocompleteQuery.mockResolvedValueOnce(generateOCSResponse({ payload: [] }))
+			searchMessages.mockResolvedValueOnce(generateOCSResponse({ payload: { entries: [messageResult('101')] } }))
+			const { composable } = mountComposable()
+			composable.searchFilters.value = ['conversations', 'messages']
+			await composable.search(query)
+			await composable.toggleFilter(query, 'messages')
+
+			return composable
+		}
+
+		test('keeps the results of a disabled filter', async () => {
+			// Act: disable the messages filter after a successful search
+			const composable = await searchAndDisableMessages('query')
+
+			// Assert: the results are kept to be shown again, the consumer hides them meanwhile
+			expect(composable.searchFilters.value).toEqual(['conversations'])
+			expect(composable.searchResultsMessages.value).toHaveLength(1)
+		})
+
+		test('does not request again if the query did not change', async () => {
+			// Arrange
+			const composable = await searchAndDisableMessages('query')
+
+			// Act: enable the messages filter again, without searching in between
+			await expect(composable.toggleFilter('query', 'messages')).resolves.toBeTruthy()
+
+			// Assert: the results of the previous search are shown again
+			expect(searchMessages).toHaveBeenCalledTimes(1)
+			expect(composable.searchResultsMessages.value).toHaveLength(1)
+			expect(composable.searchResultsLoading.value).toEqual({ conversations: false, messages: false })
+		})
+
+		test('requests again if the query changed meanwhile', async () => {
+			// Arrange
+			const composable = await searchAndDisableMessages('query')
+			searchListedConversations.mockResolvedValueOnce(generateOCSResponse({ payload: [] }))
+			autocompleteQuery.mockResolvedValueOnce(generateOCSResponse({ payload: [] }))
+			searchMessages.mockResolvedValueOnce(generateOCSResponse({ payload: { entries: [messageResult('102')] } }))
+
+			// Act: search for another query, then enable the messages filter again
+			await composable.search('another query')
+			await expect(composable.toggleFilter('another query', 'messages')).resolves.toBeTruthy()
+
+			// Assert
+			expect(searchMessages).toHaveBeenCalledTimes(2)
+			expect(searchMessages).toHaveBeenLastCalledWith({ term: 'another query', limit: expect.any(Number) }, expect.anything())
+			expect(composable.searchResultsMessages.value).toEqual([expect.objectContaining(messageResult('102'))])
+		})
+
+		test('requests again if the disabled filter had a pending request', async () => {
+			// Arrange
+			const { composable } = mountComposable()
+			composable.searchFilters.value = ['conversations', 'messages']
+
+			// Act: disable the messages filter while its request is still pending
+			composable.search('query')
+			await composable.toggleFilter('query', 'messages')
+			// and enable it again with an unchanged query
+			const messagesSearch = composable.toggleFilter('query', 'messages')
+			messageRequests[1].resolve(generateOCSResponse({ payload: { entries: [messageResult('101')] } }))
+
+			// Assert: results of the aborted request are incomplete and not reused
+			await expect(messagesSearch).resolves.toBeTruthy()
+			expect(searchMessages).toHaveBeenCalledTimes(2)
+			expect(composable.searchResultsMessages.value).toHaveLength(1)
+		})
+
+		test('requests again after the search was aborted', async () => {
+			// Arrange
+			const composable = await searchAndDisableMessages('query')
+			searchMessages.mockResolvedValueOnce(generateOCSResponse({ payload: { entries: [messageResult('102')] } }))
+
+			// Act: abort the search (the search box was cleared), then start over with the same query
+			composable.abortSearchRequests()
+			await expect(composable.toggleFilter('query', 'messages')).resolves.toBeTruthy()
+
+			// Assert
+			expect(searchMessages).toHaveBeenCalledTimes(2)
+			expect(composable.searchResultsMessages.value).toEqual([expect.objectContaining(messageResult('102'))])
 		})
 	})
 
@@ -694,7 +641,7 @@ describe('useSearchConversationsResults', () => {
 			await expect(outdatedSearch).resolves.toBeFalsy()
 			expect(composable.searchResultsListedConversations.value).toEqual([])
 			expect(composable.searchResultsPossibleConversations.value).toEqual([])
-			expect(composable.searchResultsLoading.value).toBeTruthy()
+			expect(composable.searchResultsLoading.value.conversations).toBeTruthy()
 
 			// Act: the newest search receives its results
 			listedRequests[1].resolve(generateOCSResponse({ payload: [{ id: 2, token: 'current' }] }))
@@ -704,7 +651,7 @@ describe('useSearchConversationsResults', () => {
 			await expect(currentSearch).resolves.toBeTruthy()
 			expect(composable.searchResultsListedConversations.value).toEqual([{ id: 2, token: 'current' }])
 			expect(composable.searchResultsPossibleConversations.value).toEqual([autocompleteResult('current', ATTENDEE.ACTOR_TYPE.USERS)])
-			expect(composable.searchResultsLoading.value).toBeFalsy()
+			expect(composable.searchResultsLoading.value.conversations).toBeFalsy()
 		})
 
 		test('cancels pending requests of a superseded search', async () => {
@@ -776,7 +723,7 @@ describe('useSearchConversationsResults', () => {
 			expect(showError).toHaveBeenCalledTimes(1)
 			expect(composable.searchResultsListedConversations.value).toEqual([])
 			expect(composable.searchResultsPossibleConversations.value).toEqual([])
-			expect(composable.searchResultsLoading.value).toBeFalsy()
+			expect(composable.searchResultsLoading.value.conversations).toBeFalsy()
 		})
 
 		test('keeps the successful results if only one request fails', async () => {
@@ -793,7 +740,7 @@ describe('useSearchConversationsResults', () => {
 			expect(showError).toHaveBeenCalledTimes(1)
 			expect(composable.searchResultsListedConversations.value).toEqual([])
 			expect(composable.searchResultsPossibleConversations.value).toEqual([autocompleteResult('one', ATTENDEE.ACTOR_TYPE.USERS)])
-			expect(composable.searchResultsLoading.value).toBeFalsy()
+			expect(composable.searchResultsLoading.value.conversations).toBeFalsy()
 		})
 
 		test('requests again when a re-enabled filter failed before', async () => {
@@ -801,7 +748,7 @@ describe('useSearchConversationsResults', () => {
 			searchMessages.mockRejectedValueOnce(new Error('Unified search is not available'))
 			const { composable } = mountComposable()
 			composable.searchFilters.value = ['messages']
-			await searchAndSkipDelay(composable, 'query')
+			await composable.search('query')
 			await composable.toggleFilter('query', 'messages')
 
 			searchMessages.mockResolvedValueOnce(generateOCSResponse({ payload: { entries: [messageResult('101')] } }))

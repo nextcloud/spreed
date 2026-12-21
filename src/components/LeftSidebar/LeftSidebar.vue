@@ -654,7 +654,6 @@ export default {
 			search,
 			toggleFilter,
 			loadMoreMessages,
-			postponeMessagesSearch,
 			abortSearchRequests,
 		} = useSearchConversationsResults()
 
@@ -703,7 +702,6 @@ export default {
 			search,
 			toggleFilter,
 			loadMoreMessages,
-			postponeMessagesSearch,
 			abortSearchRequests,
 		}
 	},
@@ -715,6 +713,7 @@ export default {
 			isMatrixEnabled: getTalkConfig('local', 'matrix', 'enabled') === true,
 			showMatrixRoomDialog: false,
 			debounceFetchSearchResults: () => {},
+			debounceFetchMessagesSearchResults: () => {},
 			debounceFetchConversations: () => {},
 			debounceHandleScroll: () => {},
 			refreshTimer: null,
@@ -943,6 +942,8 @@ export default {
 
 	mounted() {
 		this.debounceFetchSearchResults = debounce(this.fetchSearchResults, 250)
+		// Searching in all messages is the expensive request, wait longer for the text to be typed
+		this.debounceFetchMessagesSearchResults = debounce(this.fetchMessagesSearchResults, 750)
 		this.debounceFetchConversations = debounce(this.fetchConversations, 3000)
 		this.debounceHandleScroll = debounce(this.handleScroll, 100)
 
@@ -961,6 +962,7 @@ export default {
 
 	beforeUnmount() {
 		this.debounceFetchSearchResults.clear?.()
+		this.debounceFetchMessagesSearchResults.clear?.()
 		this.debounceFetchConversations.clear?.()
 		this.debounceHandleScroll.clear?.()
 
@@ -1043,14 +1045,12 @@ export default {
 		},
 
 		handleSearchInput() {
-			// Messages are requested later than the debounce: never for a text that is still being typed
-			this.postponeMessagesSearch()
 			this.debounceFetchSearchResults()
+			this.debounceFetchMessagesSearchResults()
 		},
 
 		async fetchSearchResults() {
 			if (!this.isSearching) {
-				this.abortSearchRequests()
 				return
 			}
 
@@ -1060,7 +1060,14 @@ export default {
 
 			this.resetNavigation()
 			// Re-initialize navigation only for successful result
-			if (await this.search(this.searchText)) {
+			if (await this.search(this.searchText, ['conversations'])) {
+				this.$nextTick(() => this.initializeNavigation())
+			}
+		},
+
+		async fetchMessagesSearchResults() {
+			// Navigation stays available for the conversations, which are there already
+			if (this.isSearching && await this.search(this.searchText, ['messages'])) {
 				this.$nextTick(() => this.initializeNavigation())
 			}
 		},
@@ -1071,10 +1078,6 @@ export default {
 		 * @param {string} filter the toggled search filter
 		 */
 		async handleSearchFilter(filter) {
-			if (filter === 'messages' && !this.searchFilters.includes(filter)) {
-				// Run the pending search before enabling Messages so it cannot replace a loaded page.
-				this.debounceFetchSearchResults.flush()
-			}
 			this.resetNavigation()
 			// Re-initialize navigation only for successful result
 			if (await this.toggleFilter(this.searchText, filter)) {
@@ -1084,10 +1087,8 @@ export default {
 
 		async handleLoadMoreMessages() {
 			await this.loadMoreMessages()
-			// Make the new results reachable with the arrow keys, unless a search is running: it does so itself
-			if (!this.searchResultsLoading) {
-				this.$nextTick(() => this.initializeNavigation())
-			}
+			// Make the new results reachable with the arrow keys
+			this.$nextTick(() => this.initializeNavigation())
 		},
 
 		/**

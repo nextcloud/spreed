@@ -6,6 +6,7 @@
 import type {
 	AutocompleteResult,
 	Conversation,
+	UnifiedSearchResultEntryWithRouterLink,
 } from '../../../types/index.ts'
 
 import { isCancel } from '@nextcloud/axios'
@@ -20,7 +21,7 @@ import { searchListedConversations } from '../../../services/conversationsServic
 import { autocompleteQuery, searchMessages } from '../../../services/coreService.ts'
 import { useActorStore } from '../../../stores/actor.ts'
 import CancelableRequest from '../../../utils/CancelableRequest.ts'
-import { mapMessageResultEntry } from '../../../utils/searchEntries.ts'
+import { appendMessageResults } from '../../../utils/searchEntries.ts'
 
 const canStartConversations = getTalkConfig('local', 'conversations', 'can-create')
 
@@ -29,8 +30,6 @@ export const SEARCH_FILTERS = ['conversations', 'messages'] as const
 export type SearchFilter = typeof SEARCH_FILTERS[number]
 
 const MESSAGES_SEARCH_LIMIT = 10
-// Additional debounce (in ms): searching the messages of all conversations is the expensive request
-export const MESSAGES_SEARCH_DELAY = 500
 
 /**
  * Restore user picked search filters from Browser storage (default - 'conversations')
@@ -60,17 +59,17 @@ export function useSearchConversationsResults() {
 	const searchFilters = ref<SearchFilter[]>(restoreSearchFilters())
 	const searchResultsListedConversations = ref<Conversation[]>([])
 	const searchResultsPossibleConversations = ref<AutocompleteResult[]>([])
-	const searchResultsMessages = ref<ReturnType<typeof mapMessageResultEntry>[]>([])
+	const searchResultsMessages = ref<UnifiedSearchResultEntryWithRouterLink[]>([])
 	// Null if there are no more messages
 	const searchMessagesCursor = ref<number | string | null>(null)
-	const searchResultsMessagesHasMore = computed(() => searchMessagesCursor.value !== null)
 	const searchResultsMessagesLoadingMore = ref(false)
-	const searchResultsLoading = ref(true)
+	const searchResultsLoading = ref({ conversations: true, messages: true })
+	// Messages of the previous query cannot be extended while the next one is loading
+	const searchResultsMessagesHasMore = computed(() => searchMessagesCursor.value !== null && !searchResultsLoading.value.messages)
 
 	let cancelSearchListedConversations: ReturnType<typeof CancelableRequest>['cancel'] | null = null
 	let cancelSearchPossibleConversations: ReturnType<typeof CancelableRequest>['cancel'] | null = null
 	let cancelSearchMessages: ReturnType<typeof CancelableRequest>['cancel'] | null = null
-	let restartMessagesDelay: (() => void) | null = null
 
 	// Generation counter - increases with every started, aborted or disabled search.
 	// Individual per filter.
@@ -192,32 +191,14 @@ export function useSearchConversationsResults() {
 	 *
 	 * @param query search text
 	 * @param generation search generation
-	 * @param options request options
-	 * @param options.delay time to wait for a newer search before requesting (in ms)
-	 * @param options.cursor position to extend the known results from, they are replaced without it
+	 * @param cursor position to extend the known results from, they are replaced without it
 	 */
-	async function fetchMessages(query: string, generation: number, { delay = 0, cursor }: { delay?: number, cursor?: number | string } = {}) {
+	async function fetchMessages(query: string, generation: number, cursor?: number | string) {
 		const { request, cancel } = CancelableRequest(searchMessages)
 		try {
 			// Cancel previous search request if pending, and store reference to new one
 			cancelSearchMessages?.()
 			cancelSearchMessages = cancel
-
-			if (delay > 0) {
-				await new Promise((resolve) => {
-					let timeout: ReturnType<typeof setTimeout>
-					restartMessagesDelay = () => {
-						clearTimeout(timeout)
-						timeout = setTimeout(resolve, delay)
-					}
-					restartMessagesDelay()
-				})
-
-				if (generation !== searchGenerations.messages) {
-					// Query is outdated
-					return
-				}
-			}
 
 			const response = await request({ term: query, limit: MESSAGES_SEARCH_LIMIT, cursor })
 
@@ -227,12 +208,7 @@ export function useSearchConversationsResults() {
 			}
 
 			const { entries, cursor: nextCursor } = response.data.ocs.data
-			// Results are paged by offset, so known ones are returned again if a message was sent meanwhile
-			const knownMessages = cursor === undefined ? [] : searchResultsMessages.value
-			const knownMessageIds = new Set(knownMessages.map((entry) => entry.attributes.messageId))
-			searchResultsMessages.value = knownMessages.concat(entries
-				.filter((entry) => !knownMessageIds.has(entry.attributes.messageId))
-				.map(mapMessageResultEntry))
+			searchResultsMessages.value = appendMessageResults(cursor === undefined ? [] : searchResultsMessages.value, entries)
 			// Total is unknown: an incomplete page is the last one
 			searchMessagesCursor.value = entries.length < MESSAGES_SEARCH_LIMIT ? null : nextCursor
 		} catch (exception) {
@@ -266,12 +242,11 @@ export function useSearchConversationsResults() {
 		searchResultsMessagesLoadingMore.value = true
 		try {
 			// Same generation: a new search drops it as well
-			await fetchMessages(query, searchGenerations.messages, { cursor })
+			await fetchMessages(query, searchGenerations.messages, cursor)
 		} catch {
 			showError(t('spreed', 'An error occurred while performing the search'))
 		} finally {
 			searchResultsMessagesLoadingMore.value = false
-			updateLoadingState()
 		}
 	}
 
@@ -337,12 +312,14 @@ export function useSearchConversationsResults() {
 	}
 
 	/**
-	 * Keep loading as long as any request is still waiting for its results
+	 * Keep loading as long as any request of the filter is still waiting for its results
+	 *
+	 * @param filter filter to update the loading state of
 	 */
-	function updateLoadingState() {
-		searchResultsLoading.value = cancelSearchListedConversations !== null
-			|| cancelSearchPossibleConversations !== null
-			|| cancelSearchMessages !== null
+	function updateLoadingState(filter: SearchFilter) {
+		searchResultsLoading.value[filter] = filter === 'conversations'
+			? cancelSearchListedConversations !== null || cancelSearchPossibleConversations !== null
+			: cancelSearchMessages !== null
 	}
 
 	/**
@@ -350,16 +327,17 @@ export function useSearchConversationsResults() {
 	 * Run for enabled filters, drop results for disabled ones
 	 *
 	 * @param query search text
+	 * @param filters filters to search in, all of them by default
 	 * @return whether the results of this search were applied
 	 */
-	async function search(query: string): Promise<boolean> {
-		for (const filter of SEARCH_FILTERS) {
+	async function search(query: string, filters: readonly SearchFilter[] = SEARCH_FILTERS): Promise<boolean> {
+		for (const filter of filters) {
 			if (!searchFilters.value.includes(filter)) {
 				clearFilter(filter)
 			}
 		}
 
-		return await searchInFilters(query, [...searchFilters.value], MESSAGES_SEARCH_DELAY)
+		return await searchInFilters(query, filters.filter((filter) => searchFilters.value.includes(filter)))
 	}
 
 	/**
@@ -367,17 +345,18 @@ export function useSearchConversationsResults() {
 	 *
 	 * @param query search text
 	 * @param filters filters to search in
-	 * @param messagesDelay time to wait for a newer search before requesting messages (in ms)
 	 * @return whether the results of this search were applied
 	 */
-	async function searchInFilters(query: string, filters: SearchFilter[], messagesDelay = 0): Promise<boolean> {
-		searchResultsLoading.value = true
+	async function searchInFilters(query: string, filters: SearchFilter[]): Promise<boolean> {
+		for (const filter of filters) {
+			searchResultsLoading.value[filter] = true
+		}
 
 		const generations = filters.map((filter) => [filter, ++searchGenerations[filter]] as const)
 		const promiseResults = await Promise.all(generations.map(async ([filter, generation]) => {
 			const results = await Promise.allSettled(filter === 'conversations'
 				? [fetchListedConversations(query, generation), fetchPossibleConversations(query, generation)]
-				: [fetchMessages(query, generation, { delay: messagesDelay })])
+				: [fetchMessages(query, generation)])
 
 			if (generation === searchGenerations[filter]) {
 				// Only complete results of the current query can be shown again later
@@ -390,7 +369,7 @@ export function useSearchConversationsResults() {
 		}))
 
 		// A superseding search keeps loading with its own pending requests
-		updateLoadingState()
+		filters.forEach(updateLoadingState)
 
 		if (generations.some(([filter, generation]) => generation !== searchGenerations[filter])) {
 			// Search was superseded by a newer one or aborted, do not proceed
@@ -421,7 +400,7 @@ export function useSearchConversationsResults() {
 
 		if (shouldRemoveFilter) {
 			disableFilter(filter)
-			updateLoadingState()
+			updateLoadingState(filter)
 			return true
 		} else if (query === '') {
 			// Nothing to fetch until a search is started
@@ -435,13 +414,6 @@ export function useSearchConversationsResults() {
 	}
 
 	/**
-	 * Wait again before requesting the messages: the query is still being typed
-	 */
-	function postponeMessagesSearch() {
-		restartMessagesDelay?.()
-	}
-
-	/**
 	 * Abort running requests and cleanup cancel functions
 	 */
 	function abortSearchRequests() {
@@ -452,6 +424,8 @@ export function useSearchConversationsResults() {
 			// The search is over, its results are not shown again
 			fetchedQueries[filter] = null
 		}
+		// Messages of the finished search cannot be extended
+		searchMessagesCursor.value = null
 	}
 
 	return {
@@ -465,7 +439,6 @@ export function useSearchConversationsResults() {
 		search,
 		toggleFilter,
 		loadMoreMessages,
-		postponeMessagesSearch,
 		abortSearchRequests,
 	}
 }

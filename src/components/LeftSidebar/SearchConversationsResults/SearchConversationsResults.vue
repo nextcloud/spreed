@@ -12,7 +12,7 @@ import type {
 
 import { t } from '@nextcloud/l10n'
 import { useVirtualList } from '@vueuse/core'
-import { computed, nextTick, watch } from 'vue'
+import { computed } from 'vue'
 import NcAppNavigationCaption from '@nextcloud/vue/components/NcAppNavigationCaption'
 import NcListItem from '@nextcloud/vue/components/NcListItem'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
@@ -34,7 +34,7 @@ import { getPreloadedUserStatus } from '../../../utils/userStatus.ts'
 const props = defineProps<{
 	searchText: string
 	conversationsList: Conversation[]
-	searchResultsLoading: boolean
+	searchResultsLoading: { conversations: boolean, messages: boolean }
 	searchFilters: string[]
 	searchResultsListedConversations: Conversation[]
 	searchResults: ParticipantSearchResult[]
@@ -55,8 +55,6 @@ const canStartConversations = getTalkConfig('local', 'conversations', 'can-creat
 const settingsStore = useSettingsStore()
 const tokenStore = useTokenStore()
 const isCompact = computed(() => settingsStore.conversationsListStyle === CONVERSATION.LIST_STYLE.COMPACT)
-
-const LOAD_MORE_MESSAGES_ID = 'messages_load_more'
 
 // Item's content (avatar) + internal_padding * 2 + external_padding * 2
 const itemHeight = computed(() => isCompact.value ? 28 + 2 * 2 : AVATAR.SIZE.DEFAULT + 2 * 4 + 2 * 2)
@@ -134,7 +132,7 @@ const searchResultsVirtual = computed<VirtualListItem[]>(() => {
 	}
 
 	// Add 'Loading' message if there are no results received from the server yet
-	if (showConversations && props.searchResultsLoading && !props.searchResultsListedConversations.length && !props.searchResults.length) {
+	if (showConversations && props.searchResultsLoading.conversations && !props.searchResultsListedConversations.length && !props.searchResults.length) {
 		virtualList.push({ type: 'caption', id: 'loading_results_caption', name: t('spreed', 'Other sources') })
 		virtualList.push({ type: 'hint', id: 'loading_results_hint', hint: t('spreed', 'Loading …') })
 		return virtualList
@@ -223,14 +221,14 @@ function getMessagesSection(): VirtualListItem[] {
 		items.push({
 			type: 'hint',
 			id: 'hint_messages',
-			hint: props.searchResultsLoading ? t('spreed', 'Loading …') : t('spreed', 'No matches found'),
+			hint: props.searchResultsLoading.messages ? t('spreed', 'Loading …') : t('spreed', 'No matches found'),
 		})
 	} else {
 		props.searchResultsMessages.forEach((item: UnifiedSearchResultEntryWithRouterLink) => {
 			items.push({ type: 'message', id: `message_${item.attributes.messageId}`, object: item })
 		})
 		if (props.searchResultsMessagesHasMore) {
-			items.push({ type: 'load_more_messages', id: LOAD_MORE_MESSAGES_ID })
+			items.push({ type: 'load_more_messages', id: 'messages_load_more' })
 		}
 	}
 
@@ -346,17 +344,6 @@ function sourcesWithoutResults(list: SubListType): string {
 }
 
 const iconSize = computed(() => isCompact.value ? AVATAR.SIZE.COMPACT : AVATAR.SIZE.DEFAULT)
-
-// The button moves below the loaded messages or disappears: keep the focus at the first of them, or the last known one
-watch([() => props.searchResultsMessages.length, () => props.searchResultsMessagesHasMore], async (_, [oldLength]) => {
-	if (document.activeElement?.getAttribute('data-nav-id') !== LOAD_MORE_MESSAGES_ID) {
-		return
-	}
-
-	await nextTick()
-	const messageId = props.searchResultsMessages[Math.min(oldLength, props.searchResultsMessages.length - 1)]?.attributes.messageId
-	containerProps.ref.value?.querySelector<HTMLElement>(`[data-nav-id="message_${messageId}"] a`)?.focus()
-})
 </script>
 
 <template>
@@ -414,6 +401,7 @@ watch([() => props.searchResultsMessages.length, () => props.searchResultsMessag
 					:style="{ height: itemHeight + 'px' }">
 					<LeftSidebarButton
 						:data-nav-id="item.data.id"
+						data-nav-load-more
 						@click="emit('loadMoreMessages')">
 						<template #icon>
 							<NcLoadingIcon v-if="searchResultsMessagesLoadingMore" :size="20" />

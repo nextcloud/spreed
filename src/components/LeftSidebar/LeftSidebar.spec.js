@@ -16,7 +16,7 @@ import BrowserStorage from '../../services/BrowserStorage.js'
 import { localCapabilities } from '../../services/CapabilitiesManager.ts'
 import { searchListedConversations } from '../../services/conversationsService.ts'
 import { fetchTags } from '../../services/conversationTagsService.ts'
-import { autocompleteQuery, searchMessages } from '../../services/coreService.ts'
+import { autocompleteQuery } from '../../services/coreService.ts'
 import { EventBus } from '../../services/EventBus.ts'
 import storeConfig from '../../store/storeConfig.js'
 import { useActorStore } from '../../stores/actor.ts'
@@ -35,6 +35,11 @@ vi.mock('../../services/conversationTagsService', () => ({
 vi.mock('../../services/coreService', () => ({
 	autocompleteQuery: vi.fn(),
 	searchMessages: vi.fn(),
+}))
+
+// short-circuit debounce
+vi.mock('debounce', () => ({
+	default: vi.fn().mockImplementation((fn) => fn),
 }))
 
 describe('LeftSidebar.vue', () => {
@@ -106,7 +111,6 @@ describe('LeftSidebar.vue', () => {
 	})
 
 	afterEach(() => {
-		BrowserStorage.removeItem('globalSearchFilters')
 		localCapabilities.spreed.config.conversations['can-create'] = true
 		BrowserStorage.removeItem('recentTokens')
 		vi.clearAllMocks()
@@ -216,7 +220,7 @@ describe('LeftSidebar.vue', () => {
 
 			EventBus.emit('should-refresh-conversations', {})
 
-			vi.advanceTimersByTime(3000)
+			// note: debounce was short-circuited so no delay needed
 			expect(fetchConversationsAction).toHaveBeenCalled()
 		})
 
@@ -475,7 +479,6 @@ describe('LeftSidebar.vue', () => {
 			await flushPromises()
 
 			await searchBox.find('input[type="text"]').setValue(searchTerm)
-			vi.advanceTimersByTime(250)
 
 			await flushPromises()
 
@@ -536,24 +539,6 @@ describe('LeftSidebar.vue', () => {
 
 			return itemsListNames
 		}
-
-		test('does not repeat the first page when Messages is enabled while typing', async () => {
-			autocompleteQuery.mockResolvedValue(generateOCSResponse({ payload: [] }))
-			searchListedConversations.mockResolvedValue(generateOCSResponse({ payload: [] }))
-			searchMessages.mockResolvedValue(generateOCSResponse({ payload: { entries: [], cursor: null } }))
-			const wrapper = mountComponent()
-			await flushPromises()
-
-			await wrapper.get('input[type="text"]').setValue(SEARCH_TERM)
-			const messages = wrapper.findAll('.search-filter-chip').find((chip) => chip.text() === 'Messages')
-			await messages.trigger('click')
-			await flushPromises()
-			expect(searchMessages).toHaveBeenCalledOnce()
-
-			await vi.advanceTimersByTimeAsync(1000)
-			expect(searchMessages).toHaveBeenCalledOnce()
-			expect(searchListedConversations).toHaveBeenCalledOnce()
-		})
 
 		describe('displaying search results', () => {
 			test('displays search results when search is active', async () => {
