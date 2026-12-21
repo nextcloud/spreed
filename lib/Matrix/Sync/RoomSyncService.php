@@ -27,6 +27,8 @@ use OCA\Talk\Matrix\Client\Room\NameCalculator;
 use OCA\Talk\Matrix\Model\Account;
 use OCA\Talk\Matrix\Model\EventMap;
 use OCA\Talk\Matrix\Model\EventMapMapper;
+use OCA\Talk\Matrix\Model\HistoryEvent;
+use OCA\Talk\Matrix\Model\HistoryEventMapper;
 use OCA\Talk\Matrix\Model\MatrixMember;
 use OCA\Talk\Matrix\Model\MatrixMemberMapper;
 use OCA\Talk\Matrix\Model\MatrixRoom;
@@ -91,6 +93,7 @@ class RoomSyncService {
 		private readonly MatrixMemberMapper $memberMapper,
 		private readonly AttendeeMapper $attendeeMapper,
 		private readonly EventMapMapper $eventMapMapper,
+		private readonly HistoryEventMapper $historyEventMapper,
 		private readonly MessageSyncService $messageSyncService,
 		private readonly ChatManager $chatManager,
 		private readonly CryptoService $cryptoService,
@@ -440,6 +443,7 @@ class RoomSyncService {
 			// Messages are ordered by their id, so the history is loaded oldest first before new events are mirrored
 			$matrixRoom->setHistoryState(MatrixRoom::HISTORY_PENDING);
 			$matrixRoom->setHistoryToken(null);
+			$matrixRoom->setHistoryResumeToken(null);
 			$matrixRoom->setHistoryAttempts(0);
 			$matrixRoom->setHistoryRetryAt(0);
 		}
@@ -604,8 +608,9 @@ class RoomSyncService {
 	/**
 	 * Load the history of rooms oldest first, page by page, until the
 	 * newest event is reached or the deadline passed. The start of the
-	 * history of a new conversation is searched backwards first. The position
-	 * is kept after every page, so a later run continues there.
+	 * history of a new conversation is searched backwards first, the events
+	 * found on the way are stored and mirrored from there. The position is
+	 * kept after every page, so a later run continues there.
 	 *
 	 * @param list<int> $states {@see self::IMPORT_STATES} or {@see self::GAP_STATES}
 	 * @return array{rooms: int, messages: int, failed: int}
@@ -658,23 +663,28 @@ class RoomSyncService {
 		}
 		$members = $this->memberMapper->getForRoom((string)$matrixRoom->getId());
 		$accounts = [$account->getMxid() => $account];
-		$messages = 0;
+		$messageCount = 0;
 		do {
 			if ($matrixRoom->getHistoryState() === MatrixRoom::HISTORY_SEEK) {
-				$found = $this->seekHistoryStart($account, $client, $room, $matrixRoom, $members, $accounts);
-				if ($found === null) {
-					return $messages;
+				if (!$this->seekHistoryStart($account, $client, $matrixRoom)) {
+					return $messageCount;
 				}
-				$messages += $found;
 				continue;
 			}
 			$import = $matrixRoom->getHistoryState() === MatrixRoom::HISTORY_IMPORT;
 			// The search resets the attempts, waiting for the homeserver is no failure of the events
 			$skipFailingEvents = $matrixRoom->getHistoryAttempts() >= self::FAILED_ROOM_SKIP_EVENTS_AFTER;
+			if ($import) {
+				$staged = $this->applyFoundHistory($account, $client, $room, $matrixRoom, $members, $accounts, $skipFailingEvents);
+				if ($staged !== null) {
+					$messageCount += $staged;
+					continue;
+				}
+			}
 			$page = $client->getMessages($matrixRoom->getMatrixRoomId(), $matrixRoom->getHistoryToken(), self::HISTORY_PAGE_SIZE, true);
 			$this->logger->debug('History page of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' for ' . $account->getMxid() . ' from ' . ($matrixRoom->getHistoryToken() ?? 'the start')
 				. ': ' . count($page['events']) . ' events, last ' . ($page['events'] === [] ? 'none' : $page['events'][count($page['events']) - 1]->eventId) . ', end ' . ($page['end'] ?? 'none'));
-			$messages += $this->applyTimeline($account, $client, $room, $matrixRoom, $page['events'], $members, $accounts, $import, $skipFailingEvents);
+			$messageCount += $this->applyTimeline($account, $client, $room, $matrixRoom, $page['events'], $members, $accounts, $import, $skipFailingEvents);
 			if ($import) {
 				$this->markRead($room, $account);
 			}
@@ -686,17 +696,17 @@ class RoomSyncService {
 				} else {
 					$this->finishHistory($matrixRoom, $room, $account);
 				}
-				return $messages;
+				return $messageCount;
 			}
 			$matrixRoom->setHistoryToken($page['end']);
 			$matrixRoom->setHistoryAttempts(0);
 			$this->roomMapper->update($matrixRoom);
 		} while ($this->timeFactory->getTime() < $deadline);
-		return $messages;
+		return $messageCount;
 	}
 
 	/**
-	 * Go back one page from the newest event. The events are only loaded so the
+	 * Go back one page from the newest event. The events are only stored so the
 	 * homeserver fetches the ones it does not have yet from other servers, they
 	 * are mirrored oldest first afterwards. Paginating forwards from the start
 	 * of the room instead only returns the events the homeserver already has.
@@ -706,45 +716,74 @@ class RoomSyncService {
 	 * servers, so they are asked again later. When the history is only visible
 	 * since joining or being invited, it ends before the creation anyway.
 	 *
-	 * @param array<string, MatrixMember> $members
-	 * @param array<string, Account> $accounts
-	 * @return ?int Number of new messages, null when the homeserver is asked again later
+	 * @return bool Whether the search goes on, false when the homeserver is asked again later
 	 * @throws MatrixException
+	 * @throws \JsonException
 	 */
-	protected function seekHistoryStart(Account $account, Client $client, Room $room, MatrixRoom $matrixRoom, array $members, array $accounts): ?int {
+	protected function seekHistoryStart(Account $account, Client $client, MatrixRoom $matrixRoom): bool {
 		$token = $matrixRoom->getHistoryToken();
 		$page = $client->getMessages($matrixRoom->getMatrixRoomId(), $token, self::HISTORY_PAGE_SIZE);
 		$this->logger->debug('History search of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' for ' . $account->getMxid() . ' from ' . ($token ?? 'the newest event')
 			. ': ' . count($page['events']) . ' events, oldest ' . ($page['events'] === [] ? 'none' : $page['events'][count($page['events']) - 1]->eventId) . ', end ' . ($page['end'] ?? 'none'));
+		if ($token === null) {
+			// The sync skips the timeline until the import is done, the import continues
+			// here after the found events with the ones that arrived meanwhile
+			$matrixRoom->setHistoryResumeToken($page['start']);
+		}
 		$created = array_filter($page['events'], static fn (Event $event): bool => $event->type === 'm.room.create' && $event->stateKey === '') !== [];
 		if (!$created && $page['end'] !== null && $page['end'] !== $token) {
+			$this->historyEventMapper->add((string)$matrixRoom->getId(), $page['events']);
 			$matrixRoom->setHistoryToken($page['end']);
 			$matrixRoom->setHistoryAttempts(0);
 			$this->roomMapper->update($matrixRoom);
-			return 0;
+			return true;
 		}
 
 		$attempts = $matrixRoom->getHistoryAttempts();
 		if (!$created && $attempts < self::HISTORY_SEEK_RETRIES
 			&& !in_array($client->getHistoryVisibility($matrixRoom->getMatrixRoomId()), ['invited', 'joined'], true)) {
+			// The same page is loaded again then, it is stored once the search goes on
 			$matrixRoom->setHistoryAttempts($attempts + 1);
 			$matrixRoom->setHistoryRetryAt($this->timeFactory->getTime() + self::getRetryDelay($attempts + 1));
 			$this->roomMapper->update($matrixRoom);
 			$this->logger->debug('History of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' ends before its creation for ' . $account->getMxid() . ', the homeserver is asked again later');
-			return null;
+			return false;
 		}
 
-		// The events of this page are the oldest. The end of the previous page is the
-		// position before its oldest event, the import continues there after them.
-		$messages = $page['events'] === [] ? 0 : $this->applyTimeline($account, $client, $room, $matrixRoom, array_reverse($page['events']), $members, $accounts, true,
-			$attempts >= self::HISTORY_SEEK_RETRIES + self::FAILED_ROOM_SKIP_EVENTS_AFTER);
-		$this->markRead($room, $account);
+		$this->historyEventMapper->add((string)$matrixRoom->getId(), $page['events']);
 		$matrixRoom->setHistoryState(MatrixRoom::HISTORY_IMPORT);
+		$matrixRoom->setHistoryToken($matrixRoom->getHistoryResumeToken());
+		$matrixRoom->setHistoryResumeToken(null);
 		$matrixRoom->setHistoryAttempts(0);
 		$matrixRoom->setHistoryRetryAt(0);
 		$this->roomMapper->update($matrixRoom);
 		$this->logger->debug('Start of the history of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' is found for ' . $account->getMxid()
-			. ($created ? ' at its creation' : ' without its creation') . ', the import continues from ' . ($token ?? 'the start'));
+			. ($created ? ' at its creation' : ' without its creation') . ', the found events are mirrored, then the import continues from ' . ($matrixRoom->getHistoryToken() ?? 'the start'));
+		return true;
+	}
+
+	/**
+	 * Mirror the next events found by the search of the history, oldest first
+	 *
+	 * @param array<string, MatrixMember> $members
+	 * @param array<string, Account> $accounts
+	 * @return ?int Number of new messages, null when all found events are mirrored
+	 * @throws \JsonException
+	 */
+	protected function applyFoundHistory(Account $account, Client $client, Room $room, MatrixRoom $matrixRoom, array $members, array $accounts, bool $skipFailingEvents): ?int {
+		$historyEvents = $this->historyEventMapper->getOldest((string)$matrixRoom->getId(), self::HISTORY_PAGE_SIZE);
+		if ($historyEvents === []) {
+			return null;
+		}
+		$events = array_map(static fn (HistoryEvent $historyEvent): Event => Event::fromArray((array)json_decode($historyEvent->getEvent(), true, 512, JSON_THROW_ON_ERROR)), $historyEvents);
+		$messages = $this->applyTimeline($account, $client, $room, $matrixRoom, $events, $members, $accounts, true, $skipFailingEvents);
+		$this->markRead($room, $account);
+		$this->historyEventMapper->deleteUpTo((string)$matrixRoom->getId(), $historyEvents[count($historyEvents) - 1]);
+		if ($matrixRoom->getHistoryAttempts() !== 0) {
+			$matrixRoom->setHistoryAttempts(0);
+			$this->roomMapper->update($matrixRoom);
+		}
+		$this->logger->debug('Found history of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' for ' . $account->getMxid() . ': ' . count($events) . ' events mirrored up to ' . $events[count($events) - 1]->eventId);
 		return $messages;
 	}
 
@@ -1060,6 +1099,7 @@ class RoomSyncService {
 	protected function deleteMirrorData(MatrixRoom $matrixRoom): void {
 		$this->memberMapper->deleteForRoom((string)$matrixRoom->getId());
 		$this->eventMapMapper->deleteForRoom((string)$matrixRoom->getId());
+		$this->historyEventMapper->deleteForRoom((string)$matrixRoom->getId());
 		$this->roomMapper->delete($matrixRoom);
 	}
 
