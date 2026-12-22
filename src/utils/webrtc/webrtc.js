@@ -9,6 +9,7 @@ import {
 	TOAST_PERMANENT_TIMEOUT,
 } from '@nextcloud/dialogs'
 import { t } from '@nextcloud/l10n'
+import { difference } from 'es-toolkit/array'
 import { reactive } from 'vue'
 import { PARTICIPANT } from '../../constants.ts'
 import store from '../../store/index.js'
@@ -40,14 +41,6 @@ const actorStore = useActorStore(pinia)
 const tokenStore = useTokenStore(pinia)
 
 let localStateBroadcaster
-
-/**
- * @param {Array} a Source object
- * @param {Array} b Object to find all items in
- */
-function arrayDiff(a, b) {
-	return a.filter((i) => !b.includes(i))
-}
 
 /**
  * @param {object} signaling The signaling object
@@ -339,7 +332,7 @@ function usersChanged(signaling, newUsers, disconnectedSessionIds) {
 		}
 	})
 
-	previousUsersInRoom = arrayDiff(previousUsersInRoom, disconnectedSessionIds)
+	previousUsersInRoom = difference(previousUsersInRoom, disconnectedSessionIds)
 
 	if (selfInCall !== PARTICIPANT.CALL_FLAG.DISCONNECTED) {
 		if (playJoinSound) {
@@ -421,8 +414,8 @@ function usersInCallChanged(signaling, users) {
 		return
 	}
 
-	const newSessionIds = arrayDiff(currentUsersInRoom, previousUsersInRoom)
-	const disconnectedSessionIds = arrayDiff(previousUsersInRoom, currentUsersInRoom)
+	const newSessionIds = difference(currentUsersInRoom, previousUsersInRoom)
+	const disconnectedSessionIds = difference(previousUsersInRoom, currentUsersInRoom)
 	const newUsers = []
 	newSessionIds.forEach(function(sessionId) {
 		newUsers.push(userMapping[sessionId])
