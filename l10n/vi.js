@@ -760,6 +760,7 @@ OC.L10N.register(
     "New file" : "Tập tin mới",
     "Blank" : "Trống",
     "Add more files" : "Thêm nhiều tập tin",
+    "Always" : "Luôn luôn",
     "Settings" : "Thiết lập",
     "Submit" : "Gửi",
     "Results" : "Kết quả",

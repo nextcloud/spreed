@@ -1266,6 +1266,7 @@ OC.L10N.register(
     "There is no poll drafts yet saved for this conversation" : "Сè уште нема зачувани нацрти за анкета во овој разговор",
     "Create poll in {name}" : "Направи анкета во {name}",
     "Create poll" : "Креирај анкета",
+    "Always" : "Секогаш",
     "Error while importing poll" : "Грешка при увоз на анкета",
     "Question" : "Прашање",
     "Ask a question" : "Постави прашање",

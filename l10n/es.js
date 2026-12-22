@@ -1589,6 +1589,7 @@ OC.L10N.register(
     "There is no poll drafts yet saved for this conversation" : "No hay borradores de encuestas guardados todavía para esta conversación",
     "Create poll in {name}" : "Crear encuesta en {name}",
     "Create poll" : "Crear votación",
+    "Always" : "Siempre",
     "Error while importing poll" : "Error al importar encuesta",
     "Question" : "Pregunta",
     "Import draft from file" : "Importar un borrador desde un archivo",

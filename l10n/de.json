@@ -961,7 +961,7 @@
     "unreachable or not a Matrix homeserver" : "Nicht erreichbar oder kein Matrix-Homeserver",
     "Could not add the homeserver: {reason}" : "Homeserver konnte nicht hinzugefügt werden: {reason}",
     "Could not update the homeserver" : "Homeserver konnte nicht aktualisiert werden",
-    "Edit label" : "Label bearbeiten",
+    "Edit label" : "Beschriftung bearbeiten",
     "Label shown to people (optional)" : "Den Personen angezeigte Beschriftung (optional)",
     "Cancel" : "Abbrechen",
     "Save" : "Speichern",

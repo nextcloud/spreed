@@ -1802,6 +1802,7 @@ OC.L10N.register(
     "There is no poll drafts yet saved for this conversation" : "Încă nu există ciorne de sondaj salvate pentru această conversație",
     "Create poll in {name}" : "Creează un sondaj în {name}",
     "Create poll" : "Creează sondajul",
+    "Always" : "Întotdeauna",
     "Error while importing poll" : "Eroare la importarea sondajului",
     "Question" : "Întrebare",
     "Ask a question" : "Pune o întrebare",

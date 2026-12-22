@@ -1865,6 +1865,7 @@ OC.L10N.register(
     "There is no poll drafts yet saved for this conversation" : "Selle vestluse jaoks pole veel küsitluste kavandeid salvestatud",
     "Create poll in {name}" : "Koosta küsitlus siin: {name}",
     "Create poll" : "Koosta küsitlus",
+    "Always" : "Alati",
     "Error while importing poll" : "Viga küsitluse importimisel",
     "Question" : "Küsimus",
     "Ask a question" : "Küsi",

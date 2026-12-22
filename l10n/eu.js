@@ -1860,6 +1860,7 @@ OC.L10N.register(
     "There is no poll drafts yet saved for this conversation" : "Oraindik ez dago galdeketa-zirriborrorik gordeta elkarrizketa honetarako",
     "Create poll in {name}" : "Sortu galdeketa {name}(e)n",
     "Create poll" : "Sortu galdeketa",
+    "Always" : "Beti",
     "Error while importing poll" : "Errorea galdeketa inportatzean",
     "Question" : "Galdera",
     "Ask a question" : "Egin galdera bat",

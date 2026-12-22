@@ -1865,6 +1865,7 @@ OC.L10N.register(
     "There is no poll drafts yet saved for this conversation" : "Ainda não há rascunhos de enquete salvos para esta conversa",
     "Create poll in {name}" : "Criar enquete em {name}",
     "Create poll" : "Criar enquete",
+    "Always" : "Sempre",
     "Error while importing poll" : "Erro ao importar enquete",
     "Question" : "Pergunta",
     "Ask a question" : "Faça uma pergunta",
