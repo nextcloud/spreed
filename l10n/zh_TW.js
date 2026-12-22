@@ -1865,6 +1865,7 @@ OC.L10N.register(
     "There is no poll drafts yet saved for this conversation" : "此對話尚未儲存任何投票草稿",
     "Create poll in {name}" : "在 {name} 建立投票",
     "Create poll" : "建立投票",
+    "Always" : "總是",
     "Error while importing poll" : "匯入投票時發生錯誤",
     "Question" : "問題",
     "Ask a question" : "詢問問題",

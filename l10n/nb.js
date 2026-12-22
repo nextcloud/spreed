@@ -866,6 +866,7 @@ OC.L10N.register(
     "Reload" : "Last på nytt",
     "{nickName} raised their hand." : "{nickName} rakte opp hånden.",
     "A participant raised their hand." : "En deltaker løftet hånden.",
+    "Page {page} of {pages}" : "Side {page} av {pages}",
     "Previous page of videos" : "Forrige side med videoer",
     "Next page of videos" : "Neste side med videoer",
     "Waiting for {user} to join the call" : "Venter på at {user} skal bli med i samtalen",

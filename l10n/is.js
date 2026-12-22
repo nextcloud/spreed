@@ -555,6 +555,7 @@ OC.L10N.register(
     "New file" : "Ný skrá",
     "Blank" : "Tóm",
     "Create poll" : "Búa til könnun",
+    "Always" : "Alltaf",
     "Question" : "Spurning",
     "Settings" : "Stillingar",
     "Submit" : "Senda inn",

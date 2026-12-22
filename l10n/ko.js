@@ -1219,6 +1219,7 @@ OC.L10N.register(
     "Update permissions" : "권한 업데이트",
     "Updating permissions" : "권한 업데이트",
     "Create poll" : "투표 만들기",
+    "Always" : "항상",
     "Question" : "질문",
     "Ask a question" : "질문하기",
     "Answers" : "답변",

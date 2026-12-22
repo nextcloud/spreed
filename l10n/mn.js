@@ -1797,6 +1797,7 @@ OC.L10N.register(
     "There is no poll drafts yet saved for this conversation" : "Энэ яриад санал асуулгын ноорог хадгалагдаагүй байна",
     "Create poll in {name}" : "{name}-д санал асуулга үүсгэх",
     "Create poll" : "Санал асуулга үүсгэх",
+    "Always" : "Үргэлж",
     "Error while importing poll" : "Санал асуулга импортлоход алдаа гарлаа",
     "Question" : "Асуулт",
     "Ask a question" : "Асуулт асуух",

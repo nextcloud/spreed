@@ -1863,6 +1863,7 @@
     "There is no poll drafts yet saved for this conversation" : "Det finns inga omröstningsutkast ännu sparade för den här konversationen",
     "Create poll in {name}" : "Skapa omröstning i {name}",
     "Create poll" : "Skapa omröstning",
+    "Always" : "Alltid",
     "Error while importing poll" : "Fel vid import av omröstning",
     "Question" : "Fråga",
     "Ask a question" : "Ställ en fråga",

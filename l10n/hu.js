@@ -1727,6 +1727,7 @@ OC.L10N.register(
     "There is no poll drafts yet saved for this conversation" : "Még nincs mentett szavazásvázlat ehhez a beszélgetésben",
     "Create poll in {name}" : "Szavazás létrehozása itt: {name}",
     "Create poll" : "Szavazás létrehozása",
+    "Always" : "Mindig",
     "Error while importing poll" : "Hiba a szavazás importálása során",
     "Question" : "Kérdés",
     "Ask a question" : "Kérdés feltevése",

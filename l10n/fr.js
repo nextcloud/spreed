@@ -1857,6 +1857,7 @@ OC.L10N.register(
     "There is no poll drafts yet saved for this conversation" : "Il n'y a pas encore de brouillon de sondage enregistré pour cette conversation",
     "Create poll in {name}" : "Créer un sondage dans {name}",
     "Create poll" : "Créer le sondage",
+    "Always" : "Toujours",
     "Error while importing poll" : "Erreur lors de l’importation du sondage",
     "Question" : "Question",
     "Ask a question" : "Poser une question",

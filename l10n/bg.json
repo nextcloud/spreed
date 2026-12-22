@@ -748,6 +748,7 @@
     "Reload" : "Презареди",
     "{nickName} raised their hand." : "{nickName} вдигна ръка.",
     "A participant raised their hand." : "Един участник вдигна ръка.",
+    "Page {page} of {pages}" : "Страница {page} от {pages}",
     "Previous page of videos" : "Предишна страница с видеоклипове",
     "Next page of videos" : "Следваща страница с видеоклипове",
     "Waiting for {user} to join the call" : "Изчаква се {user} да се присъедини към обаждането",
