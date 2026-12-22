@@ -465,6 +465,7 @@ class MessageSyncServiceTest extends TestCase {
 		$eventMap = $this->eventMaps['$secret'];
 		$eventMap->setCiphertext('{}');
 		$this->eventMapMapper->expects(self::once())->method('update')->with($eventMap);
+		$placeholder->expects(self::once())->method('setMetaData')->with([Message::METADATA_MATRIX_AUTHENTICATED => false]);
 		$this->chatManager->expects(self::once())
 			->method('editMessage')
 			->with($this->room, $placeholder, self::isInstanceOf(Participant::class), self::callback(static fn (\DateTime $time): bool => $time->getTimestamp() === 1791460800), 'Secret');
@@ -485,7 +486,9 @@ class MessageSyncServiceTest extends TestCase {
 		$eventMap = $this->eventMaps['$secret'];
 		$eventMap->setCiphertext('{}');
 		$this->chatManager->expects(self::never())->method('editMessage');
-		$this->commentsManager->expects(self::never())->method('save');
+		$placeholder->expects(self::never())->method('setMessage');
+		$placeholder->expects(self::once())->method('setMetaData')->with([Message::METADATA_LAST_EDITED_TIME => 1791460800, Message::METADATA_MATRIX_AUTHENTICATED => true]);
+		$this->commentsManager->expects(self::once())->method('save')->with($placeholder);
 		$event = self::event('$secret', 'm.room.encrypted', [])->withDecryptedContent('m.room.message', ['msgtype' => 'm.text', 'body' => 'Typo'], 'session', 7, 'senderkey', true);
 
 		$this->service->applyDecrypted($this->room, $this->matrixRoom, $eventMap, $event, [], []);
@@ -519,6 +522,7 @@ class MessageSyncServiceTest extends TestCase {
 		$placeholder = $this->comment(11);
 		$this->mapped('$secret', 11);
 		$placeholder->expects(self::once())->method('setVerb')->with(ChatManager::VERB_OBJECT_SHARED);
+		$placeholder->expects(self::once())->method('setMetaData')->with([Message::METADATA_MATRIX_AUTHENTICATED => true]);
 		$message = ['message' => 'file_shared', 'parameters' => ['fileId' => '42', 'metaData' => ['mimeType' => 'image/jpeg']]];
 		$placeholder->expects(self::once())->method('setMessage')->with(json_encode($message));
 		$this->commentsManager->expects(self::once())->method('save')->with($placeholder);
@@ -528,6 +532,39 @@ class MessageSyncServiceTest extends TestCase {
 		$event = self::event('$secret', 'm.room.encrypted', [])->withDecryptedContent('m.room.message', ['msgtype' => 'm.image', 'body' => 'cat.jpg', 'url' => 'mxc://example.org/abc'], 'session', 7, 'senderkey', true);
 
 		$this->service->applyDecrypted($this->room, $this->matrixRoom, $this->eventMaps['$secret'], $event, [], []);
+	}
+
+	public function testMessagesAreMarkedAuthenticated(): void {
+		$message = $this->comment(11);
+		$message->method('getMetaData')->willReturn([Message::METADATA_SILENT => true, Message::METADATA_MATRIX_AUTHENTICATED => false]);
+		$message->expects(self::once())->method('setMetaData')->with([Message::METADATA_SILENT => true, Message::METADATA_MATRIX_AUTHENTICATED => true]);
+		$file = $this->comment(12, ChatManager::VERB_OBJECT_SHARED);
+		$file->expects(self::once())->method('setMetaData')->with([Message::METADATA_MATRIX_AUTHENTICATED => true]);
+		$others = [
+			$this->comment(13, ChatManager::VERB_MESSAGE_DELETED),
+			$this->comment(14, ChatManager::VERB_REACTION),
+			$this->comment(15, ChatManager::VERB_SYSTEM),
+		];
+		foreach ($others as $other) {
+			$other->expects(self::never())->method('setMetaData');
+		}
+		$this->eventMapMapper->method('findUnauthenticatedCommentIds')->with('100', 'session', 'bobkey', '@bob:example.org')->willReturn([11, 12, 13, 14, 15, 16]);
+		// 16 does not exist anymore
+		$this->chatManager->method('getMessagesById')->willReturnCallback(fn (array $ids): array => array_intersect_key($this->comments, array_flip($ids)));
+		$saved = [];
+		$this->commentsManager->method('save')->willReturnCallback(static function (IComment $comment) use (&$saved): bool {
+			$saved[] = $comment->getId();
+			if ($comment->getId() === '11') {
+				// Expired between loading and saving, the others are still marked
+				throw new NotFoundException();
+			}
+			return true;
+		});
+		$this->eventMapMapper->expects(self::once())->method('markAuthenticated')->with('100', 'session', 'bobkey', '@bob:example.org');
+
+		$this->service->markAuthenticated($this->matrixRoom, 'session', 'bobkey', '@bob:example.org');
+
+		self::assertSame(['11', '12'], $saved);
 	}
 
 	public function testAlreadyMirroredAndIgnoredEvents(): void {

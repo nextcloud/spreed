@@ -824,10 +824,12 @@ class RoomSyncService {
 		if ($matrixRoom === null || $room === null) {
 			return;
 		}
-		foreach (array_keys($sessions) as $sessionId) {
+		$sessionIds = array_keys($sessions);
+		foreach ($sessionIds as $sessionId) {
 			// The device that created the session may have sent it after messages were decrypted with a copy
-			foreach ($this->cryptoService->getAuthenticatedSenders($account, $matrixRoomId, (string)$sessionId) as $senderKey => $sender) {
-				$this->eventMapMapper->markAuthenticated((string)$matrixRoom->getId(), (string)$sessionId, (string)$senderKey, $sender);
+			$authenticatedSenders = $this->cryptoService->getAuthenticatedSenders($account, $matrixRoomId, (string)$sessionId);
+			foreach ($authenticatedSenders as $senderKey => $sender) {
+				$this->messageSyncService->markAuthenticated($matrixRoom, (string)$sessionId, (string)$senderKey, $sender);
 			}
 		}
 		$eventMaps = array_filter(

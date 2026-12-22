@@ -238,6 +238,33 @@ class MessageSyncService {
 	}
 
 	/**
+	 * Mark the messages of the sender decrypted with the session as authenticated,
+	 * once the device that created the session sent it itself
+	 */
+	public function markAuthenticated(MatrixRoom $matrixRoom, string $megolmSession, string $megolmSenderKey, string $sender): void {
+		$matrixRoomId = (string)$matrixRoom->getId();
+		$unauthenticatedMessages = $this->eventMapMapper->findUnauthenticatedCommentIds($matrixRoomId, $megolmSession, $megolmSenderKey, $sender);
+		foreach ($unauthenticatedMessages as $commentId) {
+			$comment = $this->chatManager->getMessagesById([$commentId])[$commentId] ?? null;
+			if ($comment === null || !in_array($comment->getVerb(), [ChatManager::VERB_MESSAGE, ChatManager::VERB_OBJECT_SHARED], true)) {
+				continue;
+			}
+			$this->setAuthenticated($comment, true);
+			try {
+				$this->commentsManager->save($comment);
+			} catch (NotFoundException) {
+			}
+		}
+		$this->eventMapMapper->markAuthenticated($matrixRoomId, $megolmSession, $megolmSenderKey, $sender);
+	}
+
+	protected function setAuthenticated(IComment $comment, bool $authenticated): void {
+		$metaData = $comment->getMetaData() ?? [];
+		$metaData[Message::METADATA_MATRIX_AUTHENTICATED] = $authenticated;
+		$comment->setMetaData($metaData);
+	}
+
+	/**
 	 * Replace the placeholder of an encrypted message once it was decrypted
 	 *
 	 * @param array<string, MatrixMember> $members indexed by Matrix user id
@@ -273,6 +300,7 @@ class MessageSyncService {
 		if ($sharedObject !== null) {
 			$comment->setVerb(ChatManager::VERB_OBJECT_SHARED);
 			$comment->setMessage($sharedObject);
+			$this->setAuthenticated($comment, $event->authenticated);
 			$this->commentsManager->save($comment);
 			$data = json_decode($sharedObject, true, flags: JSON_THROW_ON_ERROR);
 			$this->attachmentService->createAttachmentEntry($room, $comment, $data['message'], $data['parameters']);
@@ -281,12 +309,15 @@ class MessageSyncService {
 
 		if (isset(($comment->getMetaData() ?? [])[Message::METADATA_LAST_EDITED_TIME])) {
 			// An edit was decrypted first and already replaced the placeholder with newer text
+			$this->setAuthenticated($comment, $event->authenticated);
+			$this->commentsManager->save($comment);
 			return;
 		}
 		$message = mb_substr($this->convertMessage($event, $members, $accounts), 0, ChatManager::MAX_CHAT_LENGTH);
 		if (trim($message) === '') {
 			return;
 		}
+		$this->setAuthenticated($comment, $event->authenticated);
 		[$actorType, $actorId] = isset($accounts[$event->sender])
 			? [Attendee::ACTOR_USERS, $accounts[$event->sender]->getUserId()]
 			: [Attendee::ACTOR_MATRIX, $event->sender];
