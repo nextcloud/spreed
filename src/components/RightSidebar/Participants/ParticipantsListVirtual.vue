@@ -33,7 +33,7 @@ const count = computed(() => props.loading ? Math.max(6 - props.participants.len
 </script>
 
 <template>
-	<li
+	<div
 		:ref="containerProps.ref"
 		:style="containerProps.style"
 		@scroll="containerProps.onScroll">
@@ -46,5 +46,5 @@ const count = computed(() => props.loading ? Math.max(6 - props.participants.len
 				:key="item.data.attendeeId"
 				:participant="item.data" />
 		</ul>
-	</li>
+	</div>
 </template>
