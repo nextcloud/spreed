@@ -443,7 +443,8 @@ class MessageSyncService {
 			return null;
 		}
 		$participant = $this->getActor($room, $actorType, $actorId);
-		$lastEdited = ($comment->getMetaData() ?? [])[Message::METADATA_LAST_EDITED_TIME] ?? null;
+		$metaData = $comment->getMetaData() ?? [];
+		$lastEdited = $metaData[Message::METADATA_LAST_EDITED_TIME] ?? null;
 		if (is_int($lastEdited) && $lastEdited > $this->getDateTime($event)->getTimestamp()) {
 			// An edit whose key arrived late must not overwrite a newer edit
 			return null;
@@ -452,16 +453,21 @@ class MessageSyncService {
 		$replacement = new Event($event->eventId, 'm.room.message', $event->sender, $newContent);
 		if ($comment->getVerb() === ChatManager::VERB_OBJECT_SHARED) {
 			// Only the caption of a shared file can be edited, removing it is not supported in Talk
-			$caption = $this->getCaption($replacement);
+			$message = $this->getCaption($replacement);
 			$shared = json_decode($comment->getMessage(), true);
-			if ($caption === '' || !is_array($shared) || ($shared['message'] ?? null) !== 'file_shared') {
+			if ($message === '' || !is_array($shared) || ($shared['message'] ?? null) !== 'file_shared') {
 				return null;
 			}
-			return $this->chatManager->editMessage($room, $comment, $participant, $this->getDateTime($event), mb_substr($caption, 0, ChatManager::MAX_CHAT_LENGTH), $this->getPostedAt($matrixRoom, $event));
+		} else {
+			$message = $this->convertMessage($replacement, [], []);
+			if (trim($message) === '') {
+				return null;
+			}
 		}
-		$message = $this->convertMessage($replacement, [], []);
-		if (trim($message) === '') {
-			return null;
+		if (($metaData[Message::METADATA_MATRIX_AUTHENTICATED] ?? false) && !$event->authenticated) {
+			// The new text is not confirmed to be from the sender, e.g. a plaintext edit of an encrypted message
+			$metaData[Message::METADATA_MATRIX_AUTHENTICATED] = false;
+			$comment->setMetaData($metaData);
 		}
 		return $this->chatManager->editMessage($room, $comment, $participant, $this->getDateTime($event), mb_substr($message, 0, ChatManager::MAX_CHAT_LENGTH), $this->getPostedAt($matrixRoom, $event));
 	}

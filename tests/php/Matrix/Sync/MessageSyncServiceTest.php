@@ -638,6 +638,48 @@ class MessageSyncServiceTest extends TestCase {
 		])]);
 	}
 
+	public static function dataAuthenticityOfEditedMessage(): array {
+		return [
+			'plaintext edit' => [true, null, false],
+			'edit with a forwarded or backed up key' => [true, false, false],
+			'authenticated edit' => [true, true, null],
+			'authenticated edit of an unauthenticated message' => [false, true, null],
+			'plaintext message' => [null, true, null],
+		];
+	}
+
+	/**
+	 * @param ?bool $message Whether the message is authenticated, null when it was not encrypted
+	 * @param ?bool $edit Whether the edit is authenticated, null when it was not encrypted
+	 * @param ?bool $expected New status of the message, null when it does not change
+	 */
+	#[DataProvider('dataAuthenticityOfEditedMessage')]
+	public function testAuthenticityOfEditedMessage(?bool $message, ?bool $edit, ?bool $expected): void {
+		$this->assertAuthenticityOfEdit($this->comment(11), $message, $edit, $expected);
+	}
+
+	#[DataProvider('dataAuthenticityOfEditedMessage')]
+	public function testAuthenticityOfEditedCaption(?bool $message, ?bool $edit, ?bool $expected): void {
+		$shared = $this->comment(11, ChatManager::VERB_OBJECT_SHARED, message: json_encode(['message' => 'file_shared', 'parameters' => []], JSON_THROW_ON_ERROR));
+		$this->assertAuthenticityOfEdit($shared, $message, $edit, $expected, ['msgtype' => 'm.image', 'filename' => 'cat.jpg', 'body' => 'Fixed']);
+	}
+
+	private function assertAuthenticityOfEdit(IComment&MockObject $original, ?bool $message, ?bool $edit, ?bool $expected, array $newContent = ['msgtype' => 'm.text', 'body' => 'Fixed']): void {
+		$this->mapped('$original', 11);
+		$original->method('getMetaData')->willReturn($message === null ? [] : [Message::METADATA_SILENT => true, Message::METADATA_MATRIX_AUTHENTICATED => $message]);
+		$original->expects($expected === null ? self::never() : self::once())
+			->method('setMetaData')
+			->with([Message::METADATA_SILENT => true, Message::METADATA_MATRIX_AUTHENTICATED => $expected]);
+		$this->chatManager->expects(self::once())
+			->method('editMessage')
+			->with($this->room, $original, self::anything(), self::anything(), 'Fixed')
+			->willReturn($this->comment(12, ChatManager::VERB_SYSTEM));
+		$content = ['m.new_content' => $newContent, 'm.relates_to' => ['rel_type' => 'm.replace', 'event_id' => '$original']];
+		$event = self::event('$edit', 'm.room.message', $content);
+
+		$this->apply([$edit === null ? $event : $event->withDecryptedContent('m.room.message', $content, 'session', 7, 'senderkey', $edit)]);
+	}
+
 	#[DataProvider('dataPostedAt')]
 	public function testTimeOfDeletion(int $historyState, bool $likeEvent): void {
 		$this->matrixRoom->setHistoryState($historyState);
