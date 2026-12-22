@@ -520,6 +520,7 @@ export type components = {
             biographyScope?: components["schemas"]["UserDetailsScope"];
             "display-name": string;
             displayname: string;
+            displayLabel: string;
             displaynameScope?: components["schemas"]["UserDetailsScope"];
             email: string | null;
             emailScope?: components["schemas"]["UserDetailsScope"];
