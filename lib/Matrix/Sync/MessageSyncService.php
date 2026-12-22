@@ -32,7 +32,6 @@ use OCA\Talk\Room;
 use OCA\Talk\Service\AttachmentService;
 use OCA\Talk\Service\ParticipantService;
 use OCA\Talk\Service\ThreadService;
-use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Comments\IComment;
 use OCP\Comments\NotFoundException;
@@ -319,7 +318,7 @@ class MessageSyncService {
 			return;
 		}
 		// Deleted like a message, so open chats remove it
-		$this->chatManager->deleteMessage($room, $comment, $participant, $this->timeFactory->getDateTime());
+		$this->chatManager->deleteMessage($room, $comment, $participant, $this->getDateTime($event));
 	}
 
 	/**
@@ -334,8 +333,8 @@ class MessageSyncService {
 			: [Attendee::ACTOR_MATRIX, $event->sender];
 		try {
 			$comment = match (true) {
-				$event->type === 'm.reaction' => $this->applyReaction($room, $matrixRoom, $event, $members, $actorType, $actorId, $this->timeFactory->getDateTime()),
-				$event->type === 'm.room.message' && $event->getRelationType() === 'm.replace' => $this->applyEdit($room, $matrixRoom, $event, $actorType, $actorId, $this->timeFactory->getDateTime()),
+				$event->type === 'm.reaction' => $this->applyReaction($room, $matrixRoom, $event, $members, $actorType, $actorId),
+				$event->type === 'm.room.message' && $event->getRelationType() === 'm.replace' => $this->applyEdit($room, $matrixRoom, $event, $actorType, $actorId),
 				default => null,
 			};
 		} catch (\Throwable $e) {
@@ -431,12 +430,7 @@ class MessageSyncService {
 		return $fileName !== '' && $fileName !== $body ? $body : '';
 	}
 
-	/**
-	 * @throws MultipleObjectsReturnedException
-	 * @throws Exception
-	 * @throws \JsonException
-	 */
-	protected function applyEdit(Room $room, MatrixRoom $matrixRoom, Event $event, string $actorType, string $actorId, ?\DateTime $postedAt = null): ?IComment {
+	protected function applyEdit(Room $room, MatrixRoom $matrixRoom, Event $event, string $actorType, string $actorId): ?IComment {
 		$target = $this->getEventMap($matrixRoom, $event->getRelatedEventId());
 		$newContent = is_array($event->content['m.new_content'] ?? null) ? $event->content['m.new_content'] : null;
 		if ($target === null || $newContent === null || $target->getSender() !== $event->sender) {
@@ -459,25 +453,23 @@ class MessageSyncService {
 		if ($comment->getVerb() === ChatManager::VERB_OBJECT_SHARED) {
 			// Only the caption of a shared file can be edited, removing it is not supported in Talk
 			$caption = $this->getCaption($replacement);
-			$shared = json_decode($comment->getMessage(), true, 512, JSON_THROW_ON_ERROR);
+			$shared = json_decode($comment->getMessage(), true);
 			if ($caption === '' || !is_array($shared) || ($shared['message'] ?? null) !== 'file_shared') {
 				return null;
 			}
-			$time = $postedAt !== null ? $postedAt : $this->getDateTime($event);
-			return $this->chatManager->editMessage($room, $comment, $participant, $time, mb_substr($caption, 0, ChatManager::MAX_CHAT_LENGTH));
+			return $this->chatManager->editMessage($room, $comment, $participant, $this->getDateTime($event), mb_substr($caption, 0, ChatManager::MAX_CHAT_LENGTH));
 		}
 		$message = $this->convertMessage($replacement, [], []);
-		if (mb_trim($message) === '') {
+		if (trim($message) === '') {
 			return null;
 		}
-		$time = $postedAt !== null ? $postedAt : $this->getDateTime($event);
-		return $this->chatManager->editMessage($room, $comment, $participant, $time, mb_substr($message, 0, ChatManager::MAX_CHAT_LENGTH));
+		return $this->chatManager->editMessage($room, $comment, $participant, $this->getDateTime($event), mb_substr($message, 0, ChatManager::MAX_CHAT_LENGTH));
 	}
 
 	/**
 	 * @param array<string, MatrixMember> $members
 	 */
-	protected function applyReaction(Room $room, MatrixRoom $matrixRoom, Event $event, array $members, string $actorType, string $actorId, ?\DateTime $postedAt = null): ?IComment {
+	protected function applyReaction(Room $room, MatrixRoom $matrixRoom, Event $event, array $members, string $actorType, string $actorId): ?IComment {
 		$relation = $event->getRelation();
 		$reaction = is_string($relation['key'] ?? null) ? $relation['key'] : '';
 		$target = $this->getEventMap($matrixRoom, $event->getRelatedEventId());
@@ -486,7 +478,6 @@ class MessageSyncService {
 		}
 
 		try {
-			$time = $postedAt !== null ? $postedAt : $this->getDateTime($event);
 			return $this->reactionManager->addReactionMessage(
 				$room,
 				$actorType,
@@ -499,7 +490,6 @@ class MessageSyncService {
 				),
 				$target->getCommentId(),
 				$reaction,
-				$time,
 			);
 		} catch (ReactionAlreadyExistsException) {
 			return null;
@@ -509,7 +499,7 @@ class MessageSyncService {
 	/**
 	 * @param array<string, MatrixMember> $members
 	 */
-	protected function applyRedaction(Room $room, MatrixRoom $matrixRoom, Event $event, array $members, string $actorType, string $actorId, ?\DateTime $postedAt = null): ?IComment {
+	protected function applyRedaction(Room $room, MatrixRoom $matrixRoom, Event $event, array $members, string $actorType, string $actorId): ?IComment {
 		$target = $this->getEventMap($matrixRoom, $event->redacts);
 		if ($target === null) {
 			return null;
@@ -527,7 +517,6 @@ class MessageSyncService {
 			return null;
 		}
 
-		$time = $postedAt !== null ? : $this->getDateTime($event);
 		if ($comment->getVerb() === ChatManager::VERB_REACTION) {
 			$this->reactionManager->deleteReactionMessage(
 				$room,
@@ -536,9 +525,6 @@ class MessageSyncService {
 				$this->getDisplayName($room, $comment->getActorType(), $comment->getActorId(), $members[$target->getSender()] ?? null),
 				(int)$comment->getParentId(),
 				$comment->getMessage(),
-				$actorType,
-				$actorId,
-				$time,
 			);
 			return null;
 		}
@@ -546,8 +532,7 @@ class MessageSyncService {
 		if (!in_array($comment->getVerb(), [ChatManager::VERB_MESSAGE, ChatManager::VERB_OBJECT_SHARED], true)) {
 			return null;
 		}
-		$time = $postedAt !== null ? $postedAt : $this->getDateTime($event);
-		return $this->chatManager->deleteMessage($room, $comment, $this->getActor($room, $actorType, $actorId), $time);
+		return $this->chatManager->deleteMessage($room, $comment, $this->getActor($room, $actorType, $actorId), $this->getDateTime($event));
 	}
 
 	/**
@@ -596,7 +581,7 @@ class MessageSyncService {
 		while ($quoted < count($lines) && str_starts_with($lines[$quoted], '> ')) {
 			$quoted++;
 		}
-		if ($quoted < count($lines) && mb_trim($lines[$quoted]) === '') {
+		if ($quoted < count($lines) && trim($lines[$quoted]) === '') {
 			return implode("\n", array_slice($lines, $quoted + 1));
 		}
 		return $body;
