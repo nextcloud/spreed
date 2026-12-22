@@ -14,11 +14,10 @@ import NcCounterBubble from '@nextcloud/vue/components/NcCounterBubble'
 import IconHandBackLeft from 'vue-material-design-icons/HandBackLeft.vue'
 import IconMessageTextOutline from 'vue-material-design-icons/MessageTextOutline.vue'
 import IconVideoOutline from 'vue-material-design-icons/VideoOutline.vue'
-
-export type SectionId = 'raised-hands' | 'in-call' | 'others'
+import { isCountedParticipant } from '../../../utils/participants.ts'
 
 export type Section = {
-	id: SectionId
+	id: 'raised-hands' | 'in-call' | 'others'
 	name: string
 	participants: Participant[]
 	collapsed: boolean
@@ -32,19 +31,19 @@ const emit = defineEmits<{
 	toggle: []
 }>()
 
-const SECTION_ICONS: Record<SectionId, Component> = {
+const SECTION_ICONS: Record<Section['id'], Component> = {
 	'raised-hands': IconHandBackLeft,
 	'in-call': IconVideoOutline,
 	others: IconMessageTextOutline,
 }
 
+// A section with only groups or teams has rows, but nobody to count
+const count = computed(() => props.section.participants.filter(isCountedParticipant).length)
 // Screen readers do not read the counter with the section name, because it is outside of the link
-const countDescription = computed(() => t('spreed', 'Participants ({count})', { count: props.section.participants.length }))
+const countDescription = computed(() => count.value ? t('spreed', 'Participants ({count})', { count: count.value }) : undefined)
 </script>
 
 <template>
-	<!-- NcAppNavigationItem updates its slots only when its own props change (nextcloud-libraries/nextcloud-vue#9320).
-		The icon changes together with the name and the counter together with ariaDescription, so the slots stay up to date -->
 	<NcAppNavigationItem
 		class="participants-section"
 		:name="section.name"
@@ -58,7 +57,7 @@ const countDescription = computed(() => t('spreed', 'Participants ({count})', { 
 			<component :is="SECTION_ICONS[section.id]" :size="20" />
 		</template>
 		<template #counter>
-			<NcCounterBubble :count="section.participants.length" />
+			<NcCounterBubble v-if="count" :count />
 		</template>
 	</NcAppNavigationItem>
 </template>

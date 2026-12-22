@@ -11,7 +11,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vi
 import { defineComponent, h } from 'vue'
 import NcCounterBubble from '@nextcloud/vue/components/NcCounterBubble'
 import ParticipantsListVirtual from './ParticipantsListVirtual.vue'
-import { PARTICIPANT } from '../../../constants.ts'
+import { ATTENDEE, PARTICIPANT } from '../../../constants.ts'
 import { useParticipantActivityStore } from '../../../stores/participantActivity.ts'
 
 // A participant in a call always has IN_CALL, together with the flags of the media
@@ -78,10 +78,11 @@ describe('ParticipantsListVirtual.vue', () => {
 
 	/**
 	 * @param participants - participants to render
+	 * @param showSections - whether to split the participants into sections
 	 */
-	async function mountList(participants: Participant[]) {
+	async function mountList(participants: Participant[], showSections = true) {
 		const wrapper = mount(ParticipantsListVirtual, {
-			props: { participants },
+			props: { participants, showSections },
 			// Only elements in the document can get focus
 			attachTo: document.body,
 			global: { stubs: { ParticipantItem: ParticipantItemStub } },
@@ -110,15 +111,20 @@ describe('ParticipantsListVirtual.vue', () => {
 	}
 
 	/**
-	 * Rendered rows in order: "<section name> <count>" for a section title, the display name for a participant.
+	 * Rendered rows in order: "<section name> <count>" for a section title (only the name when it has no counter),
+	 * the display name for a participant.
 	 *
 	 * @param wrapper - the mounted list
 	 */
 	function renderedRows(wrapper: ListWrapper) {
 		return wrapper.findAll('.participants-section:not(.participants-sticky__header), .participant-stub')
-			.map((row) => row.classes('participants-section')
-				? `${row.find('a').text()} ${row.findComponent(NcCounterBubble).text()}`
-				: row.text())
+			.map((row) => {
+				if (!row.classes('participants-section')) {
+					return row.text()
+				}
+				const counter = row.findComponent(NcCounterBubble)
+				return counter.exists() ? `${row.find('a').text()} ${counter.text()}` : row.find('a').text()
+			})
 	}
 
 	/**
@@ -163,12 +169,17 @@ describe('ParticipantsListVirtual.vue', () => {
 		await flushPromises()
 	}
 
-	test('shows a flat list without section titles when nobody is in the call', async () => {
+	test('shows section titles only when showSections is true and somebody is in the call', async () => {
 		const wrapper = await mountList([
-			createParticipant('alice', NOT_IN_CALL),
+			createParticipant('alice', IN_CALL),
 			createParticipant('bob', NOT_IN_CALL),
-		])
+		], false)
+		expect(renderedRows(wrapper)).toEqual(['alice', 'bob'])
 
+		await wrapper.setProps({ showSections: true })
+		expect(renderedRows(wrapper)).toEqual(['In this call 1', 'alice', 'Others 1', 'bob'])
+
+		await wrapper.setProps({ participants: [createParticipant('alice', NOT_IN_CALL), createParticipant('bob', NOT_IN_CALL)] })
 		expect(renderedRows(wrapper)).toEqual(['alice', 'bob'])
 	})
 
@@ -195,6 +206,20 @@ describe('ParticipantsListVirtual.vue', () => {
 		// A raised hand can stay in the store after the participant left the call
 		await raiseHand('carol')
 		expect(renderedRows(wrapper)).toEqual(ALL_ROWS)
+	})
+
+	test('does not count groups, and shows no count for a section with only groups', async () => {
+		const alice = createParticipant('alice', IN_CALL)
+		const bob = createParticipant('bob', NOT_IN_CALL)
+		const group = { ...createParticipant('design', NOT_IN_CALL), actorType: ATTENDEE.ACTOR_TYPE.GROUPS } as Participant
+		const wrapper = await mountList([alice, bob, group])
+
+		expect(renderedRows(wrapper)).toEqual(['In this call 1', 'alice', 'Others 1', 'bob', 'design'])
+
+		await wrapper.setProps({ participants: [alice, { ...bob, inCall: IN_CALL }, group] })
+
+		expect(renderedRows(wrapper)).toEqual(['In this call 2', 'alice', 'bob', 'Others', 'design'])
+		expect(sectionDescriptions(wrapper)).toEqual(['Participants (2)', undefined])
 	})
 
 	test('keeps focus on a section title when its count changes', async () => {
@@ -245,6 +270,30 @@ describe('ParticipantsListVirtual.vue', () => {
 			await scrollList(wrapper, 150)
 			expect(wrapper.find(`${STICKY} a`).text()).toBe('In this call')
 			expect(inertRows()).toEqual(['In this call'])
+		})
+
+		test('takes focus over from the title it replaces and gives it back at the top, but not from a title that is still in view', async () => {
+			const wrapper = await mountCall()
+			const [raisedHands, inCall] = wrapper.findAll<HTMLElement>(OWN_TITLE).map((link) => link.element)
+
+			inCall.focus()
+			await scrollList(wrapper, 50)
+			await flushPromises()
+			expect(document.activeElement).toBe(inCall)
+
+			await scrollList(wrapper, 150)
+			await flushPromises()
+			expect(document.activeElement).toBe(wrapper.find(`${STICKY} a`).element)
+			expect(document.activeElement?.textContent).toContain('In this call')
+
+			await scrollList(wrapper, 50)
+			await flushPromises()
+			expect(document.activeElement).toBe(wrapper.find(`${STICKY} a`).element)
+			expect(document.activeElement?.textContent).toContain('Raised hands')
+
+			await scrollList(wrapper, 0)
+			await flushPromises()
+			expect(document.activeElement).toBe(raisedHands)
 		})
 
 		test('hides the participants of a collapsed section, places the next titles by its title height only, and shows them again when expanded', async () => {
@@ -309,6 +358,7 @@ describe('ParticipantsListVirtual.vue', () => {
 			// 10 rows are rendered above the top edge
 			expect(renderedRows(wrapper)).toEqual([...Array.from({ length: 10 }, (_, i) => `user${i + 15}`), 'Others 2'])
 			expect(wrapper.find(`${STICKY} a`).text()).toBe('In this call')
+			expect(wrapper.find(`${STICKY} a`).attributes('aria-expanded')).toBe('true')
 			expect(document.activeElement).toBe(wrapper.findAll(OWN_TITLE).at(-1)?.element)
 		})
 	})

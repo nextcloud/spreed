@@ -47,7 +47,8 @@
 			:key="token"
 			class="h-100"
 			:participants
-			:loading="!participantsInitialised" />
+			:loading="!participantsInitialised"
+			:showSections="conversation.hasCall" />
 
 		<div v-else class="scroller h-100">
 			<template v-if="isOneToOneConversation">

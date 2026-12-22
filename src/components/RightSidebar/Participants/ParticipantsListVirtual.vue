@@ -5,11 +5,11 @@
 
 <script setup lang="ts">
 import type { Participant } from '../../../types/index.ts'
-import type { Section, SectionId } from './ParticipantsSectionHeader.vue'
+import type { Section } from './ParticipantsSectionHeader.vue'
 
 import { t } from '@nextcloud/l10n'
 import { useScroll, useVirtualList } from '@vueuse/core'
-import { computed, nextTick, reactive, useTemplateRef } from 'vue'
+import { computed, nextTick, reactive, useTemplateRef, watch } from 'vue'
 import LoadingPlaceholder from '../../UIShared/LoadingPlaceholder.vue'
 import ParticipantItem from './ParticipantItem.vue'
 import ParticipantsSectionHeader from './ParticipantsSectionHeader.vue'
@@ -29,6 +29,7 @@ type SectionHeader = {
 const props = defineProps<{
 	participants: Participant[]
 	loading?: boolean
+	showSections?: boolean
 }>()
 
 /* Consider:
@@ -46,15 +47,19 @@ const SECTION_HEADER_HEIGHT = 34 + 2 * 4 + 2
 const SCROLL_MARGIN = `${SECTION_HEADER_HEIGHT + 2 * 4}px`
 
 const participantActivityStore = useParticipantActivityStore()
-const collapsedSections = reactive(new Set<SectionId>())
+const collapsedSections = reactive(new Set<Section['id']>())
 const rows = useTemplateRef('rows')
 const sticky = useTemplateRef('sticky')
 
 /**
- * Split participants into sections while somebody is in the call.
+ * Split participants into sections when showSections is true and somebody is in the call.
  * Every participant is in exactly one section; the incoming sort order is kept.
  */
 const sections = computed<Section[]>(() => {
+	if (!props.showSections) {
+		return []
+	}
+
 	const raisedHands: Participant[] = []
 	const inCall: Participant[] = []
 	const others: Participant[] = []
@@ -69,6 +74,7 @@ const sections = computed<Section[]>(() => {
 		}
 	}
 
+	// The call state of participants can arrive later than showSections. Do not show "Others" alone
 	if (!raisedHands.length && !inCall.length) {
 		return []
 	}
@@ -100,11 +106,8 @@ const sectionHeaders = computed(() => {
 	return headers
 })
 
-// The virtual list asks for row heights on every scroll. A Set keeps this lookup fast in long lists
-const sectionHeaderIndexes = computed(() => new Set(sectionHeaders.value.map(({ index }) => index)))
-
 const { list, containerProps, wrapperProps, scrollTo } = useVirtualList(listItems, {
-	itemHeight: (index) => sectionHeaderIndexes.value.has(index) ? SECTION_HEADER_HEIGHT : ITEM_HEIGHT,
+	itemHeight: (index) => 'participants' in listItems.value[index] ? SECTION_HEADER_HEIGHT : ITEM_HEIGHT,
 	overscan: 10,
 })
 const { y: scrollTop, measure } = useScroll(containerProps.ref)
@@ -131,6 +134,23 @@ const stickyHeader = computed(() => {
  */
 const stickySectionId = computed(() => stickyHeader.value?.section.id ?? null)
 
+// A focused title becomes inert or is removed when the sticky title changes.
+// Move focus to the title at the top edge, otherwise arrow keys stop scrolling the list
+watch(stickySectionId, async () => {
+	const control = document.activeElement
+	if (!control?.closest('.participants-section')) {
+		return
+	}
+
+	await nextTick()
+	// The title is still in view, or focus has already moved to another element
+	if (document.activeElement !== document.body && !control.closest('[inert]')) {
+		return
+	}
+	const title = sticky.value ?? rows.value?.firstElementChild
+	title?.querySelector<HTMLElement>(control.localName)?.focus({ preventScroll: true })
+})
+
 const count = computed(() => props.loading ? Math.max(6 - props.participants.length, 0) : 0)
 
 /**
@@ -138,14 +158,14 @@ const count = computed(() => props.loading ? Math.max(6 - props.participants.len
  * @param name - translated section name
  * @param participants - participants of the section
  */
-function createSection(id: SectionId, name: string, participants: Participant[]): Section {
+function createSection(id: Section['id'], name: string, participants: Participant[]): Section {
 	return { id, name, participants, collapsed: collapsedSections.has(id) }
 }
 
 /**
  * @param id - section to collapse or expand
  */
-function toggleSection(id: SectionId) {
+function toggleSection(id: Section['id']) {
 	if (!collapsedSections.delete(id)) {
 		collapsedSections.add(id)
 	}
@@ -214,6 +234,7 @@ async function focusStickySectionStart(event: KeyboardEvent) {
 				class="participants-sticky"
 				@keydown.tab="focusStickySectionStart">
 				<ParticipantsSectionHeader
+					:key="stickyHeader.section.id"
 					class="participants-sticky__header"
 					:style="{ transform: `translateY(${stickyHeader.shift}px)` }"
 					:section="stickyHeader.section"
