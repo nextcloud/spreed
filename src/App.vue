@@ -426,6 +426,11 @@ export default {
 		t,
 
 		refreshCurrentConversation() {
+			// Only refresh while a conversation is open. Guests who left it (e.g. on the
+			// "You have left the call" page) are no longer in the room and would get a 404.
+			if (this.$route.name !== 'conversation' || !this.token) {
+				return
+			}
 			this.fetchSingleConversation(this.token)
 		},
 
