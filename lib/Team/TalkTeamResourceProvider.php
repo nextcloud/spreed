@@ -175,6 +175,31 @@ class TalkTeamResourceProvider implements ITeamOwnedResourceProvider {
 		$this->roomService->deleteRoom($room);
 	}
 
+	#[\Override]
+	public function getOwningTeamId(string $objectType, string $objectId): ?string {
+		// Talk activities use 'room' as the object type and the numeric room ID as the object ID.
+		if ($objectType !== 'room') {
+			return null;
+		}
+
+		$roomId = filter_var($objectId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+		if ($roomId === false) {
+			return null;
+		}
+
+		try {
+			$room = $this->manager->getRoomById($roomId);
+		} catch (RoomNotFoundException) {
+			return null;
+		}
+
+		if ($room->getObjectType() !== Room::OBJECT_TYPE_TEAM) {
+			return null;
+		}
+
+		return $room->getObjectId();
+	}
+
 	protected function getTeamRoomIfModerator(string $teamId, string $resourceId, string $userId): Room {
 		try {
 			$room = $this->manager->getRoomByToken($resourceId, $userId);
