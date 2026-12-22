@@ -73,6 +73,7 @@ use OCP\Security\Events\ValidatePasswordPolicyEvent;
 use OCP\Security\IHasher;
 use OCP\Server;
 use OCP\Share\IManager as IShareManager;
+use OCP\Share\IShare;
 use Psr\Log\LoggerInterface;
 use SensitiveParameter;
 
@@ -727,6 +728,7 @@ class RoomService {
 	 * @param int $newType Currently it is only allowed to change between `Room::TYPE_GROUP` and `Room::TYPE_PUBLIC`
 	 * @param bool $allowSwitchingOneToOne Allows additionally to change the type from `Room::TYPE_ONE_TO_ONE` to `Room::TYPE_ONE_TO_ONE_FORMER`
 	 * @throws TypeException
+	 * @throws PasswordException
 	 */
 	public function setType(Room $room, int $newType, bool $allowSwitchingOneToOne = false): void {
 		$oldType = $room->getType();
@@ -735,6 +737,10 @@ class RoomService {
 		}
 
 		$this->validateRoomTypeSwitch($room, $oldType, $newType, $allowSwitchingOneToOne);
+
+		if ($newType === Room::TYPE_PUBLIC && $room->getPassword() === '' && $this->isSharePasswordRequired($room)) {
+			throw new PasswordException(PasswordException::REASON_VALUE, $this->l10n->t('Password needs to be set'));
+		}
 
 		$event = new BeforeRoomModifiedEvent($room, ARoomModifiedEvent::PROPERTY_TYPE, $newType, $oldType);
 		$this->dispatcher->dispatchTyped($event);
@@ -1115,6 +1121,10 @@ class RoomService {
 			throw new PasswordException(PasswordException::REASON_BREAKOUT_ROOM);
 		}
 
+		if ($password === '' && $this->isSharePasswordRequired($room)) {
+			throw new PasswordException(PasswordException::REASON_VALUE, $this->l10n->t('Password needs to be set'));
+		}
+
 		if ($password !== '') {
 			$event = new ValidatePasswordPolicyEvent($password);
 			try {
@@ -1404,6 +1414,23 @@ class RoomService {
 		$update->executeStatement();
 
 		$room->setFederatedParticipants($hasFederation);
+	}
+
+	protected function isSharePasswordRequired(Room $room): bool {
+		if (!$this->config->isSharePasswordEnforced()) {
+			return false;
+		}
+
+		$query = $this->db->getQueryBuilder();
+		$query->select('id')
+			->from('share')
+			->where($query->expr()->eq('share_type', $query->createNamedParameter(IShare::TYPE_ROOM, IQueryBuilder::PARAM_INT)))
+			->andWhere($query->expr()->eq('share_with', $query->createNamedParameter($room->getToken())))
+			->setMaxResults(1);
+		$result = $query->executeQuery();
+		$hasShares = $result->fetchOne() !== false;
+		$result->closeCursor();
+		return $hasShares;
 	}
 
 	public function setHasAttachments(Room $room): void {

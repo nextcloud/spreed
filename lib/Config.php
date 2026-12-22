@@ -70,7 +70,6 @@ class Config implements IAppConfig {
 	public const string GRID_VIDEOS_LIMIT = 'grid_videos_limit';
 	public const string GRID_VIDEOS_LIMIT_ENFORCED = 'grid_videos_limit_enforced';
 	public const string GUESTS_PLAY_SOUNDS = 'guests_play_sounds';
-	public const string GROUP_CHATS_FORCE_PASSWORDS_ENABLED = 'force_passwords';
 	public const string EXTERNAL_CALL_SERVICE = 'external_call_service';
 	public const string EXTERNAL_CALL_SERVICE_FRAME_ORIGINS = 'external_call_service_frame_origins';
 	public const string EXTERNAL_CALL_SERVICE_PUBLIC_KEY = 'external_call_service_public_key';

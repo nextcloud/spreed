@@ -15,6 +15,7 @@ use OCA\Talk\Events\RoomPasswordVerifyEvent;
 use OCA\Talk\Exceptions\RoomNotFoundException;
 use OCA\Talk\Exceptions\RoomProperty\CreationException;
 use OCA\Talk\Exceptions\RoomProperty\ListableException;
+use OCA\Talk\Exceptions\RoomProperty\PasswordException;
 use OCA\Talk\Exceptions\RoomProperty\SipConfigurationException;
 use OCA\Talk\Exceptions\RoomProperty\TypeException;
 use OCA\Talk\Manager;
@@ -35,6 +36,7 @@ use OCA\Talk\Service\RoomService;
 use OCA\Talk\Webinary;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Calendar\IManager;
+use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\EventDispatcher\IEventDispatcher;
 use OCP\IDBConnection;
 use OCP\IL10N;
@@ -45,6 +47,7 @@ use OCP\Log\Audit\CriticalActionPerformedEvent;
 use OCP\Security\IHasher;
 use OCP\Server;
 use OCP\Share\IManager as IShareManager;
+use OCP\Share\IShare;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -601,6 +604,98 @@ class RoomServiceTest extends TestCase {
 		$this->expectExceptionMessage(TypeException::REASON_CLASSIFIED);
 
 		$this->service->makePublicWithPassword($room, 'secret');
+	}
+
+	/**
+	 * Adds a share to the conversation with the token "foobar" of {@see createRoomWithAttributes()}
+	 */
+	protected function addRoomShare(): int {
+		$db = Server::get(IDBConnection::class);
+		$insert = $db->getQueryBuilder();
+		$insert->insert('share')
+			->values([
+				'share_type' => $insert->createNamedParameter(IShare::TYPE_ROOM, IQueryBuilder::PARAM_INT),
+				'share_with' => $insert->createNamedParameter('foobar'),
+				'uid_owner' => $insert->createNamedParameter('owner'),
+				'uid_initiator' => $insert->createNamedParameter('owner'),
+				'item_type' => $insert->createNamedParameter('file'),
+				'item_source' => $insert->createNamedParameter('4242'),
+				'file_source' => $insert->createNamedParameter(4242, IQueryBuilder::PARAM_INT),
+				'file_target' => $insert->createNamedParameter('/file.txt'),
+				'permissions' => $insert->createNamedParameter(1, IQueryBuilder::PARAM_INT),
+				'stime' => $insert->createNamedParameter(time(), IQueryBuilder::PARAM_INT),
+			])
+			->executeStatement();
+		return $insert->getLastInsertId();
+	}
+
+	protected function deleteShare(int $shareId): void {
+		$delete = Server::get(IDBConnection::class)->getQueryBuilder();
+		$delete->delete('share')
+			->where($delete->expr()->eq('id', $delete->createNamedParameter($shareId, IQueryBuilder::PARAM_INT)))
+			->executeStatement();
+	}
+
+	public static function dataSharePasswordEnforced(): array {
+		return [
+			'enforced, with shares' => [true, true, false],
+			'enforced, without shares' => [true, false, true],
+			'not enforced, with shares' => [false, true, true],
+		];
+	}
+
+	#[DataProvider('dataSharePasswordEnforced')]
+	public function testSetTypeToPublicWithoutPasswordWhenSharePasswordsAreEnforced(bool $enforced, bool $hasShares, bool $allowed): void {
+		$this->config->method('isSharePasswordEnforced')->willReturn($enforced);
+		$room = $this->createRoomWithAttributes(RoomAttributes::NONE->value, Room::TYPE_GROUP);
+		$shareId = $hasShares ? $this->addRoomShare() : null;
+
+		try {
+			if (!$allowed) {
+				$this->expectException(PasswordException::class);
+				$this->expectExceptionMessage(PasswordException::REASON_VALUE);
+			}
+			$this->service->setType($room, Room::TYPE_PUBLIC);
+			$this->assertSame(Room::TYPE_PUBLIC, $room->getType());
+		} finally {
+			if ($shareId !== null) {
+				$this->deleteShare($shareId);
+			}
+		}
+	}
+
+	#[DataProvider('dataSharePasswordEnforced')]
+	public function testRemovePasswordWhenSharePasswordsAreEnforced(bool $enforced, bool $hasShares, bool $allowed): void {
+		$this->config->method('isSharePasswordEnforced')->willReturn($enforced);
+		$room = $this->createRoomWithAttributes(RoomAttributes::NONE->value);
+		$shareId = $hasShares ? $this->addRoomShare() : null;
+
+		try {
+			if (!$allowed) {
+				$this->expectException(PasswordException::class);
+				$this->expectExceptionMessage(PasswordException::REASON_VALUE);
+			}
+			$this->service->setPassword($room, '');
+			$this->assertSame('', $room->getPassword());
+		} finally {
+			if ($shareId !== null) {
+				$this->deleteShare($shareId);
+			}
+		}
+	}
+
+	public function testSetPasswordWhenSharePasswordsAreEnforced(): void {
+		$this->config->method('isSharePasswordEnforced')->willReturn(true);
+		$this->hasher->method('hash')->with('secret')->willReturn('hash');
+		$room = $this->createRoomWithAttributes(RoomAttributes::NONE->value);
+		$shareId = $this->addRoomShare();
+
+		try {
+			$this->service->setPassword($room, 'secret');
+			$this->assertSame('hash', $room->getPassword());
+		} finally {
+			$this->deleteShare($shareId);
+		}
 	}
 
 	public function testSetTypeAllowsSwitchingOneToOneToFormer(): void {
