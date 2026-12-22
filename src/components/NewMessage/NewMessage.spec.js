@@ -3,21 +3,25 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { shallowMount } from '@vue/test-utils'
+import { flushPromises, shallowMount } from '@vue/test-utils'
 import { cloneDeep } from 'es-toolkit'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { ref } from 'vue'
 import { createStore } from 'vuex'
 import NewMessage from './NewMessage.vue'
+import NewMessageAbsenceInfo from './NewMessageAbsenceInfo.vue'
 import router from '../../__mocks__/router.js'
 import { ATTENDEE, CONVERSATION, PARTICIPANT } from '../../constants.ts'
 import storeConfig from '../../store/storeConfig.js'
+import { useGroupwareStore } from '../../stores/groupware.ts'
 import { useTokenStore } from '../../stores/token.ts'
 
 const TOKEN = 'XXTOKENXX'
 
 describe('NewMessage.vue', () => {
 	let store
+	let conversation
 
 	/**
 	 * @param {number} attendeeId Unique attendee id
@@ -56,16 +60,16 @@ describe('NewMessage.vue', () => {
 		tokenStore.updateToken(TOKEN)
 		tokenStore.updateLastJoinedConversationToken(TOKEN)
 
-		const conversation = {
+		conversation = ref({
 			token: TOKEN,
 			type: CONVERSATION.TYPE.GROUP,
 			readOnly: CONVERSATION.STATE.READ_WRITE,
 			permissions: PARTICIPANT.PERMISSIONS.CHAT,
 			mentionPermissions: CONVERSATION.MENTION_PERMISSIONS.EVERYONE,
 			participantType: PARTICIPANT.TYPE.USER,
-		}
+		})
 		const testStoreConfig = cloneDeep(storeConfig)
-		testStoreConfig.modules.conversationsStore.getters.conversation = () => () => conversation
+		testStoreConfig.modules.conversationsStore.getters.conversation = () => () => conversation.value
 		store = createStore(testStoreConfig)
 	})
 
@@ -101,5 +105,62 @@ describe('NewMessage.vue', () => {
 
 		expect(wrapper.vm.showMentionAllWarning).toBe(true)
 		expect(wrapper.vm.mentionAllWarningText).toBe('This will notify all participants.')
+	})
+
+	describe('out of office', () => {
+		let groupwareStore
+
+		/**
+		 * @param {string} status User status of the other participant
+		 */
+		function setOneToOneConversation(status) {
+			conversation.value = {
+				...conversation.value,
+				type: CONVERSATION.TYPE.ONE_TO_ONE,
+				name: 'alice',
+				displayName: 'Alice',
+				status,
+			}
+		}
+
+		beforeEach(() => {
+			groupwareStore = useGroupwareStore()
+			vi.spyOn(groupwareStore, 'getUserAbsence').mockResolvedValue(null)
+		})
+
+		test('is requested once the conversation is loaded', async () => {
+			conversation.value = undefined
+			mountNewMessage()
+			expect(groupwareStore.getUserAbsence).not.toHaveBeenCalled()
+
+			setOneToOneConversation('dnd')
+			await flushPromises()
+
+			expect(groupwareStore.getUserAbsence).toHaveBeenCalledExactlyOnceWith({ token: TOKEN, userId: 'alice' })
+		})
+
+		test('is cleared when opening a private chat from a group', async () => {
+			const wrapper = mountNewMessage()
+			groupwareStore.absence.private = { userId: 'alice' }
+			setOneToOneConversation('online')
+			await wrapper.setProps({ token: 'private' })
+
+			expect(groupwareStore.absence.private).toBeUndefined()
+			expect(wrapper.findComponent(NewMessageAbsenceInfo).exists()).toBe(false)
+		})
+
+		test('is shown only while the user is absent', async () => {
+			groupwareStore.absence[TOKEN] = { userId: 'alice' }
+			setOneToOneConversation('dnd')
+			const wrapper = mountNewMessage()
+			expect(groupwareStore.getUserAbsence).toHaveBeenCalledTimes(1)
+			expect(wrapper.findComponent(NewMessageAbsenceInfo).exists()).toBe(true)
+
+			setOneToOneConversation('online')
+			await flushPromises()
+
+			expect(wrapper.findComponent(NewMessageAbsenceInfo).exists()).toBe(false)
+			expect(groupwareStore.absence[TOKEN]).toBeUndefined()
+		})
 	})
 })
