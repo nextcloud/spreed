@@ -365,6 +365,7 @@ OC.L10N.register(
     "Owner" : "Egasi",
     "Add emoji" : "Emoji qo'shing",
     "Upload from device" : "Qurilmadan yuklash",
+    "Always" : "Har doim",
     "Settings" : "Sozlamalar",
     "Submit" : "Yuborish",
     "Results" : "Natijalar",

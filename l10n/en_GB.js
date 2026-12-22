@@ -1860,6 +1860,7 @@ OC.L10N.register(
     "There is no poll drafts yet saved for this conversation" : "There is no poll drafts yet saved for this conversation",
     "Create poll in {name}" : "Create poll in {name}",
     "Create poll" : "Create poll",
+    "Always" : "Always",
     "Error while importing poll" : "Error while importing poll",
     "Question" : "Question",
     "Ask a question" : "Ask a question",

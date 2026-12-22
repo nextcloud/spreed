@@ -1865,6 +1865,7 @@ OC.L10N.register(
     "There is no poll drafts yet saved for this conversation" : "Der er endnu ikke gemt kladder til afstemninger i denne samtale",
     "Create poll in {name}" : "Opret afstemning i {name}",
     "Create poll" : "Opret afstemning",
+    "Always" : "Altid",
     "Error while importing poll" : "Fejl ved import af afstemning",
     "Question" : "Spørgsmål",
     "Ask a question" : "Stil et spørgsmål",

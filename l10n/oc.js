@@ -848,6 +848,7 @@ OC.L10N.register(
     "Update permissions" : "Actualizar las autorizacions",
     "Updating permissions" : "Actualizacion de las permissions",
     "Create poll" : "Crear un sondatge",
+    "Always" : "Totjorn",
     "Question" : "Question",
     "Ask a question" : "Pausar una question",
     "Answers" : "Responsas",

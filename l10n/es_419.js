@@ -104,6 +104,7 @@ OC.L10N.register(
     "Moderator" : "Moderador",
     "Create new poll" : "Crear nueva encuesta",
     "Create poll" : "Crear encuesta",
+    "Always" : "Siempre",
     "Settings" : "Ajustes",
     "Submit" : "Enviar",
     "Participants" : "Participantes",

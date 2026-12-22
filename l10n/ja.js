@@ -1361,6 +1361,7 @@ OC.L10N.register(
     "Update permissions" : "利用権限を更新",
     "Updating permissions" : "権限を更新中",
     "Create poll" : "投票を作成",
+    "Always" : "常に",
     "Question" : "質問",
     "Ask a question" : "質問する",
     "Answers" : "回答",

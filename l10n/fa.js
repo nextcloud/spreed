@@ -1865,6 +1865,7 @@ OC.L10N.register(
     "There is no poll drafts yet saved for this conversation" : "هنوز هیچ پیش‌نویس نظرسنجی برای این گفتگو ذخیره نشده است",
     "Create poll in {name}" : "ایجاد نظرسنجی در {name}",
     "Create poll" : "ایجاد نظرسنجی",
+    "Always" : "همیشه",
     "Error while importing poll" : "خطا در وارد کردن نظرسنجی",
     "Question" : "سوال",
     "Ask a question" : "یک سوال بپرسید",

@@ -827,6 +827,7 @@ OC.L10N.register(
     "Create and share a new file" : "Crea e cumpartzi un'archìviu nou",
     "Name of the new file" : "Nùmene de s'archìviu nou",
     "Add more files" : "Agiunghe àteros archìvios",
+    "Always" : "Semper",
     "Settings" : "Cunfiguratzione",
     "Submit" : "Imbia",
     "Results" : "Resurtados",

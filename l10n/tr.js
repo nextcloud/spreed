@@ -1831,6 +1831,7 @@ OC.L10N.register(
     "There is no poll drafts yet saved for this conversation" : "Bu görüşmede kaydedilmiş bir anket taslağı yok",
     "Create poll in {name}" : "{name} içinde anket oluştur",
     "Create poll" : "Anket oluştur",
+    "Always" : "Her zaman",
     "Error while importing poll" : "Anket içe aktarılırken sorun çıktı",
     "Question" : "Soru",
     "Ask a question" : "Bir soru sorun",
