@@ -1416,11 +1416,11 @@ class RoomSyncServiceTest extends TestCase {
 		self::assertSame(MatrixRoom::HISTORY_SEEK, $matrixRoom->getHistoryState());
 		self::assertSame('b3', $matrixRoom->getHistoryToken());
 		self::assertSame(2, $matrixRoom->getHistoryAttempts());
-		self::assertSame(1000 + RoomSyncService::getRetryDelay(2), $matrixRoom->getHistoryRetryAt());
+		self::assertSame(1000 + RoomSyncService::HISTORY_RETRY_DELAY, $matrixRoom->getHistoryRetryAt());
 	}
 
 	public function testHistoryStartsWithoutTheCreationAfterTheLastRetry(): void {
-		$matrixRoom = $this->loadingRoom(MatrixRoom::HISTORY_SEEK, 'b3', RoomSyncService::HISTORY_SEEK_RETRIES, 's9');
+		$matrixRoom = $this->loadingRoom(MatrixRoom::HISTORY_SEEK, 'b3', RoomSyncService::HISTORY_RETRIES, 's9');
 		$this->roomMapper->method('getLoadingHistory')->willReturn([$matrixRoom]);
 		$this->manager->method('getRoomById')->with(23)->willReturn($this->room);
 		$this->client->expects(self::exactly(2))
@@ -1556,30 +1556,41 @@ class RoomSyncServiceTest extends TestCase {
 		$this->service->loadHistory($this->account(), $this->client, 10, RoomSyncService::IMPORT_STATES);
 	}
 
-	public function testFailedHistoryBacksOff(): void {
+	public function testFailedHistoryImportIsRetriedAfterAFixedDelay(): void {
 		$this->now = 1000;
-		$matrixRoom = $this->loadingRoom(MatrixRoom::HISTORY_IMPORT, 't1');
+		$matrixRoom = $this->loadingRoom(MatrixRoom::HISTORY_IMPORT, 't1', 3);
 		$this->roomMapper->method('getLoadingHistory')->willReturn([$matrixRoom]);
 		$this->manager->method('getRoomById')->willReturn($this->room);
 		$this->client->method('getMessages')->willThrowException(new MatrixException('Forbidden', 403, 'M_FORBIDDEN'));
 
 		self::assertSame(['rooms' => 0, 'messages' => 0, 'failed' => 1], $this->service->loadHistory($this->account(), $this->client, 1010, RoomSyncService::IMPORT_STATES));
-		self::assertSame(1, $matrixRoom->getHistoryAttempts());
-		self::assertSame(1000 + RoomSyncService::getRetryDelay(1), $matrixRoom->getHistoryRetryAt());
+		self::assertSame(4, $matrixRoom->getHistoryAttempts());
+		self::assertSame(1000 + RoomSyncService::HISTORY_RETRY_DELAY, $matrixRoom->getHistoryRetryAt());
 		self::assertSame('t1', $matrixRoom->getHistoryToken(), 'Loading continues where it failed');
 	}
 
-	public function testUnavailableHomeserverStopsLoadingHistory(): void {
+	public static function dataHistoryOfUnavailableHomeserver(): array {
+		$unreachable = new TransportException('Homeserver unreachable');
+		$rateLimited = new RateLimitedException('Too many requests', 429, 'M_LIMIT_EXCEEDED');
+		return [
+			'import counts outages, so it stops at some point' => [MatrixRoom::HISTORY_IMPORT, $unreachable, 3, RoomSyncService::HISTORY_RETRY_DELAY],
+			'import waits for rate limits' => [MatrixRoom::HISTORY_IMPORT, $rateLimited, 2, RoomSyncService::HISTORY_RETRY_DELAY],
+			'gap is retried until the homeserver is back' => [MatrixRoom::HISTORY_GAP, $unreachable, 2, RoomSyncService::getRetryDelay(2)],
+		];
+	}
+
+	#[DataProvider('dataHistoryOfUnavailableHomeserver')]
+	public function testUnavailableHomeserverStopsLoadingHistory(int $state, MatrixException $exception, int $expectedAttempts, int $expectedDelay): void {
 		$this->now = 1000;
-		$first = $this->loadingRoom(MatrixRoom::HISTORY_IMPORT, 't1', 2);
+		$first = $this->loadingRoom($state, 't1', 2);
 		$this->roomMapper->method('getLoadingHistory')->willReturn([$first, $this->loadingRoom()]);
 		$this->manager->method('getRoomById')->willReturn($this->room);
-		$this->client->expects(self::once())->method('getMessages')->willThrowException(new TransportException('Homeserver unreachable'));
+		$this->client->expects(self::once())->method('getMessages')->willThrowException($exception);
 
-		$this->service->loadHistory($this->account(), $this->client, 1010, RoomSyncService::IMPORT_STATES);
+		$this->service->loadHistory($this->account(), $this->client, 1010, [$state]);
 
-		self::assertSame(2, $first->getHistoryAttempts(), 'Not the room\'s fault');
-		self::assertSame(1000 + RoomSyncService::getRetryDelay(2), $first->getHistoryRetryAt());
+		self::assertSame($expectedAttempts, $first->getHistoryAttempts());
+		self::assertSame(1000 + $expectedDelay, $first->getHistoryRetryAt());
 	}
 
 	public function testHasHistoryToLoad(): void {

@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace OCA\Talk\Matrix\Sync;
 
 use OCA\Talk\Matrix\BackgroundJob\MatrixReleaseHeldRooms;
+use OCA\Talk\Matrix\BackgroundJob\MatrixRoomHistoryImport;
 use OCA\Talk\Matrix\Client\Client;
 use OCA\Talk\Matrix\Client\Exception\MatrixException;
 use OCA\Talk\Matrix\Client\Exception\UnknownTokenException;
@@ -251,7 +252,7 @@ class SyncService {
 	 *
 	 * @param string $matrixRoomEntityId Id of the MatrixRoom entity, the mirror of the Matrix room for one account
 	 * @param int $budget Seconds to spend at most, a running request is not interrupted
-	 * @return ?int Time to continue at, null when the history is imported or the room is gone
+	 * @return ?int Time to continue at, null when the history is imported, the import failed too often or the room is gone
 	 */
 	public function importRoomHistory(string $matrixRoomEntityId, int $budget): ?int {
 		try {
@@ -282,6 +283,9 @@ class SyncService {
 					$this->accountMapper->update($account);
 				}
 				if (in_array($matrixRoom->getHistoryState(), RoomSyncService::IMPORT_STATES, true)) {
+					if ($result['failed'] && $matrixRoom->getHistoryAttempts() > RoomSyncService::HISTORY_RETRIES) {
+						return null;
+					}
 					return max($this->timeFactory->getTime(), $matrixRoom->getHistoryRetryAt());
 				}
 				$this->loadGapsWhileNoSyncRuns($account, $client);
@@ -297,6 +301,23 @@ class SyncService {
 			$this->logger->error('Matrix history import of room ' . $matrixRoom->getMatrixRoomId() . ' failed for ' . $account->getMxid(), ['exception' => $e]);
 			return $now + RoomSyncService::FAILED_ROOM_RETRY_DELAY;
 		}
+	}
+
+	/**
+	 * Continue the unfinished history imports of the account now, also the ones
+	 * that stopped after too many failures
+	 *
+	 * @return int Number of rooms
+	 */
+	public function restartHistoryImports(Account $account): int {
+		$matrixRooms = $this->roomMapper->getLoadingHistory((string)$account->getId(), RoomSyncService::IMPORT_STATES, PHP_INT_MAX);
+		foreach ($matrixRooms as $matrixRoom) {
+			$matrixRoom->setHistoryAttempts(0);
+			$matrixRoom->setHistoryRetryAt(0);
+			$this->roomMapper->update($matrixRoom);
+			$this->jobList->scheduleAfter(MatrixRoomHistoryImport::class, $this->timeFactory->getTime(), MatrixRoomHistoryImport::argument((string)$matrixRoom->getId()));
+		}
+		return count($matrixRooms);
 	}
 
 	/**

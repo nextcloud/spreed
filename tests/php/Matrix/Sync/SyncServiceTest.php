@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace OCA\Talk\Tests\php\Matrix\Sync;
 
 use OCA\Talk\Matrix\BackgroundJob\MatrixReleaseHeldRooms;
+use OCA\Talk\Matrix\BackgroundJob\MatrixRoomHistoryImport;
 use OCA\Talk\Matrix\Client\Client;
 use OCA\Talk\Matrix\Client\Exception\TransportException;
 use OCA\Talk\Matrix\Client\Exception\UnknownTokenException;
@@ -456,6 +457,38 @@ class SyncServiceTest extends TestCase {
 
 		self::assertSame(1500, $this->service->importRoomHistory('100', 30));
 		self::assertSame('The history of a room failed to load, see the log', $account->getLastError());
+	}
+
+	public static function dataFailedImport(): array {
+		return [
+			'last retry follows' => [RoomSyncService::HISTORY_RETRIES, 1500],
+			'stops after the last retry' => [RoomSyncService::HISTORY_RETRIES + 1, null],
+		];
+	}
+
+	#[DataProvider('dataFailedImport')]
+	public function testFailedImportStopsAfterTheLastRetry(int $attempts, ?int $expected): void {
+		$this->importingRoom();
+		$this->accountMapper->method('getById')->willReturn($this->account('first'));
+		$this->roomSyncService->method('loadRoomHistory')->willReturnCallback(static function (Account $account, Client $client, MatrixRoom $matrixRoom) use ($attempts): array {
+			$matrixRoom->setHistoryAttempts($attempts);
+			$matrixRoom->setHistoryRetryAt(1500);
+			return ['messages' => 0, 'loaded' => false, 'failed' => true, 'unavailable' => true];
+		});
+
+		self::assertSame($expected, $this->service->importRoomHistory('100', 30));
+	}
+
+	public function testStoppedImportsAreRestarted(): void {
+		$matrixRoom = $this->importingRoom(MatrixRoom::HISTORY_SEEK, 1500);
+		$matrixRoom->setHistoryAttempts(RoomSyncService::HISTORY_RETRIES + 1);
+		$this->roomMapper->method('getLoadingHistory')->with('7', RoomSyncService::IMPORT_STATES, PHP_INT_MAX)->willReturn([$matrixRoom]);
+		$this->roomMapper->expects(self::once())->method('update')->with($matrixRoom);
+		$this->jobList->expects(self::once())->method('scheduleAfter')->with(MatrixRoomHistoryImport::class, 1000, ['matrixRoom' => '100']);
+
+		self::assertSame(1, $this->service->restartHistoryImports($this->account('first')));
+		self::assertSame(0, $matrixRoom->getHistoryAttempts());
+		self::assertSame(0, $matrixRoom->getHistoryRetryAt());
 	}
 
 	public function testWaitingRoomHistoryIsNotImportedEarly(): void {

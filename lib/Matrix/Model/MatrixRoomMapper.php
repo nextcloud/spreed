@@ -62,7 +62,7 @@ class MatrixRoomMapper extends QBMapper {
 	 * @param list<int> $states History states of the rooms
 	 * @return list<MatrixRoom>
 	 */
-	public function getLoadingHistory(string $accountId, array $states, int $now, int $limit): array {
+	public function getLoadingHistory(string $accountId, array $states, int $now, ?int $limit = null): array {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')
 			->from($this->getTableName())

@@ -76,8 +76,13 @@ class RoomSyncService {
 	public const FAILED_ROOMS_PER_RUN = 5;
 	/** Events loaded with one request while loading the history */
 	public const HISTORY_PAGE_SIZE = 100;
-	/** Times the homeserver is asked again when the history ends before the creation of the room, about two hours */
-	public const HISTORY_SEEK_RETRIES = 6;
+	/**
+	 * Times the history import is retried when it fails or when the history ends before the creation of the room.
+	 * Afterwards a failed import stops until it is restarted by hand, see {@see SyncService::restartHistoryImports()}
+	 */
+	public const HISTORY_RETRIES = 4;
+	/** Seconds between two retries of the history import */
+	public const HISTORY_RETRY_DELAY = 120;
 	/** History states loaded by the history import job: the start search and the import of new conversations */
 	public const IMPORT_STATES = [MatrixRoom::HISTORY_SEEK, MatrixRoom::HISTORY_IMPORT];
 	/** History states loaded by the sync, under its lock, as it skips the timeline of these rooms */
@@ -691,7 +696,9 @@ class RoomSyncService {
 	}
 
 	/**
-	 * Load the history of one room until the deadline, failures are retried later
+	 * Load the history of one room until the deadline, failures are retried later.
+	 * An import that failed more than {@see self::HISTORY_RETRIES} times in a row is
+	 * not retried anymore. Gaps are, the conversation was in use before.
 	 *
 	 * Unavailable means the homeserver is unavailable, the other rooms wait as well.
 	 *
@@ -713,17 +720,23 @@ class RoomSyncService {
 			$this->roomMapper->update($matrixRoom);
 		} catch (\Throwable $e) {
 			$result['failed'] = true;
+			$result['unavailable'] = self::isHomeserverUnavailable($e);
+			$import = in_array($matrixRoom->getHistoryState(), self::IMPORT_STATES, true);
 			$attempts = $matrixRoom->getHistoryAttempts();
-			if (self::isHomeserverUnavailable($e)) {
-				$this->logger->warning('History of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' could not be loaded for ' . $account->getMxid() . ', the homeserver is unavailable', ['exception' => $e]);
-				$matrixRoom->setHistoryRetryAt($now + self::getRetryDelay($attempts));
-				$this->roomMapper->update($matrixRoom);
-				$result['unavailable'] = true;
-				return $result;
+			// Rate limits are expected while importing, and an unavailable homeserver is no failure of the events in a gap
+			if (!$result['unavailable'] || ($import && !$e instanceof RateLimitedException)) {
+				$attempts = min($attempts + 1, 1000);
 			}
-			$this->logger->error('History of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' could not be loaded for ' . $account->getMxid(), ['exception' => $e]);
-			$matrixRoom->setHistoryAttempts(min($attempts + 1, 1000));
-			$matrixRoom->setHistoryRetryAt($now + self::getRetryDelay($attempts + 1));
+			$message = 'History of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' could not be loaded for ' . $account->getMxid() . ($result['unavailable'] ? ', the homeserver is unavailable' : '');
+			if ($import && $attempts > self::HISTORY_RETRIES) {
+				$this->logger->error($message . '. The import stops, restart it with "occ talk:matrix-account:sync ' . $account->getUserId() . '" or leave and join the room again', ['exception' => $e]);
+			} elseif ($result['unavailable']) {
+				$this->logger->warning($message, ['exception' => $e]);
+			} else {
+				$this->logger->error($message, ['exception' => $e]);
+			}
+			$matrixRoom->setHistoryAttempts($attempts);
+			$matrixRoom->setHistoryRetryAt($now + ($import ? self::HISTORY_RETRY_DELAY : self::getRetryDelay($attempts)));
 			$this->roomMapper->update($matrixRoom);
 		}
 		return $result;
@@ -818,11 +831,11 @@ class RoomSyncService {
 		}
 
 		$attempts = $matrixRoom->getHistoryAttempts();
-		if (!$created && $attempts < self::HISTORY_SEEK_RETRIES
+		if (!$created && $attempts < self::HISTORY_RETRIES
 			&& !in_array($client->getHistoryVisibility($matrixRoom->getMatrixRoomId()), ['invited', 'joined'], true)) {
 			// The same page is loaded again then, it is stored once the search goes on
 			$matrixRoom->setHistoryAttempts($attempts + 1);
-			$matrixRoom->setHistoryRetryAt($this->timeFactory->getTime() + self::getRetryDelay($attempts + 1));
+			$matrixRoom->setHistoryRetryAt($this->timeFactory->getTime() + self::HISTORY_RETRY_DELAY);
 			$this->roomMapper->update($matrixRoom);
 			$this->logger->debug('History of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' ends before its creation for ' . $account->getMxid() . ', the homeserver is asked again later');
 			return false;
