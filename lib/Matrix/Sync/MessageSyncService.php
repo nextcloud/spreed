@@ -269,7 +269,7 @@ class MessageSyncService {
 		}
 		if (!in_array($event->type, ['m.room.message', 'm.sticker'], true)) {
 			// Polls, calls and other events that are not mirrored must not leave the placeholder behind
-			$this->removePlaceholder($room, $comment, $event, $accounts);
+			$this->removePlaceholder($room, $matrixRoom, $comment, $event, $accounts);
 			return;
 		}
 
@@ -301,15 +301,14 @@ class MessageSyncService {
 			return;
 		}
 		// An edit, so open chats update the message and mentions notify. Dated like the
-		// message itself, so any real edit of it is newer and still applied. The system
-		// message is new, chats only see messages that are newer than the ones they have.
-		$this->chatManager->editMessage($room, $comment, $participant, $this->getDateTime($event), $message, $this->timeFactory->getDateTime());
+		// message itself, so any real edit of it is newer and still applied.
+		$this->chatManager->editMessage($room, $comment, $participant, $this->getDateTime($event), $message, $this->getPostedAt($matrixRoom, $event));
 	}
 
 	/**
 	 * @param array<string, Account> $accounts
 	 */
-	protected function removePlaceholder(Room $room, IComment $comment, Event $event, array $accounts): void {
+	protected function removePlaceholder(Room $room, MatrixRoom $matrixRoom, IComment $comment, Event $event, array $accounts): void {
 		[$actorType, $actorId] = isset($accounts[$event->sender])
 			? [Attendee::ACTOR_USERS, $accounts[$event->sender]->getUserId()]
 			: [Attendee::ACTOR_MATRIX, $event->sender];
@@ -319,7 +318,7 @@ class MessageSyncService {
 			return;
 		}
 		// Deleted like a message, so open chats remove it
-		$this->chatManager->deleteMessage($room, $comment, $participant, $this->getDateTime($event), $this->timeFactory->getDateTime());
+		$this->chatManager->deleteMessage($room, $comment, $participant, $this->getDateTime($event), $this->getPostedAt($matrixRoom, $event));
 	}
 
 	/**
@@ -332,12 +331,10 @@ class MessageSyncService {
 		[$actorType, $actorId] = isset($accounts[$event->sender])
 			? [Attendee::ACTOR_USERS, $accounts[$event->sender]->getUserId()]
 			: [Attendee::ACTOR_MATRIX, $event->sender];
-		// Applied after newer messages, so dated now: chats only see messages that are newer than the ones they have
-		$now = $this->timeFactory->getDateTime();
 		try {
 			$comment = match (true) {
-				$event->type === 'm.reaction' => $this->applyReaction($room, $matrixRoom, $event, $members, $actorType, $actorId, $now),
-				$event->type === 'm.room.message' && $event->getRelationType() === 'm.replace' => $this->applyEdit($room, $matrixRoom, $event, $actorType, $actorId, $now),
+				$event->type === 'm.reaction' => $this->applyReaction($room, $matrixRoom, $event, $members, $actorType, $actorId),
+				$event->type === 'm.room.message' && $event->getRelationType() === 'm.replace' => $this->applyEdit($room, $matrixRoom, $event, $actorType, $actorId),
 				default => null,
 			};
 		} catch (\Throwable $e) {
@@ -433,11 +430,7 @@ class MessageSyncService {
 		return $fileName !== '' && $fileName !== $body ? $body : '';
 	}
 
-	/**
-	 * @param ?\DateTime $postedAt Time of the system message, the time of the event by default. Paging through
-	 *                             the chat goes by time, so ids and times of the messages must have the same order.
-	 */
-	protected function applyEdit(Room $room, MatrixRoom $matrixRoom, Event $event, string $actorType, string $actorId, ?\DateTime $postedAt = null): ?IComment {
+	protected function applyEdit(Room $room, MatrixRoom $matrixRoom, Event $event, string $actorType, string $actorId): ?IComment {
 		$target = $this->getEventMap($matrixRoom, $event->getRelatedEventId());
 		$newContent = is_array($event->content['m.new_content'] ?? null) ? $event->content['m.new_content'] : null;
 		if ($target === null || $newContent === null || $target->getSender() !== $event->sender) {
@@ -464,20 +457,19 @@ class MessageSyncService {
 			if ($caption === '' || !is_array($shared) || ($shared['message'] ?? null) !== 'file_shared') {
 				return null;
 			}
-			return $this->chatManager->editMessage($room, $comment, $participant, $this->getDateTime($event), mb_substr($caption, 0, ChatManager::MAX_CHAT_LENGTH), $postedAt);
+			return $this->chatManager->editMessage($room, $comment, $participant, $this->getDateTime($event), mb_substr($caption, 0, ChatManager::MAX_CHAT_LENGTH), $this->getPostedAt($matrixRoom, $event));
 		}
 		$message = $this->convertMessage($replacement, [], []);
 		if (trim($message) === '') {
 			return null;
 		}
-		return $this->chatManager->editMessage($room, $comment, $participant, $this->getDateTime($event), mb_substr($message, 0, ChatManager::MAX_CHAT_LENGTH), $postedAt);
+		return $this->chatManager->editMessage($room, $comment, $participant, $this->getDateTime($event), mb_substr($message, 0, ChatManager::MAX_CHAT_LENGTH), $this->getPostedAt($matrixRoom, $event));
 	}
 
 	/**
 	 * @param array<string, MatrixMember> $members
-	 * @param ?\DateTime $postedAt Time of the reaction, the time of the event by default
 	 */
-	protected function applyReaction(Room $room, MatrixRoom $matrixRoom, Event $event, array $members, string $actorType, string $actorId, ?\DateTime $postedAt = null): ?IComment {
+	protected function applyReaction(Room $room, MatrixRoom $matrixRoom, Event $event, array $members, string $actorType, string $actorId): ?IComment {
 		$relation = $event->getRelation();
 		$reaction = is_string($relation['key'] ?? null) ? $relation['key'] : '';
 		$target = $this->getEventMap($matrixRoom, $event->getRelatedEventId());
@@ -498,7 +490,7 @@ class MessageSyncService {
 				),
 				$target->getCommentId(),
 				$reaction,
-				$postedAt ?? $this->getDateTime($event),
+				$this->getPostedAt($matrixRoom, $event),
 			);
 		} catch (ReactionAlreadyExistsException) {
 			return null;
@@ -536,7 +528,7 @@ class MessageSyncService {
 				$comment->getMessage(),
 				$actorType,
 				$actorId,
-				$this->getDateTime($event),
+				$this->getPostedAt($matrixRoom, $event),
 			);
 			return null;
 		}
@@ -544,7 +536,7 @@ class MessageSyncService {
 		if (!in_array($comment->getVerb(), [ChatManager::VERB_MESSAGE, ChatManager::VERB_OBJECT_SHARED], true)) {
 			return null;
 		}
-		return $this->chatManager->deleteMessage($room, $comment, $this->getActor($room, $actorType, $actorId), $this->getDateTime($event));
+		return $this->chatManager->deleteMessage($room, $comment, $this->getActor($room, $actorType, $actorId), $this->getDateTime($event), $this->getPostedAt($matrixRoom, $event));
 	}
 
 	/**
@@ -676,6 +668,18 @@ class MessageSyncService {
 			$name = trim((string)$member?->getDisplayName());
 		}
 		return $name !== '' ? $name : $actorId;
+	}
+
+	/**
+	 * Time of reactions and of the system messages of edits and deletions. Open chats
+	 * only get messages newer than the ones they have, so live changes are dated now.
+	 * While the history is loaded they are dated like the event, paging through the
+	 * chat goes by time and would stop at a message newer than the ones after it.
+	 */
+	protected function getPostedAt(MatrixRoom $matrixRoom, Event $event): \DateTime {
+		return $matrixRoom->getHistoryState() === MatrixRoom::HISTORY_COMPLETE
+			? $this->timeFactory->getDateTime()
+			: $this->getDateTime($event);
 	}
 
 	protected function getDateTime(Event $event): \DateTime {

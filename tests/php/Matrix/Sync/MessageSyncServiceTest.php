@@ -34,6 +34,7 @@ use OCP\Comments\NotFoundException;
 use OCP\Files\File;
 use OCP\IL10N;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Constraint\Callback;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
 use Test\TestCase;
@@ -352,7 +353,7 @@ class MessageSyncServiceTest extends TestCase {
 		$eventMap->setCiphertext('{}');
 		$this->reactionManager->expects(self::once())
 			->method('addReactionMessage')
-			->with($this->room, Attendee::ACTOR_MATRIX, '@bob:example.org', 'Bob', 11, '👍', self::callback(static fn (\DateTime $time): bool => abs($time->getTimestamp() - time()) < 60))
+			->with($this->room, Attendee::ACTOR_MATRIX, '@bob:example.org', 'Bob', 11, '👍', $this->postedAt(false))
 			->willReturn($this->comment(12, ChatManager::VERB_REACTION));
 		$event = self::event('$reaction', 'm.room.encrypted', ['m.relates_to' => ['rel_type' => 'm.annotation', 'event_id' => '$parent', 'key' => '👍']])
 			->withDecryptedContent('m.reaction', [], 'session', 7, 'senderkey', true);
@@ -372,8 +373,7 @@ class MessageSyncServiceTest extends TestCase {
 		$eventMap->setCiphertext('{}');
 		$this->chatManager->expects(self::once())
 			->method('editMessage')
-			// Applied after newer messages, so the system message is dated now for open chats to see it
-			->with($this->room, $original, self::anything(), self::equalTo(new \DateTime('@1791460800')), 'Fixed typo', self::callback(static fn (\DateTime $time): bool => abs($time->getTimestamp() - time()) < 60))
+			->with($this->room, $original, self::anything(), self::equalTo(new \DateTime('@1791460800')), 'Fixed typo', $this->postedAt(false))
 			->willReturn($this->comment(12, ChatManager::VERB_SYSTEM));
 		$this->chatManager->expects(self::never())->method('sendMessage');
 		$event = self::event('$edit', 'm.room.encrypted', ['m.relates_to' => ['rel_type' => 'm.replace', 'event_id' => '$original']])
@@ -608,13 +608,26 @@ class MessageSyncServiceTest extends TestCase {
 		])]));
 	}
 
-	public function testEditIsDatedLikeTheEvent(): void {
+	private function postedAt(bool $likeEvent): Callback {
+		return self::callback(static fn (\DateTime $time): bool => $likeEvent ? $time->getTimestamp() === 1791460800 : abs($time->getTimestamp() - time()) < 60);
+	}
+
+	public static function dataPostedAt(): array {
+		return [
+			'live, open chats only get newer messages' => [MatrixRoom::HISTORY_COMPLETE, false],
+			'import, paging through the chat goes by time' => [MatrixRoom::HISTORY_IMPORT, true],
+			'gap, newer messages follow' => [MatrixRoom::HISTORY_GAP, true],
+		];
+	}
+
+	#[DataProvider('dataPostedAt')]
+	public function testTimeOfEdit(int $historyState, bool $likeEvent): void {
+		$this->matrixRoom->setHistoryState($historyState);
 		$original = $this->comment(11);
 		$this->mapped('$original', 11);
-		// Paging through the chat goes by time, the system message of an edit in the history must not be dated now
 		$this->chatManager->expects(self::once())
 			->method('editMessage')
-			->with($this->room, $original, self::anything(), self::equalTo(new \DateTime('@1791460800')), 'Fixed', null)
+			->with($this->room, $original, self::anything(), self::equalTo(new \DateTime('@1791460800')), 'Fixed', $this->postedAt($likeEvent))
 			->willReturn($this->comment(12, ChatManager::VERB_SYSTEM));
 
 		$this->apply([self::event('$edit', 'm.room.message', [
@@ -625,18 +638,46 @@ class MessageSyncServiceTest extends TestCase {
 		])]);
 	}
 
-	public function testReactionsAreDatedLikeTheirEvents(): void {
+	#[DataProvider('dataPostedAt')]
+	public function testTimeOfDeletion(int $historyState, bool $likeEvent): void {
+		$this->matrixRoom->setHistoryState($historyState);
+		$original = $this->comment(11);
+		$this->mapped('$original', 11);
+		$this->chatManager->expects(self::once())
+			->method('deleteMessage')
+			->with($this->room, $original, self::anything(), self::equalTo(new \DateTime('@1791460800')), $this->postedAt($likeEvent))
+			->willReturn($this->comment(12, ChatManager::VERB_SYSTEM));
+
+		$this->apply([self::event('$redaction', 'm.room.redaction', [], '@bob:example.org', '$original')]);
+	}
+
+	#[DataProvider('dataPostedAt')]
+	public function testTimeOfDecryptedPlaceholder(int $historyState, bool $likeEvent): void {
+		$this->matrixRoom->setHistoryState($historyState);
+		$placeholder = $this->comment(11);
+		$this->mapped('$secret', 11);
+		$this->chatManager->expects(self::once())
+			->method('editMessage')
+			->with($this->room, $placeholder, self::anything(), self::equalTo(new \DateTime('@1791460800')), 'Secret', $this->postedAt($likeEvent));
+		$event = self::event('$secret', 'm.room.encrypted', [])->withDecryptedContent('m.room.message', ['msgtype' => 'm.text', 'body' => 'Secret'], 'session', 7, 'senderkey', true);
+
+		$this->service->applyDecrypted($this->room, $this->matrixRoom, $this->eventMaps['$secret'], $event, [], []);
+	}
+
+	#[DataProvider('dataPostedAt')]
+	public function testTimeOfReactions(int $historyState, bool $likeEvent): void {
+		$this->matrixRoom->setHistoryState($historyState);
 		$this->comment(11);
 		$this->mapped('$original', 11);
 		$this->comment(13, ChatManager::VERB_REACTION, Attendee::ACTOR_MATRIX, '@bob:example.org', '🎉', 11);
 		$this->mapped('$old', 13, '@bob:example.org', 'm.reaction');
 		$this->reactionManager->expects(self::once())
 			->method('addReactionMessage')
-			->with($this->room, Attendee::ACTOR_MATRIX, '@bob:example.org', 'Bob', 11, '👍', self::equalTo(new \DateTime('@1791460800')))
+			->with($this->room, Attendee::ACTOR_MATRIX, '@bob:example.org', 'Bob', 11, '👍', $this->postedAt($likeEvent))
 			->willReturn($this->comment(12, ChatManager::VERB_REACTION));
 		$this->reactionManager->expects(self::once())
 			->method('deleteReactionMessage')
-			->with($this->room, Attendee::ACTOR_MATRIX, '@bob:example.org', 'Bob', 11, '🎉', Attendee::ACTOR_MATRIX, '@bob:example.org', self::equalTo(new \DateTime('@1791460800')));
+			->with($this->room, Attendee::ACTOR_MATRIX, '@bob:example.org', 'Bob', 11, '🎉', Attendee::ACTOR_MATRIX, '@bob:example.org', $this->postedAt($likeEvent));
 
 		$this->apply([
 			self::event('$reaction', 'm.reaction', ['m.relates_to' => ['rel_type' => 'm.annotation', 'event_id' => '$original', 'key' => '👍']]),
