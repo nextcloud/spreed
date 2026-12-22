@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace OCA\Talk\Matrix\Sync;
 
 use OCA\Talk\Chat\ChatManager;
+use OCA\Talk\Chat\CommentsManager;
 use OCA\Talk\Chat\ReactionManager;
 use OCA\Talk\Exceptions\ParticipantNotFoundException;
 use OCA\Talk\Exceptions\ReactionAlreadyExistsException;
@@ -34,7 +35,6 @@ use OCA\Talk\Service\ThreadService;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Comments\IComment;
-use OCP\Comments\ICommentsManager;
 use OCP\Comments\NotFoundException;
 use OCP\DB\Exception;
 use OCP\Files\File;
@@ -52,7 +52,7 @@ class MessageSyncService {
 	public function __construct(
 		private readonly ChatManager $chatManager,
 		private readonly ReactionManager $reactionManager,
-		private readonly ICommentsManager $commentsManager,
+		private readonly CommentsManager $commentsManager,
 		private readonly ParticipantService $participantService,
 		private readonly ThreadService $threadService,
 		private readonly MediaService $mediaService,

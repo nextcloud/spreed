@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace OCA\Talk\Tests\php\Matrix\Sync;
 
 use OCA\Talk\Chat\ChatManager;
+use OCA\Talk\Chat\CommentsManager;
 use OCA\Talk\Chat\ReactionManager;
 use OCA\Talk\Exceptions\ParticipantNotFoundException;
 use OCA\Talk\Matrix\Client\Model\Event;
@@ -29,7 +30,6 @@ use OCA\Talk\Service\ParticipantService;
 use OCA\Talk\Service\ThreadService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Comments\IComment;
-use OCP\Comments\ICommentsManager;
 use OCP\Comments\NotFoundException;
 use OCP\Files\File;
 use OCP\IL10N;
@@ -41,7 +41,7 @@ use Test\TestCase;
 class MessageSyncServiceTest extends TestCase {
 	private ChatManager&MockObject $chatManager;
 	private ReactionManager&MockObject $reactionManager;
-	private ICommentsManager&MockObject $commentsManager;
+	private CommentsManager&MockObject $commentsManager;
 	private ParticipantService&MockObject $participantService;
 	private Room&MockObject $room;
 	private MatrixRoom $matrixRoom;
@@ -60,7 +60,7 @@ class MessageSyncServiceTest extends TestCase {
 		parent::setUp();
 		$this->chatManager = $this->createMock(ChatManager::class);
 		$this->reactionManager = $this->createMock(ReactionManager::class);
-		$this->commentsManager = $this->createMock(ICommentsManager::class);
+		$this->commentsManager = $this->createMock(CommentsManager::class);
 		$this->commentsManager->method('get')->willReturnCallback(fn (string $id): IComment => $this->comments[$id] ?? throw new NotFoundException());
 		$this->participantService = $this->createMock(ParticipantService::class);
 		$this->participantService->method('getParticipantByActor')->willReturnCallback(fn (Room $room, string $actorType, string $actorId): Participant => match ($actorType . '/' . $actorId) {
