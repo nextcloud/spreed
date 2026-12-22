@@ -90,6 +90,7 @@ class Config implements IAppConfig {
 	public const string RECORDING_CONSENT = 'recording_consent';
 	public const string RECORDING_SERVERS = 'recording_servers';
 	public const string FORCE_PASSWORDS = 'force_passwords';
+	public const string FORCE_SHARE_PASSWORDS = 'force_share_passwords';
 	public const string BACKGROUNDS_BRANDED_FOR_GUESTS = 'backgrounds_branded_for_guests';
 	public const string BACKGROUNDS_DEFAULT_FOR_USERS = 'backgrounds_default_for_users';
 	public const string BACKGROUNDS_UPLOAD_USERS = 'backgrounds_upload_users';
@@ -1149,6 +1150,10 @@ class Config implements IAppConfig {
 
 	public function isPasswordEnforced(): bool {
 		return $this->appConfig->getAppValueBool(self::FORCE_PASSWORDS);
+	}
+
+	public function isSharePasswordEnforced(): bool {
+		return $this->appConfig->getAppValueBool(self::FORCE_SHARE_PASSWORDS);
 	}
 
 	public function isCallEndToEndEncryptionEnabled(): bool {

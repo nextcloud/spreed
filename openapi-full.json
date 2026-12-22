@@ -549,6 +549,7 @@
                                 "required": [
                                     "can-create",
                                     "force-passwords",
+                                    "force-share-passwords",
                                     "list-style",
                                     "description-length",
                                     "retention-event",
@@ -568,6 +569,10 @@
                                     "force-passwords": {
                                         "type": "boolean",
                                         "description": "Whether passwords are enforced for public conversations"
+                                    },
+                                    "force-share-passwords": {
+                                        "type": "boolean",
+                                        "description": "Whether passwords are enforced for shares in chats"
                                     },
                                     "list-style": {
                                         "type": "string",
