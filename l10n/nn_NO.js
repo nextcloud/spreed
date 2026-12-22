@@ -84,6 +84,7 @@ OC.L10N.register(
     "Done" : "Ferdig",
     "Grid view" : "Rutenett visning",
     "More actions" : "Fleire handlingar",
+    "Page {page} of {pages}" : "Side {page} av {pages}",
     "Copy link" : "Kopier lenkje",
     "None" : "Ingen",
     "Dismiss" : "Forkast",

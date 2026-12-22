@@ -1865,6 +1865,7 @@ OC.L10N.register(
     "There is no poll drafts yet saved for this conversation" : "Níl aon dréachtaí vótaíochta sábháilte don chomhrá seo fós",
     "Create poll in {name}" : "Cruthaigh vótaíocht isteach{name}",
     "Create poll" : "Cruthaigh vótaíocht",
+    "Always" : "I gcónaí",
     "Error while importing poll" : "Earráid agus vótaíocht á hiompórtáil",
     "Question" : "Ceist",
     "Ask a question" : "Ceist a chur",

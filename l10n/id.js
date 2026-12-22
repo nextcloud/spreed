@@ -1744,6 +1744,7 @@ OC.L10N.register(
     "There is no poll drafts yet saved for this conversation" : "Belum ada draf jajak pendapat yang disimpan untuk percakapan ini",
     "Create poll in {name}" : "Buat jajak pendapat di {name}",
     "Create poll" : "Buat jajak pendapat",
+    "Always" : "Selalu",
     "Error while importing poll" : "Terjadi kesalahan saat mengimpor jajak pendapat",
     "Question" : "Pertanyaan",
     "Ask a question" : "Ajukan pertanyaan",

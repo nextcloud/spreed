@@ -1865,6 +1865,7 @@ OC.L10N.register(
     "There is no poll drafts yet saved for this conversation" : "Pre túto konverzáciu ešte neboli uložené žiadne návrhy ankiet.",
     "Create poll in {name}" : "Vytvoriť anketu v {name}",
     "Create poll" : "Vytvoriť anketu",
+    "Always" : "Vždy",
     "Error while importing poll" : "Chyba pri importovaní ankety",
     "Question" : "Otázka",
     "Ask a question" : "Položiť otázku",

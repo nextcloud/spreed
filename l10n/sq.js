@@ -249,6 +249,7 @@ OC.L10N.register(
     "Create new poll" : "Krijo sondazh të ri",
     "New file" : "Skedë e re",
     "Create poll" : "Krijo sondazh",
+    "Always" : "Përherë",
     "Settings" : "Rregullimet",
     "Submit" : "Dërgo",
     "Details" : "Detajet",
