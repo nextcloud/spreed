@@ -7,13 +7,16 @@ import { flushPromises, shallowMount } from '@vue/test-utils'
 import { cloneDeep } from 'es-toolkit'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import { createStore } from 'vuex'
+import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NewMessage from './NewMessage.vue'
 import NewMessageAbsenceInfo from './NewMessageAbsenceInfo.vue'
 import router from '../../__mocks__/router.js'
+import * as useIsInCallModule from '../../composables/useIsInCall.js'
 import { ATTENDEE, CONVERSATION, PARTICIPANT } from '../../constants.ts'
 import storeConfig from '../../store/storeConfig.js'
+import { useChatExtrasStore } from '../../stores/chatExtras.ts'
 import { useGroupwareStore } from '../../stores/groupware.ts'
 import { useTokenStore } from '../../stores/token.ts'
 
@@ -40,15 +43,17 @@ describe('NewMessage.vue', () => {
 	}
 
 	/**
+	 * @param {object} [props] Additional props of the component
 	 * @return {import('@vue/test-utils').VueWrapper}
 	 */
-	function mountNewMessage() {
+	function mountNewMessage(props) {
 		return shallowMount(NewMessage, {
 			global: {
 				plugins: [router, store],
 			},
 			props: {
 				token: TOKEN,
+				...props,
 			},
 		})
 	}
@@ -105,6 +110,59 @@ describe('NewMessage.vue', () => {
 
 		expect(wrapper.vm.showMentionAllWarning).toBe(true)
 		expect(wrapper.vm.mentionAllWarningText).toBe('This will notify all participants.')
+	})
+
+	test('hints that messages expire', () => {
+		conversation.value.messageExpiration = 604800
+
+		const noteCard = mountNewMessage().findComponent(NcNoteCard)
+
+		expect(noteCard.props('type')).toBe('info')
+		expect(noteCard.props('text')).toBe('Message will expire in 1 week')
+	})
+
+	test.each([
+		['expiration is off', { messageExpiration: 0 }],
+		['expiration is longer than 90 days', { messageExpiration: 7862400 }],
+		['conversation is read-only', { readOnly: CONVERSATION.STATE.READ_ONLY }],
+		['participant can not post messages', { permissions: PARTICIPANT.PERMISSIONS.CUSTOM }],
+		['message is broadcasted to breakout rooms', {}, { dialog: true, broadcast: true }],
+	])('does not hint about expiration when %s', (_, attributes, props) => {
+		Object.assign(conversation.value, { messageExpiration: 604800 }, attributes)
+
+		expect(mountNewMessage(props).findComponent(NcNoteCard).exists()).toBe(false)
+	})
+
+	test('does not hint about expiration when in call', () => {
+		vi.spyOn(useIsInCallModule, 'useIsInCall').mockReturnValueOnce(ref(true))
+		conversation.value.messageExpiration = 604800
+
+		expect(mountNewMessage().findComponent(NcNoteCard).exists()).toBe(false)
+	})
+
+	test('does not hint about expiration when a sent message is edited', async () => {
+		conversation.value.messageExpiration = 604800
+		const wrapper = mountNewMessage()
+
+		useChatExtrasStore().setMessageIdToEdit(TOKEN, 1)
+		await nextTick()
+
+		expect(wrapper.findComponent(NcNoteCard).exists()).toBe(false)
+	})
+
+	test('hints that messages expire when a scheduled message is edited', async () => {
+		conversation.value.messageExpiration = 604800
+		const wrapper = mountNewMessage()
+
+		const chatExtrasStore = useChatExtrasStore()
+		vi.spyOn(chatExtrasStore, 'getScheduledMessage').mockReturnValue({ message: 'text', timestamp: 0 })
+		chatExtrasStore.setShowScheduledMessages(true)
+		await nextTick()
+		chatExtrasStore.setMessageIdToEdit(TOKEN, '1')
+		await nextTick()
+
+		expect(wrapper.vm.messageToEdit).toBeDefined()
+		expect(wrapper.findComponent(NcNoteCard).props('text')).toBe('Message will expire in 1 week')
 	})
 
 	describe('out of office', () => {

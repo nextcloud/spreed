@@ -87,6 +87,17 @@
 						:editMessage="!!messageToEdit" />
 				</div>
 
+				<!-- message expiration hint -->
+				<NcNoteCard
+					v-if="showExpirationHint"
+					class="new-message-form__hint"
+					type="info"
+					:text="expirationHintText">
+					<template #icon>
+						<IconDeleteClockOutline fillColor="var(--color-info-text)" :size="20" />
+					</template>
+				</NcNoteCard>
+
 				<!-- scheduling message hint -->
 				<NcNoteCard
 					v-if="scheduleMessageTime"
@@ -365,6 +376,7 @@ import IconCalendarClockOutline from 'vue-material-design-icons/CalendarClockOut
 import IconCheck from 'vue-material-design-icons/Check.vue'
 import IconClockOutline from 'vue-material-design-icons/ClockOutline.vue'
 import IconClose from 'vue-material-design-icons/Close.vue'
+import IconDeleteClockOutline from 'vue-material-design-icons/DeleteClockOutline.vue'
 import IconEmoticonOutline from 'vue-material-design-icons/EmoticonOutline.vue'
 import IconForumOutline from 'vue-material-design-icons/ForumOutline.vue'
 import IconSend from 'vue-material-design-icons/Send.vue' // Filled for better indication
@@ -379,6 +391,7 @@ import NewMessageTypingIndicator from './NewMessageTypingIndicator.vue'
 import NewMessageUploadEditor from './NewMessageUploadEditor.vue'
 import { useChatMentions } from '../../composables/useChatMentions.ts'
 import { useGetThreadId } from '../../composables/useGetThreadId.ts'
+import { useIsInCall } from '../../composables/useIsInCall.js'
 import { useTemporaryMessage } from '../../composables/useTemporaryMessage.ts'
 import { useUploadFiles } from '../../composables/useUploadFiles.ts'
 import { CONVERSATION, MESSAGE, PARTICIPANT, PRIVACY } from '../../constants.ts'
@@ -395,8 +408,9 @@ import { useTokenStore } from '../../stores/token.ts'
 import { useUploadStore } from '../../stores/upload.ts'
 import { fetchClipboardContent } from '../../utils/clipboard.js'
 import { allowsGuestUploads } from '../../utils/conversation.ts'
-import { convertToUnix, ONE_DAY_IN_MS } from '../../utils/formattedTime.ts'
+import { convertToUnix, formatMessageExpiration, ONE_DAY_IN_MS } from '../../utils/formattedTime.ts'
 import { getCustomDateOptions } from '../../utils/getCustomDateOptions.ts'
+import { isMessageExpiringSoon } from '../../utils/message.ts'
 import { isCountedParticipant } from '../../utils/participants.ts'
 import {
 	getCurrentSelectionRange,
@@ -441,6 +455,7 @@ export default {
 		IconBellOffOutline,
 		IconCheck,
 		IconClose,
+		IconDeleteClockOutline,
 		IconEmoticonOutline,
 		IconForumOutline,
 		IconSend,
@@ -505,6 +520,7 @@ export default {
 
 		const isSidebar = inject('chatView:isSidebar', false)
 		const isSmallMobile = useIsSmallMobile()
+		const isInCall = useIsInCall()
 
 		const {
 			currentUploadId,
@@ -533,6 +549,7 @@ export default {
 			convertToUnix,
 			isSidebar,
 			isSmallMobile,
+			isInCall,
 			currentUploadId,
 			hasFiles,
 			hasImages,
@@ -815,6 +832,22 @@ export default {
 
 			// TRANSLATORS: "... sent tomorrow, <March 18, 2026>"
 			return t('spreed', 'Message will be sent {datetimeString}', { datetimeString })
+		},
+
+		showExpirationHint() {
+			return isMessageExpiringSoon(this.conversation.messageExpiration)
+				&& !this.isInCall
+				&& !this.isReadOnly && !this.noChatPermission
+				&& !this.broadcast // breakout rooms do not inherit the message expiration
+				&& (!this.messageToEdit || this.showScheduledMessages) // sent messages keep their expiration when edited
+		},
+
+		expirationHintText() {
+			// TRANSLATORS {duration} is an already translated period of time, the result is e.g. "Message will expire in 1 week".
+			// If it needs another grammatical case in your language, rephrase the text, e.g. "Message lifetime: {duration}"
+			return t('spreed', 'Message will expire in {duration}', {
+				duration: formatMessageExpiration(this.conversation.messageExpiration),
+			})
 		},
 
 		participantCount() {
