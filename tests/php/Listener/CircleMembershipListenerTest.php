@@ -8,10 +8,13 @@ declare(strict_types=1);
 
 namespace OCA\Talk\Tests\php\Listener;
 
+use OCA\Circles\Events\AddingCircleMemberEvent;
 use OCA\Circles\Events\ChangingCircleOwnerEvent;
 use OCA\Circles\Model\Circle;
+use OCA\Circles\Model\FederatedUser;
 use OCA\Circles\Model\Member;
 use OCA\Talk\Events\AAttendeeRemovedEvent;
+use OCA\Talk\Exceptions\ParticipantNotFoundException;
 use OCA\Talk\Listener\CircleMembershipListener;
 use OCA\Talk\Manager;
 use OCA\Talk\Model\Attendee;
@@ -32,6 +35,7 @@ use Test\TestCase;
 class CircleMembershipListenerTest extends TestCase {
 	protected Manager&MockObject $manager;
 	protected ParticipantService&MockObject $participantService;
+	protected IUserManager&MockObject $userManager;
 	protected ISession&MockObject $session;
 	/** @var array<string, mixed> Values of the session */
 	protected array $sessionValues = [];
@@ -46,6 +50,7 @@ class CircleMembershipListenerTest extends TestCase {
 		$appManager->method('isEnabledForUser')->willReturn(false);
 		$groupManager = $this->createMock(IGroupManager::class);
 		$groupManager->method('getUserGroupIds')->willReturn([]);
+		$this->userManager = $this->createMock(IUserManager::class);
 		$this->session = $this->createMock(ISession::class);
 		$this->session->method('set')->willReturnCallback(function (string $key, mixed $value): void {
 			$this->sessionValues[$key] = $value;
@@ -61,7 +66,7 @@ class CircleMembershipListenerTest extends TestCase {
 			$this->participantService,
 			$this->createMock(BanService::class),
 			$this->createMock(LoggerInterface::class),
-			$this->createMock(IUserManager::class),
+			$this->userManager,
 			$this->session,
 		);
 	}
@@ -228,6 +233,107 @@ class CircleMembershipListenerTest extends TestCase {
 
 		$this->assertSame('alice', $updates[0][2]);
 		// Not kept for later changes
+		$this->assertSame([], $this->sessionValues);
+	}
+
+	public static function dataActorOfAddedMembers(): array {
+		return [
+			'added by a user' => ['user', ['talk-overwrite-actor-id' => 'alice', 'talk-overwrite-actor-displayname' => 'Alice']],
+			'added with occ' => ['occ', ['talk-overwrite-actor-cli' => 'cli']],
+			'added by another app' => ['app', ['talk-overwrite-actor-type' => Attendee::ACTOR_GUESTS, 'talk-overwrite-actor-id' => Attendee::ACTOR_ID_SYSTEM]],
+			'added through a group' => ['group', ['talk-overwrite-actor-type' => Attendee::ACTOR_GUESTS, 'talk-overwrite-actor-id' => Attendee::ACTOR_ID_SYSTEM]],
+			'added through another team' => ['team', ['talk-overwrite-actor-type' => Attendee::ACTOR_GUESTS, 'talk-overwrite-actor-id' => Attendee::ACTOR_ID_SYSTEM]],
+			'user without user id' => ['user-without-id', ['talk-overwrite-actor-type' => Attendee::ACTOR_GUESTS, 'talk-overwrite-actor-id' => Attendee::ACTOR_ID_SYSTEM]],
+		];
+	}
+
+	private function makeInitiator(string $kind, string $class): Member|FederatedUser {
+		$initiator = $this->createMock($class);
+		[$userType, $userId, $source] = match ($kind) {
+			'user' => [Member::TYPE_USER, 'alice', null],
+			'user-without-id' => [Member::TYPE_USER, '', null],
+			'occ' => [Member::TYPE_APP, 'occ', Member::APP_OCC],
+			'app' => [Member::TYPE_APP, 'circles', Member::APP_CIRCLES],
+			'group' => [Member::TYPE_GROUP, 'office', null],
+			'team' => [Member::TYPE_CIRCLE, 'other-team', null],
+		};
+		$initiator->method('getUserType')->willReturn($userType);
+		$initiator->method('getUserId')->willReturn($userId);
+		$initiator->method('getDisplayName')->willReturn(ucfirst($userId));
+		if ($source !== null) {
+			$basedOn = $this->createMock(Circle::class);
+			$basedOn->method('getSource')->willReturn($source);
+			$initiator->method('getBasedOn')->willReturn($basedOn);
+		} else {
+			$initiator->method('getBasedOn')->willReturn(null);
+		}
+		return $initiator;
+	}
+
+	/**
+	 * @return array<string, mixed> Session values while the new member was added to the conversation
+	 */
+	private function addMemberToTeam(Member|FederatedUser|null $initiator, Member|FederatedUser|null $invitedBy = null): array {
+		$room = $this->createMock(Room::class);
+		$room->method('getId')->willReturn(42);
+		$this->manager->method('getRoomsForActor')
+			->with(Attendee::ACTOR_CIRCLES, 'team')
+			->willReturn([$room]);
+
+		$user = $this->createMock(IUser::class);
+		$user->method('getUID')->willReturn('bob');
+		$user->method('getDisplayName')->willReturn('Bob');
+		$this->userManager->method('get')->with('bob')->willReturn($user);
+		$this->participantService->method('getParticipant')->willThrowException(new ParticipantNotFoundException());
+
+		$sessionWhileAdding = null;
+		$this->participantService->expects($this->once())
+			->method('addUsers')
+			->willReturnCallback(function () use (&$sessionWhileAdding): array {
+				$sessionWhileAdding = $this->sessionValues;
+				return [];
+			});
+
+		$basedOn = $this->createMock(Circle::class);
+		$basedOn->method('getInheritedMembers')->willReturn([$this->makeMember('bob', Member::LEVEL_MEMBER)]);
+		$newMember = $this->makeMember('bob', Member::LEVEL_MEMBER);
+		$newMember->method('getBasedOn')->willReturn($basedOn);
+		if ($invitedBy !== null) {
+			$newMember->method('getInvitedBy')->willReturn($invitedBy);
+		}
+
+		$circle = $this->createMock(Circle::class);
+		$circle->method('getSingleId')->willReturn('team');
+		$circle->method('getMemberships')->willReturn([]);
+		$circle->method('hasInitiator')->willReturn($initiator !== null);
+		if ($initiator !== null) {
+			$circle->method('getInitiator')->willReturn($initiator);
+		}
+		$event = $this->createMock(AddingCircleMemberEvent::class);
+		$event->method('getCircle')->willReturn($circle);
+		$event->method('getMember')->willReturn($newMember);
+
+		$this->listener->handle($event);
+		return $sessionWhileAdding;
+	}
+
+	#[DataProvider('dataActorOfAddedMembers')]
+	public function testAddedMembersAreAttributedToWhoAddedThem(string $kind, array $expected): void {
+		$this->skipWithoutCircles();
+		$session = $this->addMemberToTeam($this->makeInitiator($kind, Member::class));
+
+		$this->assertEquals($expected, $session);
+		// Not kept for later system messages
+		$this->assertSame([], $this->sessionValues);
+	}
+
+	#[DataProvider('dataActorOfAddedMembers')]
+	public function testAddedMembersWithoutInitiatorAreAttributedToWhoInvitedThem(string $kind, array $expected): void {
+		$this->skipWithoutCircles();
+		// For example when the change comes from another server or a background job
+		$session = $this->addMemberToTeam(null, $this->makeInitiator($kind, FederatedUser::class));
+
+		$this->assertEquals($expected, $session);
 		$this->assertSame([], $this->sessionValues);
 	}
 }
