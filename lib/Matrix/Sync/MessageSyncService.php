@@ -301,8 +301,9 @@ class MessageSyncService {
 			return;
 		}
 		// An edit, so open chats update the message and mentions notify. Dated like the
-		// message itself, so any real edit of it is newer and still applied.
-		$this->chatManager->editMessage($room, $comment, $participant, $this->getDateTime($event), $message);
+		// message itself, so any real edit of it is newer and still applied. The system
+		// message is new, chats only see messages that are newer than the ones they have.
+		$this->chatManager->editMessage($room, $comment, $participant, $this->getDateTime($event), $message, $this->timeFactory->getDateTime());
 	}
 
 	/**
@@ -318,7 +319,7 @@ class MessageSyncService {
 			return;
 		}
 		// Deleted like a message, so open chats remove it
-		$this->chatManager->deleteMessage($room, $comment, $participant, $this->getDateTime($event));
+		$this->chatManager->deleteMessage($room, $comment, $participant, $this->getDateTime($event), $this->timeFactory->getDateTime());
 	}
 
 	/**
@@ -331,10 +332,12 @@ class MessageSyncService {
 		[$actorType, $actorId] = isset($accounts[$event->sender])
 			? [Attendee::ACTOR_USERS, $accounts[$event->sender]->getUserId()]
 			: [Attendee::ACTOR_MATRIX, $event->sender];
+		// Applied after newer messages, so dated now: chats only see messages that are newer than the ones they have
+		$now = $this->timeFactory->getDateTime();
 		try {
 			$comment = match (true) {
-				$event->type === 'm.reaction' => $this->applyReaction($room, $matrixRoom, $event, $members, $actorType, $actorId),
-				$event->type === 'm.room.message' && $event->getRelationType() === 'm.replace' => $this->applyEdit($room, $matrixRoom, $event, $actorType, $actorId),
+				$event->type === 'm.reaction' => $this->applyReaction($room, $matrixRoom, $event, $members, $actorType, $actorId, $now),
+				$event->type === 'm.room.message' && $event->getRelationType() === 'm.replace' => $this->applyEdit($room, $matrixRoom, $event, $actorType, $actorId, $now),
 				default => null,
 			};
 		} catch (\Throwable $e) {
@@ -430,7 +433,11 @@ class MessageSyncService {
 		return $fileName !== '' && $fileName !== $body ? $body : '';
 	}
 
-	protected function applyEdit(Room $room, MatrixRoom $matrixRoom, Event $event, string $actorType, string $actorId): ?IComment {
+	/**
+	 * @param ?\DateTime $postedAt Time of the system message, the time of the event by default. Paging through
+	 *                             the chat goes by time, so ids and times of the messages must have the same order.
+	 */
+	protected function applyEdit(Room $room, MatrixRoom $matrixRoom, Event $event, string $actorType, string $actorId, ?\DateTime $postedAt = null): ?IComment {
 		$target = $this->getEventMap($matrixRoom, $event->getRelatedEventId());
 		$newContent = is_array($event->content['m.new_content'] ?? null) ? $event->content['m.new_content'] : null;
 		if ($target === null || $newContent === null || $target->getSender() !== $event->sender) {
@@ -457,19 +464,20 @@ class MessageSyncService {
 			if ($caption === '' || !is_array($shared) || ($shared['message'] ?? null) !== 'file_shared') {
 				return null;
 			}
-			return $this->chatManager->editMessage($room, $comment, $participant, $this->getDateTime($event), mb_substr($caption, 0, ChatManager::MAX_CHAT_LENGTH));
+			return $this->chatManager->editMessage($room, $comment, $participant, $this->getDateTime($event), mb_substr($caption, 0, ChatManager::MAX_CHAT_LENGTH), $postedAt);
 		}
 		$message = $this->convertMessage($replacement, [], []);
 		if (trim($message) === '') {
 			return null;
 		}
-		return $this->chatManager->editMessage($room, $comment, $participant, $this->getDateTime($event), mb_substr($message, 0, ChatManager::MAX_CHAT_LENGTH));
+		return $this->chatManager->editMessage($room, $comment, $participant, $this->getDateTime($event), mb_substr($message, 0, ChatManager::MAX_CHAT_LENGTH), $postedAt);
 	}
 
 	/**
 	 * @param array<string, MatrixMember> $members
+	 * @param ?\DateTime $postedAt Time of the reaction, the time of the event by default
 	 */
-	protected function applyReaction(Room $room, MatrixRoom $matrixRoom, Event $event, array $members, string $actorType, string $actorId): ?IComment {
+	protected function applyReaction(Room $room, MatrixRoom $matrixRoom, Event $event, array $members, string $actorType, string $actorId, ?\DateTime $postedAt = null): ?IComment {
 		$relation = $event->getRelation();
 		$reaction = is_string($relation['key'] ?? null) ? $relation['key'] : '';
 		$target = $this->getEventMap($matrixRoom, $event->getRelatedEventId());
@@ -490,6 +498,7 @@ class MessageSyncService {
 				),
 				$target->getCommentId(),
 				$reaction,
+				$postedAt ?? $this->getDateTime($event),
 			);
 		} catch (ReactionAlreadyExistsException) {
 			return null;
@@ -525,6 +534,9 @@ class MessageSyncService {
 				$this->getDisplayName($room, $comment->getActorType(), $comment->getActorId(), $members[$target->getSender()] ?? null),
 				(int)$comment->getParentId(),
 				$comment->getMessage(),
+				$actorType,
+				$actorId,
+				$this->getDateTime($event),
 			);
 			return null;
 		}
