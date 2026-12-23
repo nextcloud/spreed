@@ -19839,7 +19839,7 @@
                         "required": true,
                         "schema": {
                             "type": "string",
-                            "pattern": "^[a-z0-9]{4,30}$"
+                            "pattern": "^(?!version$)[a-z0-9]{4,30}$"
                         }
                     },
                     {
