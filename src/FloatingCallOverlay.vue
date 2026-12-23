@@ -81,7 +81,7 @@ onMounted(() => {
 	resizeObserver.value = new ResizeObserver(updateOverlayBounds)
 	resizeObserver.value.observe(floatingCallContainer.value!)
 
-	window.addEventListener('unload', syncLeaveConversation)
+	window.addEventListener('pagehide', syncLeaveConversation)
 	joinConversation()
 })
 
@@ -94,7 +94,7 @@ onBeforeUnmount(() => {
 	EventBus.off('signaling-participant-list-changed', fetchCurrentConversation)
 	fetchCurrentConversationIntervalId = undefined
 	window.removeEventListener('beforeunload', preventUnload)
-	window.removeEventListener('unload', syncLeaveConversation)
+	window.removeEventListener('pagehide', syncLeaveConversation)
 	syncLeaveConversation()
 })
 
@@ -103,7 +103,7 @@ onBeforeUnmount(() => {
  */
 function syncLeaveConversation() {
 	if (props.token) {
-		// We have to do this synchronously, because in unload and beforeunload
+		// We have to do this synchronously, because in pagehide and beforeunload
 		// Promises, async and await are prohibited.
 		signalingKill()
 		signalingWebRtcKill()
