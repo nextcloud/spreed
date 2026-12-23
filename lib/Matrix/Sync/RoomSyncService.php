@@ -138,6 +138,16 @@ class RoomSyncService {
 			}
 		}
 
+		// Before the invites, a room is in both when the account was removed and invited again since the last sync
+		foreach ($batch->left as $roomId) {
+			try {
+				$this->leaveRoom($account, $roomId);
+			} catch (\Throwable $e) {
+				$stats['failed']++;
+				$this->logger->error('Leaving Matrix room ' . $roomId . ' failed for ' . $account->getMxid(), ['exception' => $e]);
+			}
+		}
+
 		foreach ($batch->invited as $roomId => $strippedState) {
 			try {
 				$this->applyInvite($account, $roomId, $strippedState);
@@ -145,15 +155,6 @@ class RoomSyncService {
 				$stats['failed']++;
 				$this->logger->error('Matrix invite to ' . $roomId . ' could not be handled for ' . $account->getMxid(), ['exception' => $e]);
 				$this->recordFailedRoom($account, (string)$roomId);
-			}
-		}
-
-		foreach ($batch->left as $roomId) {
-			try {
-				$this->leaveRoom($account, $roomId);
-			} catch (\Throwable $e) {
-				$stats['failed']++;
-				$this->logger->error('Leaving Matrix room ' . $roomId . ' failed for ' . $account->getMxid(), ['exception' => $e]);
 			}
 		}
 		return $stats;
