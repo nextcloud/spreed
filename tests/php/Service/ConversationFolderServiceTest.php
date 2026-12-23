@@ -23,6 +23,10 @@ use OCP\Files\NotFoundException;
 use OCP\Share\Exceptions\GenericShareException;
 use OCP\Share\IManager as IShareManager;
 use OCP\Share\IShare;
+use OCP\Teams\ITeamFolderProvider;
+use OCP\Teams\ITeamManager;
+use OCP\Teams\TeamFolder;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
 use Test\TestCase;
@@ -33,6 +37,7 @@ class ConversationFolderServiceTest extends TestCase {
 	protected IShareManager&MockObject $shareManager;
 	protected IFilenameValidator&MockObject $filenameValidator;
 	protected LoggerInterface&MockObject $logger;
+	protected ITeamManager&MockObject $teamManager;
 	protected ConversationFolderService $service;
 
 	public function setUp(): void {
@@ -44,6 +49,7 @@ class ConversationFolderServiceTest extends TestCase {
 		$this->filenameValidator = $this->createMock(IFilenameValidator::class);
 		$this->filenameValidator->method('sanitizeFilename')->willReturnArgument(0);
 		$this->logger = $this->createMock(LoggerInterface::class);
+		$this->teamManager = $this->createMock(ITeamManager::class);
 
 		$this->service = new ConversationFolderService(
 			$this->talkConfig,
@@ -51,6 +57,7 @@ class ConversationFolderServiceTest extends TestCase {
 			$this->shareManager,
 			$this->filenameValidator,
 			$this->logger,
+			$this->teamManager,
 		);
 	}
 
@@ -613,6 +620,7 @@ class ConversationFolderServiceTest extends TestCase {
 		$deletedFolder = $this->createMock(Folder::class);
 		$deletedFolder->method('get')->with('photo.jpg')->willThrowException(new NotFoundException());
 		$deletedFolder->method('getPath')->willReturn('/alice/files/Talk/Room-tok/Deleted');
+		$deletedFolder->method('getParent')->willReturn($convFolder);
 		$convFolder->method('get')->with('Deleted')->willReturn($deletedFolder);
 
 		$file->expects($this->once())
@@ -638,6 +646,121 @@ class ConversationFolderServiceTest extends TestCase {
 		$this->rootFolder->method('getUserFolder')->with('alice')->willReturn($userFolder);
 
 		$this->shareManager->expects($this->never())->method('getSharesBy');
+
+		$this->service->moveToDeletedFolder('alice', 'tok', 42);
+	}
+
+	// -------------------------------------------------------------------------
+	// Team conversations with a team folder
+	// -------------------------------------------------------------------------
+
+	private function makeTeamRoom(): Room&MockObject {
+		$room = $this->makeRoom('tok');
+		$room->method('getObjectType')->willReturn(Room::OBJECT_TYPE_TEAM);
+		$room->method('getObjectId')->willReturn('team1');
+		return $room;
+	}
+
+	/**
+	 * Team A/.system/Alice-alice in the team folder and Talk/Team A-tok in the home of alice
+	 *
+	 * @return array{subfolder: Folder&MockObject, convFolder: Folder&MockObject, userFolder: IUserFolder&MockObject}
+	 */
+	private function mockTeamFolder(bool $exists = true, string $internalPath = '', bool $writable = true, int $freeSpace = FileInfo::SPACE_UNLIMITED): array {
+		$provider = $this->createMock(ITeamFolderProvider::class);
+		$provider->method('getTeamFolder')->with('team1')->willReturn($exists ? new TeamFolder(1, 'Team A') : null);
+		$this->teamManager->method('getTeamFolderProvider')->willReturn($provider);
+
+		$teamFolder = $this->createMock(Folder::class);
+		$teamFolder->method('getName')->willReturn('Team A');
+		$teamFolder->method('getInternalPath')->willReturn($internalPath);
+		$teamFolder->method('isCreatable')->willReturn($writable);
+		$attachmentFolder = $this->createMock(Folder::class);
+		$attachmentFolder->method('getName')->willReturn('.system');
+		$attachmentFolder->method('getParent')->willReturn($teamFolder);
+		$subfolder = $this->createMock(Folder::class);
+		$subfolder->method('getParent')->willReturn($attachmentFolder);
+		$subfolder->method('getFreeSpace')->willReturn($freeSpace);
+		$teamFolder->method('get')->with('.system')->willReturn($attachmentFolder);
+		$attachmentFolder->method('get')->with('Alice-alice')->willReturn($subfolder);
+
+		$talkFolder = $this->createMock(Folder::class);
+		$convFolder = $this->createMock(Folder::class);
+		$convFolder->method('getName')->willReturn('Team A-tok');
+		$talkFolder->method('get')->with('Team A-tok')->willReturn($convFolder);
+		$talkFolder->method('getDirectoryListing')->willReturn([$convFolder]);
+		$userFolder = $this->makeUserFolderMock();
+		$userFolder->method('get')->willReturnMap([['Team A', $teamFolder], ['Talk', $talkFolder]]);
+		$this->rootFolder->method('getUserFolder')->with('alice')->willReturn($userFolder);
+
+		$this->talkConfig->method('getAttachmentFolder')->willReturn('/Talk');
+		$this->talkConfig->method('getConversationFolderName')->willReturn('Team A-tok');
+		$this->talkConfig->method('getConversationSubfolderName')->willReturn('Alice-alice');
+
+		return ['subfolder' => $subfolder, 'convFolder' => $convFolder, 'userFolder' => $userFolder];
+	}
+
+	public function testTeamConversationUsesTheTeamFolder(): void {
+		['subfolder' => $teamSubfolder, 'convFolder' => $convFolder] = $this->mockTeamFolder();
+		$draftFolder = $this->createStub(Folder::class);
+		$convFolder->method('get')->with('Draft')->willReturn($draftFolder);
+		// The team has access already
+		$this->shareManager->expects($this->never())->method('createShare');
+
+		$room = $this->makeTeamRoom();
+		$subfolder = $this->service->getOrCreateSubfolder('alice', $room, false);
+
+		$this->assertSame($teamSubfolder, $subfolder);
+		$this->assertSame($draftFolder, $this->service->getOrCreateDraftFolderInHome('alice', $room, $subfolder));
+	}
+
+	public static function dataTeamFolderNotUsable(): array {
+		return [
+			'team without folder' => [false, '', true],
+			'own folder with the same name' => [true, 'files/Team A', true],
+			'read-only' => [true, '', false],
+		];
+	}
+
+	#[DataProvider('dataTeamFolderNotUsable')]
+	public function testTeamConversationFallsBackToTheHome(bool $exists, string $internalPath, bool $writable): void {
+		['convFolder' => $convFolder] = $this->mockTeamFolder($exists, $internalPath, $writable);
+		$homeSubfolder = $this->createStub(Folder::class);
+		$convFolder->method('get')->with('Alice-alice')->willReturn($homeSubfolder);
+		$this->shareManager->method('newShare')->willReturn($this->makeShareMock());
+		$this->shareManager->expects($this->once())->method('createShare');
+
+		$this->assertSame($homeSubfolder, $this->service->getOrCreateSubfolder('alice', $this->makeTeamRoom(), false));
+	}
+
+	public function testFileLargerThanTheTeamFolderSpaceIsNotMoved(): void {
+		['subfolder' => $subfolder] = $this->mockTeamFolder(freeSpace: 100);
+		$file = $this->createMock(Node::class);
+		$file->method('getSize')->willReturn(101);
+		$file->expects($this->never())->method('move');
+
+		$this->expectException(NotEnoughSpaceException::class);
+		$this->service->finalizeUploadedFile($subfolder, $file, 'photo.jpg');
+	}
+
+	public function testDeletedTeamAttachmentIsMovedToTheHomeOfTheAuthor(): void {
+		['subfolder' => $subfolder, 'convFolder' => $convFolder, 'userFolder' => $userFolder] = $this->mockTeamFolder();
+		$deletedFolder = $this->createMock(Folder::class);
+		$deletedFolder->method('get')->willThrowException(new NotFoundException());
+		$deletedFolder->method('getPath')->willReturn('/alice/files/Talk/Team A-tok/Deleted');
+		$deletedFolder->method('getParent')->willReturn($convFolder);
+		$convFolder->method('get')->with('Deleted')->willReturn($deletedFolder);
+
+		$file = $this->createMock(Node::class);
+		$file->method('getType')->willReturn(FileInfo::TYPE_FILE);
+		$file->method('getParent')->willReturn($subfolder);
+		$file->method('getName')->willReturn('photo.jpg');
+		$userFolder->method('getFirstNodeById')->with(42)->willReturn($file);
+
+		$file->expects($this->once())
+			->method('move')
+			->with('/alice/files/Talk/Team A-tok/Deleted/photo.jpg')
+			->willReturn($file);
 
 		$this->service->moveToDeletedFolder('alice', 'tok', 42);
 	}
