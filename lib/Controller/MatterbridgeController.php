@@ -50,7 +50,7 @@ class MatterbridgeController extends AEnvironmentAwareOCSController {
 	#[RequireLoggedInModeratorParticipant]
 	#[ApiRoute(verb: 'GET', url: '/api/{apiVersion}/bridge/{token}', requirements: [
 		'apiVersion' => '(v1)',
-		'token' => '[a-z0-9]{4,30}',
+		'token' => '(?!version$)[a-z0-9]{4,30}', // "version" is handled by MatterbridgeSettingsController
 	])]
 	public function getBridgeOfRoom(): DataResponse {
 		if (!$this->appConfig->getAppValueBool(Config::MATTERBRIDGE_ENABLED)) {
