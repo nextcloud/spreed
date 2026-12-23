@@ -118,11 +118,11 @@ export default {
 	},
 
 	beforeMount() {
-		window.addEventListener('unload', () => {
+		window.addEventListener('pagehide', () => {
 			console.info('Navigating away, leaving conversation')
 			if (this.token) {
 				SessionStorage.removeItem('joined_conversation')
-				// We have to do this synchronously, because in unload and beforeunload
+				// We have to do this synchronously, because in pagehide and beforeunload
 				// Promises, async and await are prohibited.
 				signalingKill()
 				if (!this.isLeavingAfterSessionIssue) {
