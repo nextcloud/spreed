@@ -90,6 +90,7 @@
 			<span
 				v-if="message.lastEditTimestamp"
 				class="info-icon"
+				role="img"
 				:aria-label="lastEditor"
 				:title="lastEditor">
 				<IconPencilOutline :size="14" />
@@ -231,7 +232,7 @@ import { useChatExtrasStore } from '../../../../../stores/chatExtras.ts'
 import { usePollsStore } from '../../../../../stores/polls.ts'
 import { useUploadStore } from '../../../../../stores/upload.ts'
 import { isClassifiedConversation } from '../../../../../utils/conversation.ts'
-import { formatDateTime } from '../../../../../utils/formattedTime.ts'
+import { convertToUnix, formatDateTime, ONE_DAY_IN_MS } from '../../../../../utils/formattedTime.ts'
 import {
 	getFileKeys,
 	getFilePreviewKeys,
@@ -473,11 +474,14 @@ export default {
 		},
 
 		showExpirationIcon() {
-			return !this.isSystemMessage && !!this.message.expirationTimestamp
+			// Show only for the last 90 days to reduce noise and chat area clutter
+			return !this.isSystemMessage
+				&& !!this.message.expirationTimestamp
+				&& this.message.expirationTimestamp - convertToUnix(Date.now()) <= 90 * convertToUnix(ONE_DAY_IN_MS)
 		},
 
 		expirationIconTitle() {
-			// TRANSLATORS: Tooltip of the icon on an expiring message, with the date and time when the message is deleted
+			// TRANSLATORS: Hint or tooltip on a message, with the datetime when it will be deleted: `Expires Jan 1, 2027, 12:00 PM`
 			return t('spreed', 'Expires {datetimeString}', {
 				datetimeString: formatDateTime(this.message.expirationTimestamp * 1000, 'shortDateWithTime'),
 			})

@@ -111,6 +111,7 @@ describe('MessageItem.vue', () => {
 	})
 
 	afterEach(() => {
+		vi.useRealTimers()
 		vi.clearAllMocks()
 	})
 
@@ -241,23 +242,26 @@ describe('MessageItem.vue', () => {
 			expect(date.text()).toBe('9:23 AM')
 		})
 
-		test('renders icon with the expiration date when message expires', () => {
-			messageProps.message.expirationTimestamp = convertToUnix(new Date('2020-05-14 09:23:00'))
+		test('renders icon with the expiration date when message expires in 90 days', () => {
+			vi.useFakeTimers().setSystemTime(new Date('2020-05-07 09:23:00'))
+			messageProps.message.expirationTimestamp = convertToUnix(new Date('2020-08-05 09:23:00'))
 			const wrapper = mountMessage(messageProps)
 
 			const expiration = wrapper.find('.info-icon')
 			expect(expiration.findComponent(IconDeleteClockOutline).exists()).toBe(true)
 			expect(expiration.attributes()).toMatchObject({
 				role: 'img',
-				title: 'Expires May 14, 2020, 9:23 AM',
-				'aria-label': 'Expires May 14, 2020, 9:23 AM',
+				title: 'Expires Aug 5, 2020, 9:23 AM',
+				'aria-label': 'Expires Aug 5, 2020, 9:23 AM',
 			})
 		})
 
 		test.each([
 			['message does not expire', { expirationTimestamp: 0 }],
-			['system message expires', { expirationTimestamp: 1589448180, systemMessage: 'call_started' }],
+			['message expires in more than 90 days', { expirationTimestamp: convertToUnix(new Date('2020-08-06 09:23:00')) }],
+			['system message expires', { expirationTimestamp: convertToUnix(new Date('2020-05-14 09:23:00')), systemMessage: 'call_started' }],
 		])('does not render expiration icon when %s', (_, attributes) => {
+			vi.useFakeTimers().setSystemTime(new Date('2020-05-07 09:23:00'))
 			Object.assign(messageProps.message, attributes)
 			const wrapper = mountMessage(messageProps)
 
