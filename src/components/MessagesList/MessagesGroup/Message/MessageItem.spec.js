@@ -15,6 +15,7 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcRichText from '@nextcloud/vue/components/NcRichText'
 import IconCheck from 'vue-material-design-icons/Check.vue'
 import IconCheckAll from 'vue-material-design-icons/CheckAll.vue'
+import IconDeleteClockOutline from 'vue-material-design-icons/DeleteClockOutline.vue'
 import MessageQuote from '../../../MessageQuote.vue'
 import CallButton from '../../../TopBar/CallButton.vue'
 import MessageButtonsBar from './MessageButtonsBar/MessageButtonsBar.vue'
@@ -238,6 +239,29 @@ describe('MessageItem.vue', () => {
 			const date = wrapper.find('.date')
 			expect(date.exists()).toBe(true)
 			expect(date.text()).toBe('9:23 AM')
+		})
+
+		test('renders icon with the expiration date when message expires', () => {
+			messageProps.message.expirationTimestamp = convertToUnix(new Date('2020-05-14 09:23:00'))
+			const wrapper = mountMessage(messageProps)
+
+			const expiration = wrapper.find('.info-icon')
+			expect(expiration.findComponent(IconDeleteClockOutline).exists()).toBe(true)
+			expect(expiration.attributes()).toMatchObject({
+				role: 'img',
+				title: 'Expires May 14, 2020, 9:23 AM',
+				'aria-label': 'Expires May 14, 2020, 9:23 AM',
+			})
+		})
+
+		test.each([
+			['message does not expire', { expirationTimestamp: 0 }],
+			['system message expires', { expirationTimestamp: 1589448180, systemMessage: 'call_started' }],
+		])('does not render expiration icon when %s', (_, attributes) => {
+			Object.assign(messageProps.message, attributes)
+			const wrapper = mountMessage(messageProps)
+
+			expect(wrapper.findComponent(IconDeleteClockOutline).exists()).toBe(false)
 		})
 
 		test('renders quote block', () => {

@@ -89,7 +89,7 @@
 			class="message-main__info">
 			<span
 				v-if="message.lastEditTimestamp"
-				class="editor"
+				class="info-icon"
 				:aria-label="lastEditor"
 				:title="lastEditor">
 				<IconPencilOutline :size="14" />
@@ -102,6 +102,14 @@
 					:size="14"
 					disableMenu
 					disableTooltip />
+			</span>
+			<span
+				v-if="showExpirationIcon"
+				class="info-icon"
+				role="img"
+				:aria-label="expirationIconTitle"
+				:title="expirationIconTitle">
+				<IconDeleteClockOutline :size="14" />
 			</span>
 			<span
 				v-if="!message.sendingFailure && !isScheduledSendingFailure"
@@ -201,6 +209,7 @@ import IconBellOffOutline from 'vue-material-design-icons/BellOffOutline.vue'
 import IconCancel from 'vue-material-design-icons/Cancel.vue'
 import IconCheck from 'vue-material-design-icons/Check.vue'
 import IconCheckAll from 'vue-material-design-icons/CheckAll.vue'
+import IconDeleteClockOutline from 'vue-material-design-icons/DeleteClockOutline.vue'
 import IconForumOutline from 'vue-material-design-icons/ForumOutline.vue'
 import IconPencilOutline from 'vue-material-design-icons/PencilOutline.vue'
 import IconPin from 'vue-material-design-icons/PinOutline.vue'
@@ -256,6 +265,7 @@ export default {
 		IconCancel,
 		IconCheck,
 		IconCheckAll,
+		IconDeleteClockOutline,
 		IconForumOutline,
 		IconPencilOutline,
 		IconPin,
@@ -462,6 +472,17 @@ export default {
 			return formatDateTime(this.isTemporary ? Date.now() : this.message.timestamp * 1000, 'longDate')
 		},
 
+		showExpirationIcon() {
+			return !this.isSystemMessage && !!this.message.expirationTimestamp
+		},
+
+		expirationIconTitle() {
+			// TRANSLATORS: Tooltip of the icon on an expiring message, with the date and time when the message is deleted
+			return t('spreed', 'Expires {datetimeString}', {
+				datetimeString: formatDateTime(this.message.expirationTimestamp * 1000, 'shortDateWithTime'),
+			})
+		},
+
 		lastCallStartedMessageId() {
 			return this.$store.getters.getLastCallStartedMessageId(this.message.token)
 		},
@@ -644,7 +665,7 @@ export default {
 	min-height: var(--clickable-area-small);
 	min-width: 100%;
 	// Layout 1 (standard view): text and info in two columns
-	// Info column grows past its minimum to fit the edited-message icon, so it never overlaps the text column
+	// Info column grows past its minimum to fit the edited and expiration icons, so it never overlaps the text column
 	grid-template-columns: minmax(0, $messages-text-max-width) minmax($messages-info-width, max-content);
 	row-gap: var(--default-grid-baseline);
 
@@ -720,7 +741,7 @@ export default {
 			width: auto;
 			min-width: 0;
 
-			.editor {
+			.info-icon {
 				margin-inline-end: var(--default-grid-baseline);
 			}
 		}
@@ -843,7 +864,7 @@ export default {
 		gap: calc(var(--default-grid-baseline) / 2);
 		padding-inline: calc(2 * var(--default-grid-baseline));
 
-		.editor {
+		.info-icon {
 			display: inline-flex;
 			align-items: center;
 			gap: calc(var(--default-grid-baseline) / 2);
