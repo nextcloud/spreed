@@ -277,6 +277,8 @@ class MessageSyncService {
 		if ($sharedObject !== null) {
 			$comment->setVerb(ChatManager::VERB_OBJECT_SHARED);
 			$comment->setMessage($sharedObject);
+			// Replaces the status of an edit that was decrypted first, its text is replaced as well
+			$comment->setMetaData(array_merge($comment->getMetaData() ?? [], [Message::METADATA_MATRIX_AUTHENTICATED => $event->authenticated]));
 			$this->commentsManager->save($comment);
 			$data = json_decode($sharedObject, true, flags: JSON_THROW_ON_ERROR);
 			$this->attachmentService->createAttachmentEntry($room, $comment, $data['message'], $data['parameters']);
@@ -444,6 +446,7 @@ class MessageSyncService {
 		}
 		$participant = $this->getActor($room, $actorType, $actorId);
 		$metaData = $comment->getMetaData() ?? [];
+		$authenticated = $metaData[Message::METADATA_MATRIX_AUTHENTICATED] ?? null;
 		$lastEdited = $metaData[Message::METADATA_LAST_EDITED_TIME] ?? null;
 		if (is_int($lastEdited) && $lastEdited > $this->getDateTime($event)->getTimestamp()) {
 			// An edit whose key arrived late must not overwrite a newer edit
@@ -458,15 +461,22 @@ class MessageSyncService {
 			if ($message === '' || !is_array($shared) || ($shared['message'] ?? null) !== 'file_shared') {
 				return null;
 			}
+			if ($authenticated !== null) {
+				// The file is still the one of the original message
+				$authenticated = $authenticated && $event->authenticated;
+			}
 		} else {
 			$message = $this->convertMessage($replacement, [], []);
 			if (trim($message) === '') {
 				return null;
 			}
+			if ($authenticated !== null || $event->megolmSession !== null || $target->getMegolmSession() !== null) {
+				// The whole text is from the edit, also when the original message still waits for its key
+				$authenticated = $event->authenticated;
+			}
 		}
-		if (($metaData[Message::METADATA_MATRIX_AUTHENTICATED] ?? false) && !$event->authenticated) {
-			// The new text is not confirmed to be from the sender, e.g. a plaintext edit of an encrypted message
-			$metaData[Message::METADATA_MATRIX_AUTHENTICATED] = false;
+		if ($authenticated !== null) {
+			$metaData[Message::METADATA_MATRIX_AUTHENTICATED] = $authenticated;
 			$comment->setMetaData($metaData);
 		}
 		return $this->chatManager->editMessage($room, $comment, $participant, $this->getDateTime($event), mb_substr($message, 0, ChatManager::MAX_CHAT_LENGTH), $this->getPostedAt($matrixRoom, $event));

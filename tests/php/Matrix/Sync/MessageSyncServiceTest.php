@@ -640,33 +640,49 @@ class MessageSyncServiceTest extends TestCase {
 
 	public static function dataAuthenticityOfEditedMessage(): array {
 		return [
-			'plaintext edit' => [true, null, false],
-			'edit with a forwarded or backed up key' => [true, false, false],
-			'authenticated edit' => [true, true, null],
-			'authenticated edit of an unauthenticated message' => [false, true, null],
-			'plaintext message' => [null, true, null],
+			'plaintext edit' => [true, true, null, false],
+			'edit with a forwarded or backed up key' => [true, true, false, false],
+			'authenticated edit' => [true, true, true, true],
+			'authenticated edit of an unauthenticated message' => [true, false, true, true],
+			'authenticated edit before the key of the message' => [true, null, true, true],
+			'unauthenticated edit before the key of the message' => [true, null, false, false],
+			'plaintext edit before the key of the message' => [true, null, null, false],
+			'encrypted edit of a plaintext message' => [false, null, false, false],
+			'plaintext edit after an authenticated edit of a plaintext message' => [false, true, null, false],
+			'plaintext edit of a plaintext message' => [false, null, null, null],
 		];
 	}
 
 	/**
-	 * @param ?bool $message Whether the message is authenticated, null when it was not encrypted
+	 * @param ?bool $message Status of the message before the edit, null when it has none
 	 * @param ?bool $edit Whether the edit is authenticated, null when it was not encrypted
-	 * @param ?bool $expected New status of the message, null when it does not change
+	 * @param ?bool $expected Status of the message after the edit, null when it has none
 	 */
 	#[DataProvider('dataAuthenticityOfEditedMessage')]
-	public function testAuthenticityOfEditedMessage(?bool $message, ?bool $edit, ?bool $expected): void {
-		$this->assertAuthenticityOfEdit($this->comment(11), $message, $edit, $expected);
+	public function testAuthenticityOfEditedMessage(bool $encrypted, ?bool $message, ?bool $edit, ?bool $expected): void {
+		$this->assertAuthenticityOfEdit($this->comment(11), $encrypted, $message, $edit, $expected);
 	}
 
-	#[DataProvider('dataAuthenticityOfEditedMessage')]
-	public function testAuthenticityOfEditedCaption(?bool $message, ?bool $edit, ?bool $expected): void {
+	public static function dataAuthenticityOfEditedCaption(): array {
+		return [
+			'plaintext edit' => [true, true, null, false],
+			'edit with a forwarded or backed up key' => [true, true, false, false],
+			'authenticated edit' => [true, true, true, true],
+			'authenticated edit of an unauthenticated file' => [true, false, true, false],
+			'authenticated edit of a plaintext file' => [false, null, true, null],
+		];
+	}
+
+	#[DataProvider('dataAuthenticityOfEditedCaption')]
+	public function testAuthenticityOfEditedCaption(bool $encrypted, ?bool $message, ?bool $edit, ?bool $expected): void {
 		$shared = $this->comment(11, ChatManager::VERB_OBJECT_SHARED, message: json_encode(['message' => 'file_shared', 'parameters' => []], JSON_THROW_ON_ERROR));
-		$this->assertAuthenticityOfEdit($shared, $message, $edit, $expected, ['msgtype' => 'm.image', 'filename' => 'cat.jpg', 'body' => 'Fixed']);
+		$this->assertAuthenticityOfEdit($shared, $encrypted, $message, $edit, $expected, ['msgtype' => 'm.image', 'filename' => 'cat.jpg', 'body' => 'Fixed']);
 	}
 
-	private function assertAuthenticityOfEdit(IComment&MockObject $original, ?bool $message, ?bool $edit, ?bool $expected, array $newContent = ['msgtype' => 'm.text', 'body' => 'Fixed']): void {
+	private function assertAuthenticityOfEdit(IComment&MockObject $original, bool $encrypted, ?bool $message, ?bool $edit, ?bool $expected, array $newContent = ['msgtype' => 'm.text', 'body' => 'Fixed']): void {
 		$this->mapped('$original', 11);
-		$original->method('getMetaData')->willReturn($message === null ? [] : [Message::METADATA_SILENT => true, Message::METADATA_MATRIX_AUTHENTICATED => $message]);
+		$this->eventMaps['$original']->setMegolmSession($encrypted ? 'original' : null);
+		$original->method('getMetaData')->willReturn([Message::METADATA_SILENT => true] + ($message === null ? [] : [Message::METADATA_MATRIX_AUTHENTICATED => $message]));
 		$original->expects($expected === null ? self::never() : self::once())
 			->method('setMetaData')
 			->with([Message::METADATA_SILENT => true, Message::METADATA_MATRIX_AUTHENTICATED => $expected]);
@@ -678,6 +694,20 @@ class MessageSyncServiceTest extends TestCase {
 		$event = self::event('$edit', 'm.room.message', $content);
 
 		$this->apply([$edit === null ? $event : $event->withDecryptedContent('m.room.message', $content, 'session', 7, 'senderkey', $edit)]);
+	}
+
+	public function testDecryptedAttachmentReplacesTheAuthenticityOfAnEarlierEdit(): void {
+		$placeholder = $this->comment(11);
+		$placeholder->method('getMetaData')->willReturn([Message::METADATA_LAST_EDITED_TIME => 1791460801, Message::METADATA_MATRIX_AUTHENTICATED => true]);
+		$this->mapped('$image', 11);
+		$this->mediaService->method('store')->willReturn($this->storedFile(42, 'image/jpeg'));
+		$placeholder->expects(self::once())
+			->method('setMetaData')
+			->with([Message::METADATA_LAST_EDITED_TIME => 1791460801, Message::METADATA_MATRIX_AUTHENTICATED => false]);
+		$this->commentsManager->expects(self::once())->method('save')->with($placeholder);
+		$event = self::event('$image', 'm.room.encrypted', [])->withDecryptedContent('m.room.message', ['msgtype' => 'm.image', 'body' => 'cat.jpg', 'url' => 'mxc://example.org/cat'], 'session', 7, 'senderkey', false);
+
+		$this->service->applyDecrypted($this->room, $this->matrixRoom, $this->eventMaps['$image'], $event, [], []);
 	}
 
 	#[DataProvider('dataPostedAt')]
