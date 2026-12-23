@@ -16,6 +16,7 @@ use OCA\Talk\Config;
 use OCA\Talk\Events\MessageParseEvent;
 use OCA\Talk\Events\OverwritePublicSharePropertiesEvent;
 use OCA\Talk\Exceptions\ParticipantNotFoundException;
+use OCA\Talk\Matrix\Model\MatrixMemberMapper;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Model\Message;
 use OCA\Talk\Participant;
@@ -85,6 +86,7 @@ class SystemMessage implements IEventListener {
 		private readonly FilesMetadataCache $metadataCache,
 		private readonly Authenticator $federationAuthenticator,
 		private readonly IEventDispatcher $dispatcher,
+		private readonly MatrixMemberMapper $matrixMemberMapper,
 	) {
 	}
 
@@ -1191,7 +1193,7 @@ class SystemMessage implements IEventListener {
 				$participant = $this->participantService->getParticipantByActor($room, Attendee::ACTOR_MATRIX, $mxid);
 				$this->guestNames[$key] = $participant->getAttendee()->getDisplayName() ?: $mxid;
 			} catch (ParticipantNotFoundException) {
-				$this->guestNames[$key] = $mxid;
+				$this->guestNames[$key] = $this->matrixMemberMapper->getDisplayName($room->getObjectId(), $mxid) ?? $mxid;
 			}
 		}
 

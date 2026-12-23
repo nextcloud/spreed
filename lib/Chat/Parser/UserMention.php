@@ -12,6 +12,7 @@ use OCA\Circles\CirclesManager;
 use OCA\Talk\Chat\ChatManager;
 use OCA\Talk\Events\MessageParseEvent;
 use OCA\Talk\Exceptions\ParticipantNotFoundException;
+use OCA\Talk\Matrix\Model\MatrixMemberMapper;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Model\Message;
 use OCA\Talk\Room;
@@ -47,6 +48,7 @@ class UserMention implements IEventListener {
 		private readonly ICloudIdManager $cloudIdManager,
 		private readonly ParticipantService $participantService,
 		private readonly IL10N $l,
+		private readonly MatrixMemberMapper $matrixMemberMapper,
 	) {
 	}
 
@@ -216,7 +218,7 @@ class UserMention implements IEventListener {
 					$participant = $this->participantService->getParticipantByActor($chatMessage->getRoom(), Attendee::ACTOR_MATRIX, $mention['id']);
 					$displayName = $participant->getAttendee()->getDisplayName() ?: $mention['id'];
 				} catch (ParticipantNotFoundException) {
-					$displayName = $mention['id'];
+					$displayName = $this->matrixMemberMapper->getDisplayName($chatMessage->getRoom()->getObjectId(), $mention['id']) ?? $mention['id'];
 				}
 
 				$messageParameters[$mentionParameterId] = [

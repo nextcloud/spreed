@@ -10,6 +10,7 @@ namespace OCA\Talk\Chat;
 
 use OCA\Talk\Events\MessageParseEvent;
 use OCA\Talk\Exceptions\ParticipantNotFoundException;
+use OCA\Talk\Matrix\Model\MatrixMemberMapper;
 use OCA\Talk\MatterbridgeManager;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Model\Message;
@@ -40,6 +41,7 @@ class MessageParser {
 		private readonly IUserManager $userManager,
 		private readonly ParticipantService $participantService,
 		private readonly BotService $botService,
+		private readonly MatrixMemberMapper $matrixMemberMapper,
 	) {
 	}
 
@@ -218,13 +220,14 @@ class MessageParser {
 				}
 			}
 		} elseif ($actorType === Attendee::ACTOR_MATRIX) {
-			$cacheKey = $actorType . '/' . $actorId;
+			// Names are set per Matrix room
+			$cacheKey = $message->getRoom()->getId() . '/' . $actorType . '/' . $actorId;
 			if (!isset($this->guestNames[$cacheKey])) {
-				$displayName = $actorId;
 				try {
 					$participant = $this->participantService->getParticipantByActor($message->getRoom(), $actorType, $actorId);
 					$displayName = $participant->getAttendee()->getDisplayName() ?: $actorId;
 				} catch (ParticipantNotFoundException) {
+					$displayName = $this->matrixMemberMapper->getDisplayName($message->getRoom()->getObjectId(), $actorId) ?? $actorId;
 				}
 				$this->guestNames[$cacheKey] = $displayName;
 			}

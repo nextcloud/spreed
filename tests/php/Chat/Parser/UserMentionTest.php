@@ -10,6 +10,7 @@ namespace OCA\Talk\Tests\php\Chat\Parser;
 
 use OCA\Talk\Chat\Parser\UserMention;
 use OCA\Talk\Exceptions\ParticipantNotFoundException;
+use OCA\Talk\Matrix\Model\MatrixMemberMapper;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Model\Message;
 use OCA\Talk\Participant;
@@ -37,6 +38,7 @@ class UserMentionTest extends TestCase {
 	protected ICloudIdManager&MockObject $cloudIdManager;
 	protected ParticipantService&MockObject $participantService;
 	protected IL10N&MockObject $l;
+	protected MatrixMemberMapper&MockObject $matrixMemberMapper;
 
 	protected ?UserMention $parser = null;
 
@@ -50,6 +52,7 @@ class UserMentionTest extends TestCase {
 		$this->avatarService = $this->createMock(AvatarService::class);
 		$this->cloudIdManager = $this->createMock(ICloudIdManager::class);
 		$this->participantService = $this->createMock(ParticipantService::class);
+		$this->matrixMemberMapper = $this->createMock(MatrixMemberMapper::class);
 		$this->l = $this->createMock(IL10N::class);
 
 		$this->parser = new UserMention(
@@ -61,6 +64,7 @@ class UserMentionTest extends TestCase {
 			$this->cloudIdManager,
 			$this->participantService,
 			$this->l,
+			$this->matrixMemberMapper,
 		);
 	}
 
@@ -486,10 +490,13 @@ class UserMentionTest extends TestCase {
 		$comment = $this->newComment([
 			['type' => 'matrix', 'id' => '@bob:example.org'],
 			['type' => 'matrix', 'id' => '@carol:example.org'],
+			['type' => 'matrix', 'id' => '@al:example.org'],
 		]);
 		$room = $this->createStub(Room::class);
+		$room->method('getObjectId')->willReturn('100');
+		$this->matrixMemberMapper->method('getDisplayName')->willReturnMap([['100', '@al:example.org', 'Al']]);
 		$chatMessage = new Message($room, $this->createStub(Participant::class), $comment, $this->createStub(IL10N::class));
-		$chatMessage->setMessage('Mention to @"matrix/@bob:example.org" and @"matrix/@carol:example.org"', []);
+		$chatMessage->setMessage('Mention to @"matrix/@bob:example.org" and @"matrix/@carol:example.org" and @"matrix/@al:example.org"', []);
 		$bob = $this->createMock(Participant::class);
 		$bob->method('getAttendee')->willReturn(Attendee::fromRow(['actor_type' => Attendee::ACTOR_MATRIX, 'actor_id' => '@bob:example.org', 'display_name' => 'Bob']));
 		$this->participantService->method('getParticipantByActor')
@@ -498,10 +505,11 @@ class UserMentionTest extends TestCase {
 		self::invokePrivate($this->parser, 'parseMessage', [$chatMessage]);
 
 		// Longer mentions are replaced first
-		$this->assertEquals('Mention to {mention-matrix2} and {mention-matrix1}', $chatMessage->getMessage());
+		$this->assertEquals('Mention to {mention-matrix2} and {mention-matrix1} and {mention-matrix3}', $chatMessage->getMessage());
 		$this->assertEquals([
 			'mention-matrix1' => ['type' => 'matrix', 'id' => '@carol:example.org', 'name' => '@carol:example.org', 'mention-id' => 'matrix/@carol:example.org'],
 			'mention-matrix2' => ['type' => 'matrix', 'id' => '@bob:example.org', 'name' => 'Bob', 'mention-id' => 'matrix/@bob:example.org'],
+			'mention-matrix3' => ['type' => 'matrix', 'id' => '@al:example.org', 'name' => 'Al', 'mention-id' => 'matrix/@al:example.org'],
 		], $chatMessage->getMessageParameters());
 	}
 

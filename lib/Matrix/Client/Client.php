@@ -382,23 +382,49 @@ class Client {
 	 *                      sync position. Without it the homeserver starts at the newest
 	 *                      event, or at the first event visible to the user when paging forwards.
 	 * @param bool $forwards Whether newer events are loaded instead of older ones
-	 * @return array{events: list<Event>, end: ?string} end is null when the start of the room,
-	 *                                                  or the newest event when paging forwards, was reached
+	 * @return array{events: list<Event>, end: ?string, names: array<string, string>} end is null when the start of the room,
+	 *                                                                                or the newest event when paging forwards, was reached.
+	 *                                                                                names has the display names of the senders, also of those who left
 	 * @throws MatrixException
+	 * @throws \JsonException
 	 */
 	public function getMessages(string $roomId, ?string $from, int $limit, bool $forwards = false): array {
 		$response = $this->transport->get(self::PREFIX . '/rooms/' . rawurlencode($roomId) . '/messages', [
 			'from' => $from,
 			'dir' => $forwards ? 'f' : 'b', // forwards, backwards
 			'limit' => $limit,
+			// Also returns the memberships of the senders at the first event of the page
+			'filter' => json_encode(['lazy_load_members' => true], JSON_THROW_ON_ERROR),
 		]);
-		$events = [];
-		foreach (is_array($response['chunk'] ?? null) ? $response['chunk'] : [] as $event) {
-			if (is_array($event)) {
-				$events[] = Event::fromArray($event);
+		$chunk = array_values(array_filter(is_array($response['chunk'] ?? null) ? $response['chunk'] : [], is_array(...)));
+		$state = array_filter(is_array($response['state'] ?? null) ? $response['state'] : [], is_array(...));
+		return [
+			'events' => array_map(Event::fromArray(...), $chunk),
+			'end' => is_string($response['end'] ?? null) ? $response['end'] : null,
+			'names' => self::getSenderNames([...$state, ...($forwards ? $chunk : array_reverse($chunk))]),
+		];
+	}
+
+	/**
+	 * Latest display names of the users who sent anything else than memberships
+	 *
+	 * @param list<array<array-key, mixed>> $events Raw events, oldest first
+	 * @return array<string, string> Indexed by Matrix user id
+	 */
+	private static function getSenderNames(array $events): array {
+		$names = $senders = [];
+		foreach ($events as $event) {
+			if (($event['type'] ?? null) !== 'm.room.member') {
+				$senders[(string)($event['sender'] ?? '')] = true;
+				continue;
+			}
+			// Mostly only the previous membership has the name when somebody left or was removed
+			$name = $event['content']['displayname'] ?? $event['unsigned']['prev_content']['displayname'] ?? null;
+			if (is_string($name) && trim($name) !== '') {
+				$names[(string)($event['state_key'] ?? '')] = $name;
 			}
 		}
-		return ['events' => $events, 'end' => is_string($response['end'] ?? null) ? $response['end'] : null];
+		return array_intersect_key($names, $senders);
 	}
 
 	/**

@@ -89,8 +89,13 @@ final class RoomState {
 				break;
 			case 'm.room.member':
 				$member = Member::fromEvent($event);
-				if ($member->membership === Member::LEAVE && !isset($this->members[$member->userId])) {
+				$known = $this->members[$member->userId] ?? null;
+				if ($member->membership === Member::LEAVE && $known === null) {
 					break;
+				}
+				if (!$member->isJoined() && $member->displayName === null) {
+					// Mostly left out when somebody leaves or is removed, their messages still need it
+					$member = new Member($member->userId, $member->membership, $known?->displayName, $member->avatarUrl);
 				}
 				$this->members[$member->userId] = $member;
 				break;
