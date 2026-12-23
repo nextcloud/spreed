@@ -9,7 +9,7 @@ import type {
 } from '../types/index.ts'
 
 import axios from '@nextcloud/axios'
-import { confirmPassword } from '@nextcloud/password-confirmation'
+import { confirmPassword, withStrictPasswordConfirmation } from '@nextcloud/password-confirmation'
 import { generateOcsUrl } from '@nextcloud/router'
 
 /**
@@ -26,6 +26,16 @@ async function setAppConfig(appId: string, configKey: string, value: string): Ap
 	} as AppConfigSetValueParams)
 }
 
+/**
+ * Download (if needed) and enable an app
+ *
+ * @param appId - app id
+ */
+async function enableApp(appId: string) {
+	return withStrictPasswordConfirmation((axios) => axios.post(generateOcsUrl('apps/appstore/api/v1/apps/enable'), { appId }))
+}
+
 export {
+	enableApp,
 	setAppConfig,
 }
