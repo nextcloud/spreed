@@ -1056,6 +1056,7 @@ OC.L10N.register(
     "Updating permissions" : "Актуализират се права",
     "There is no poll drafts yet saved for this conversation" : "Все още няма запаметени чернови на анкети за този разговор",
     "Create poll" : "Създаване на анкета",
+    "Always" : "Винаги",
     "Question" : "Въпрос",
     "Ask a question" : "Задаване на въпрос",
     "Answers" : "Отговори",
