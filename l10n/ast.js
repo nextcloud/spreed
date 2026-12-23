@@ -767,6 +767,7 @@ OC.L10N.register(
     "Update permissions" : "Anovar los permisos",
     "Updating permissions" : "Anovando los permisos",
     "Create poll" : "Crear una encuesta",
+    "Always" : "Siempres",
     "Question" : "Entruga",
     "Ask a question" : "Entrugar",
     "Answers" : "Rempuestes",
