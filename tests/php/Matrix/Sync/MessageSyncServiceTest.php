@@ -33,6 +33,7 @@ use OCP\Comments\ICommentsManager;
 use OCP\Comments\NotFoundException;
 use OCP\Files\File;
 use OCP\IL10N;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
 use Test\TestCase;
@@ -556,6 +557,29 @@ class MessageSyncServiceTest extends TestCase {
 			'm.new_content' => ['msgtype' => 'm.text', 'body' => 'Fixed typo', 'format' => 'org.matrix.custom.html', 'formatted_body' => 'Fixed <b>typo</b>'],
 			'm.relates_to' => ['rel_type' => 'm.replace', 'event_id' => '$original'],
 		])]));
+	}
+
+	public static function dataEncryptedMessage(): array {
+		return [
+			'decrypted' => ['m.room.message', 'session', ChatManager::VERB_MESSAGE],
+			'waiting for its key' => ['m.room.encrypted', 'session', ChatManager::VERB_MESSAGE],
+			'sent from Talk' => ['m.room.encrypted', null, ChatManager::VERB_MESSAGE],
+			'file' => ['m.room.message', 'session', ChatManager::VERB_OBJECT_SHARED],
+		];
+	}
+
+	#[DataProvider('dataEncryptedMessage')]
+	public function testPlaintextEditOfEncryptedMessageIsIgnored(string $type, ?string $megolmSession, string $verb): void {
+		$original = $this->comment(11, $verb, message: json_encode(['message' => 'file_shared', 'parameters' => []], JSON_THROW_ON_ERROR));
+		$this->mapped('$original', 11, type: $type);
+		$this->eventMaps['$original']->setMegolmSession($megolmSession);
+		$original->expects(self::never())->method('setMetaData');
+		$this->chatManager->expects(self::never())->method('editMessage');
+
+		$this->apply([self::event('$edit', 'm.room.message', [
+			'm.new_content' => ['msgtype' => 'm.image', 'filename' => 'cat.jpg', 'body' => 'Forged'],
+			'm.relates_to' => ['rel_type' => 'm.replace', 'event_id' => '$original'],
+		])]);
 	}
 
 	public function testOlderEditDecryptedLateIsIgnored(): void {
