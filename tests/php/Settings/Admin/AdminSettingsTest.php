@@ -133,6 +133,35 @@ class AdminSettingsTest extends TestCase {
 		$this->assertCount(0, $form->getParams());
 	}
 
+	public function testInitMatterbridgeWithoutProcOpen(): void {
+		$this->matterbridgeManager->expects($this->once())
+			->method('isProcOpenAvailable')
+			->willReturn(false);
+		$this->matterbridgeManager->expects($this->never())
+			->method('getCurrentVersionFromBinary');
+		$this->serverConfig->expects($this->once())
+			->method('getAppValue')
+			->with('spreed', 'enable_matterbridge', '0')
+			->willReturn('0');
+
+		$i = 0;
+		$expectedCalls = [
+			['matterbridge_error', 'proc_open'],
+			['matterbridge_version', ''],
+			['matterbridge_enable', false],
+		];
+		$this->initialState->expects($this->exactly(3))
+			->method('provideInitialState')
+			->willReturnCallback(function () use ($expectedCalls, &$i): void {
+				$this->assertArrayHasKey($i, $expectedCalls);
+				$this->assertSame($expectedCalls[$i], func_get_args());
+				$i++;
+			});
+
+		$admin = $this->getAdminSettings();
+		self::invokePrivate($admin, 'initMatterbridge');
+	}
+
 	public function testInitStunServers(): void {
 		$this->talkConfig->expects($this->once())
 			->method('getStunServers')
