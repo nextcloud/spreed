@@ -304,7 +304,8 @@ class MessageSyncService {
 		}
 		// An edit, so open chats update the message and mentions notify. Dated like the
 		// message itself, so any real edit of it is newer and still applied.
-		$this->chatManager->editMessage($room, $comment, $participant, $this->getDateTime($event), $message, $this->getPostedAt($matrixRoom, $event));
+		$systemMessage = $this->chatManager->editMessage($room, $comment, $participant, $this->getDateTime($event), $message);
+		$this->dateLikeEvent($matrixRoom, $event, $systemMessage);
 	}
 
 	/**
@@ -320,7 +321,8 @@ class MessageSyncService {
 			return;
 		}
 		// Deleted like a message, so open chats remove it
-		$this->chatManager->deleteMessage($room, $comment, $participant, $this->getDateTime($event), $this->getPostedAt($matrixRoom, $event));
+		$systemMessage = $this->chatManager->deleteMessage($room, $comment, $participant, $this->getDateTime($event));
+		$this->dateLikeEvent($matrixRoom, $event, $systemMessage);
 	}
 
 	/**
@@ -479,7 +481,8 @@ class MessageSyncService {
 			$metaData[Message::METADATA_MATRIX_AUTHENTICATED] = $authenticated;
 			$comment->setMetaData($metaData);
 		}
-		return $this->chatManager->editMessage($room, $comment, $participant, $this->getDateTime($event), mb_substr($message, 0, ChatManager::MAX_CHAT_LENGTH), $this->getPostedAt($matrixRoom, $event));
+		$systemMessage = $this->chatManager->editMessage($room, $comment, $participant, $this->getDateTime($event), mb_substr($message, 0, ChatManager::MAX_CHAT_LENGTH));
+		return $this->dateLikeEvent($matrixRoom, $event, $systemMessage);
 	}
 
 	/**
@@ -494,7 +497,7 @@ class MessageSyncService {
 		}
 
 		try {
-			return $this->reactionManager->addReactionMessage(
+			$comment = $this->reactionManager->addReactionMessage(
 				$room,
 				$actorType,
 				$actorId,
@@ -506,11 +509,11 @@ class MessageSyncService {
 				),
 				$target->getCommentId(),
 				$reaction,
-				$this->getPostedAt($matrixRoom, $event),
 			);
 		} catch (ReactionAlreadyExistsException) {
 			return null;
 		}
+		return $this->dateLikeEvent($matrixRoom, $event, $comment);
 	}
 
 	/**
@@ -544,7 +547,7 @@ class MessageSyncService {
 				$comment->getMessage(),
 				$actorType,
 				$actorId,
-				$this->getPostedAt($matrixRoom, $event),
+				$matrixRoom->getHistoryState() === MatrixRoom::HISTORY_COMPLETE ? null : $this->getDateTime($event),
 			);
 			return null;
 		}
@@ -552,7 +555,8 @@ class MessageSyncService {
 		if (!in_array($comment->getVerb(), [ChatManager::VERB_MESSAGE, ChatManager::VERB_OBJECT_SHARED], true)) {
 			return null;
 		}
-		return $this->chatManager->deleteMessage($room, $comment, $this->getActor($room, $actorType, $actorId), $this->getDateTime($event), $this->getPostedAt($matrixRoom, $event));
+		$systemMessage = $this->chatManager->deleteMessage($room, $comment, $this->getActor($room, $actorType, $actorId), $this->getDateTime($event));
+		return $this->dateLikeEvent($matrixRoom, $event, $systemMessage);
 	}
 
 	/**
@@ -687,15 +691,17 @@ class MessageSyncService {
 	}
 
 	/**
-	 * Time of reactions and of the system messages of edits and deletions. Open chats
-	 * only get messages newer than the ones they have, so live changes are dated now.
-	 * While the history is loaded they are dated like the event, paging through the
-	 * chat goes by time and would stop at a message newer than the ones after it.
+	 * Reactions and the system messages of edits and deletions are dated now, as open
+	 * chats only get messages newer than the ones they have. While the history is
+	 * loaded they are dated like the event instead, paging through the chat goes by
+	 * time and would stop at a message newer than the ones after it.
 	 */
-	protected function getPostedAt(MatrixRoom $matrixRoom, Event $event): \DateTime {
-		return $matrixRoom->getHistoryState() === MatrixRoom::HISTORY_COMPLETE
-			? $this->timeFactory->getDateTime()
-			: $this->getDateTime($event);
+	protected function dateLikeEvent(MatrixRoom $matrixRoom, Event $event, IComment $comment): IComment {
+		if ($matrixRoom->getHistoryState() !== MatrixRoom::HISTORY_COMPLETE) {
+			$comment->setCreationDateTime($this->getDateTime($event));
+			$this->commentsManager->save($comment);
+		}
+		return $comment;
 	}
 
 	protected function getDateTime(Event $event): \DateTime {

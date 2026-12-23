@@ -669,11 +669,10 @@ class ChatManager {
 	 * @param IComment $comment
 	 * @param Participant $participant
 	 * @param \DateTime $deletionTime
-	 * @param ?\DateTime $systemMessageTime Time of the system message that updates open chats, the deletion time by default
 	 * @return IComment
 	 * @throws ShareNotFound
 	 */
-	public function deleteMessage(Room $chat, IComment $comment, Participant $participant, \DateTime $deletionTime, ?\DateTime $systemMessageTime = null): IComment {
+	public function deleteMessage(Room $chat, IComment $comment, Participant $participant, \DateTime $deletionTime): IComment {
 		if ($comment->getVerb() === self::VERB_OBJECT_SHARED) {
 			$messageData = json_decode($comment->getMessage(), true);
 			$this->unshareFileOnMessageDelete($chat, $participant, $comment, $messageData);
@@ -724,7 +723,7 @@ class ChatManager {
 			$participant->getAttendee()->getActorType(),
 			$participant->getAttendee()->getActorId(),
 			json_encode(['message' => 'message_deleted', 'parameters' => ['message' => $comment->getId()]]),
-			$systemMessageTime ?? $deletionTime,
+			$this->timeFactory->getDateTime(),
 			false,
 			null,
 			$comment,
@@ -761,12 +760,11 @@ class ChatManager {
 	 * @param Participant $participant
 	 * @param \DateTime $editTime
 	 * @param string $message
-	 * @param ?\DateTime $systemMessageTime Time of the system message that updates open chats, the edit time by default
 	 * @return IComment
 	 * @throws MessageTooLongException
 	 * @throws \InvalidArgumentException When the message is empty or the shared object is not a file share with caption
 	 */
-	public function editMessage(Room $chat, IComment $comment, Participant $participant, \DateTime $editTime, string $message, ?\DateTime $systemMessageTime = null): IComment {
+	public function editMessage(Room $chat, IComment $comment, Participant $participant, \DateTime $editTime, string $message): IComment {
 		if (trim($message) === '') {
 			throw new \InvalidArgumentException('message');
 		}
@@ -844,7 +842,7 @@ class ChatManager {
 			$participant->getAttendee()->getActorType(),
 			$participant->getAttendee()->getActorId(),
 			json_encode(['message' => 'message_edited', 'parameters' => ['message' => $comment->getId()]]),
-			$systemMessageTime ?? $editTime,
+			$this->timeFactory->getDateTime(),
 			false,
 			null,
 			$comment,

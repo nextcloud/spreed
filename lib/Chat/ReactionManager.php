@@ -44,13 +44,12 @@ class ReactionManager {
 	/**
 	 * Add reaction
 	 *
-	 * @param ?\DateTime $creationTime When the reaction was added, now by default
 	 * @throws NotFoundException
 	 * @throws ReactionAlreadyExistsException
 	 * @throws ReactionNotSupportedException
 	 * @throws ReactionOutOfContextException
 	 */
-	public function addReactionMessage(Room $chat, string $actorType, string $actorId, string $actorDisplayName, int $messageId, string $reaction, ?\DateTime $creationTime = null): IComment {
+	public function addReactionMessage(Room $chat, string $actorType, string $actorId, string $actorDisplayName, int $messageId, string $reaction): IComment {
 		$parentMessage = $this->getCommentToReact($chat, (string)$messageId);
 		try {
 			// Check if the user already reacted with the same reaction
@@ -75,9 +74,6 @@ class ReactionManager {
 		$comment->setMessage($reaction);
 		$comment->setVerb(ChatManager::VERB_REACTION);
 		$comment->setExpireDate($parentMessage->getExpireDate());
-		if ($creationTime !== null) {
-			$comment->setCreationDateTime($creationTime);
-		}
 
 		$event = new BeforeReactionAddedEvent($chat, $parentMessage, $actorType, $actorId, $actorDisplayName, $reaction);
 		$this->dispatcher->dispatchTyped($event);

@@ -34,7 +34,6 @@ use OCP\Comments\NotFoundException;
 use OCP\Files\File;
 use OCP\IL10N;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Constraint\Callback;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
 use Test\TestCase;
@@ -353,7 +352,7 @@ class MessageSyncServiceTest extends TestCase {
 		$eventMap->setCiphertext('{}');
 		$this->reactionManager->expects(self::once())
 			->method('addReactionMessage')
-			->with($this->room, Attendee::ACTOR_MATRIX, '@bob:example.org', 'Bob', 11, '👍', $this->postedAt(false))
+			->with($this->room, Attendee::ACTOR_MATRIX, '@bob:example.org', 'Bob', 11, '👍')
 			->willReturn($this->comment(12, ChatManager::VERB_REACTION));
 		$event = self::event('$reaction', 'm.room.encrypted', ['m.relates_to' => ['rel_type' => 'm.annotation', 'event_id' => '$parent', 'key' => '👍']])
 			->withDecryptedContent('m.reaction', [], 'session', 7, 'senderkey', true);
@@ -373,7 +372,7 @@ class MessageSyncServiceTest extends TestCase {
 		$eventMap->setCiphertext('{}');
 		$this->chatManager->expects(self::once())
 			->method('editMessage')
-			->with($this->room, $original, self::anything(), self::equalTo(new \DateTime('@1791460800')), 'Fixed typo', $this->postedAt(false))
+			->with($this->room, $original, self::anything(), self::equalTo(new \DateTime('@1791460800')), 'Fixed typo')
 			->willReturn($this->comment(12, ChatManager::VERB_SYSTEM));
 		$this->chatManager->expects(self::never())->method('sendMessage');
 		$event = self::event('$edit', 'm.room.encrypted', ['m.relates_to' => ['rel_type' => 'm.replace', 'event_id' => '$original']])
@@ -608,8 +607,14 @@ class MessageSyncServiceTest extends TestCase {
 		])]));
 	}
 
-	private function postedAt(bool $likeEvent): Callback {
-		return self::callback(static fn (\DateTime $time): bool => $likeEvent ? $time->getTimestamp() === 1791460800 : abs($time->getTimestamp() - time()) < 60);
+	/**
+	 * @return IComment&MockObject The message that is added, it keeps the current time unless it is dated like the event
+	 */
+	private function addedComment(bool $likeEvent, string $verb = ChatManager::VERB_SYSTEM): IComment&MockObject {
+		$comment = $this->comment(12, $verb);
+		$comment->expects($likeEvent ? self::once() : self::never())->method('setCreationDateTime')->with(self::equalTo(new \DateTime('@1791460800')));
+		$this->commentsManager->expects($likeEvent ? self::once() : self::never())->method('save')->with($comment);
+		return $comment;
 	}
 
 	public static function dataPostedAt(): array {
@@ -627,8 +632,8 @@ class MessageSyncServiceTest extends TestCase {
 		$this->mapped('$original', 11);
 		$this->chatManager->expects(self::once())
 			->method('editMessage')
-			->with($this->room, $original, self::anything(), self::equalTo(new \DateTime('@1791460800')), 'Fixed', $this->postedAt($likeEvent))
-			->willReturn($this->comment(12, ChatManager::VERB_SYSTEM));
+			->with($this->room, $original, self::anything(), self::equalTo(new \DateTime('@1791460800')), 'Fixed')
+			->willReturn($this->addedComment($likeEvent));
 
 		$this->apply([self::event('$edit', 'm.room.message', [
 			'msgtype' => 'm.text',
@@ -717,8 +722,8 @@ class MessageSyncServiceTest extends TestCase {
 		$this->mapped('$original', 11);
 		$this->chatManager->expects(self::once())
 			->method('deleteMessage')
-			->with($this->room, $original, self::anything(), self::equalTo(new \DateTime('@1791460800')), $this->postedAt($likeEvent))
-			->willReturn($this->comment(12, ChatManager::VERB_SYSTEM));
+			->with($this->room, $original, self::anything(), self::equalTo(new \DateTime('@1791460800')))
+			->willReturn($this->addedComment($likeEvent));
 
 		$this->apply([self::event('$redaction', 'm.room.redaction', [], '@bob:example.org', '$original')]);
 	}
@@ -730,7 +735,8 @@ class MessageSyncServiceTest extends TestCase {
 		$this->mapped('$secret', 11);
 		$this->chatManager->expects(self::once())
 			->method('editMessage')
-			->with($this->room, $placeholder, self::anything(), self::equalTo(new \DateTime('@1791460800')), 'Secret', $this->postedAt($likeEvent));
+			->with($this->room, $placeholder, self::anything(), self::equalTo(new \DateTime('@1791460800')), 'Secret')
+			->willReturn($this->addedComment($likeEvent));
 		$event = self::event('$secret', 'm.room.encrypted', [])->withDecryptedContent('m.room.message', ['msgtype' => 'm.text', 'body' => 'Secret'], 'session', 7, 'senderkey', true);
 
 		$this->service->applyDecrypted($this->room, $this->matrixRoom, $this->eventMaps['$secret'], $event, [], []);
@@ -745,11 +751,11 @@ class MessageSyncServiceTest extends TestCase {
 		$this->mapped('$old', 13, '@bob:example.org', 'm.reaction');
 		$this->reactionManager->expects(self::once())
 			->method('addReactionMessage')
-			->with($this->room, Attendee::ACTOR_MATRIX, '@bob:example.org', 'Bob', 11, '👍', $this->postedAt($likeEvent))
-			->willReturn($this->comment(12, ChatManager::VERB_REACTION));
+			->with($this->room, Attendee::ACTOR_MATRIX, '@bob:example.org', 'Bob', 11, '👍')
+			->willReturn($this->addedComment($likeEvent, ChatManager::VERB_REACTION));
 		$this->reactionManager->expects(self::once())
 			->method('deleteReactionMessage')
-			->with($this->room, Attendee::ACTOR_MATRIX, '@bob:example.org', 'Bob', 11, '🎉', Attendee::ACTOR_MATRIX, '@bob:example.org', $this->postedAt($likeEvent));
+			->with($this->room, Attendee::ACTOR_MATRIX, '@bob:example.org', 'Bob', 11, '🎉', Attendee::ACTOR_MATRIX, '@bob:example.org', $likeEvent ? self::equalTo(new \DateTime('@1791460800')) : null);
 
 		$this->apply([
 			self::event('$reaction', 'm.reaction', ['m.relates_to' => ['rel_type' => 'm.annotation', 'event_id' => '$original', 'key' => '👍']]),
