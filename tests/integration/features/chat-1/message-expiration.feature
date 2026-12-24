@@ -55,10 +55,47 @@ Feature: chat-1/message-expiration
       | room  | actorType | actorId      | actorDisplayName         | message  | messageParameters |
       | room2 | users     | participant1 | participant1-displayname | {file}   | "IGNORE"          |
     And wait for 3 seconds
+    And force run "OCA\Talk\BackgroundJob\ExpireChatMessages" background jobs
     Then user "participant1" sees the following messages in room "room2" with 200
       | room | actorType | actorId      | actorDisplayName         | message     | messageParameters | parentMessage |
     And user "participant1" gets last share
     And the OCS status code should be 404
+
+  Scenario: Expired shared file is no longer accessible for the recipient
+    Given user "participant2" exists
+    And user "participant1" creates room "room3" (v4)
+      | roomType | 2     |
+      | roomName | room3 |
+    And user "participant1" adds user "participant2" to room "room3" with 200 (v4)
+    And user "participant1" set the message expiration to 3 of room "room3" with 200 (v4)
+    When user "participant1" shares "welcome.txt" with room "room3" with OCS 100
+    And user "participant2" gets last share
+    And the OCS status code should be 100
+    And wait for 3 seconds
+    And force run "OCA\Talk\BackgroundJob\ExpireChatMessages" background jobs
+    Then user "participant2" gets last share
+    And the OCS status code should be 404
+
+  Scenario: Expired re-share keeps the share of an earlier message without expiration
+    Given user "participant2" exists
+    And user "participant1" creates room "room4" (v4)
+      | roomType | 2     |
+      | roomName | room4 |
+    And user "participant1" adds user "participant2" to room "room4" with 200 (v4)
+    And user "participant1" shares "welcome.txt" with room "room4" with OCS 100
+    And user "participant1" set the message expiration to 3 of room "room4" with 200 (v4)
+    When user "participant1" shares "welcome.txt" with room "room4" with OCS 403
+    And user "participant2" sees the following messages in room "room4" with 200
+      | room  | actorType | actorId      | actorDisplayName         | message | messageParameters |
+      | room4 | users     | participant1 | participant1-displayname | {file}  | "IGNORE"          |
+      | room4 | users     | participant1 | participant1-displayname | {file}  | "IGNORE"          |
+    And wait for 3 seconds
+    And force run "OCA\Talk\BackgroundJob\ExpireChatMessages" background jobs
+    Then user "participant2" sees the following messages in room "room4" with 200
+      | room  | actorType | actorId      | actorDisplayName         | message | messageParameters |
+      | room4 | users     | participant1 | participant1-displayname | {file}  | "IGNORE"          |
+    And user "participant2" gets last share
+    And the OCS status code should be 100
 
   Scenario: Expire call related system messages
     Given user "participant1" creates room "room" (v4)
