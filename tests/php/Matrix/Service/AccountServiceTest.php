@@ -13,6 +13,7 @@ use GuzzleHttp\Psr7\Response;
 use OC\Memcache\ArrayCache;
 use OCA\Talk\Config;
 use OCA\Talk\Matrix\Adapter\NetworkException;
+use OCA\Talk\Matrix\BackgroundJob\MatrixAccountSync;
 use OCA\Talk\Matrix\Client\Client;
 use OCA\Talk\Matrix\Client\Exception\ForbiddenException;
 use OCA\Talk\Matrix\Client\Exception\TransportException;
@@ -27,6 +28,7 @@ use OCA\Talk\Matrix\Service\CryptoService;
 use OCA\Talk\Matrix\Sync\RoomSyncService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\BackgroundJob\IJobList;
 use OCP\DB\Exception;
 use OCP\Defaults;
 use OCP\ICacheFactory;
@@ -48,6 +50,7 @@ class AccountServiceTest extends TestCase {
 	private Config&MockObject $config;
 	private RoomSyncService&MockObject $roomSyncService;
 	private INotificationManager&MockObject $notificationManager;
+	private IJobList&MockObject $jobList;
 	private INotification&MockObject $notification;
 	private IUser&MockObject $user;
 	/** @var array<string, ResponseInterface|\Throwable> "METHOD path" => response */
@@ -95,6 +98,7 @@ class AccountServiceTest extends TestCase {
 			$this->notification->method($setter)->willReturnSelf();
 		}
 		$this->notificationManager = $this->createMock(INotificationManager::class);
+		$this->jobList = $this->createMock(IJobList::class);
 		$this->notificationManager->method('createNotification')->willReturn($this->notification);
 		$timeFactory = $this->createMock(ITimeFactory::class);
 		$timeFactory->method('getDateTime')->willReturn(new \DateTime('2026-10-08 12:00:00'));
@@ -112,6 +116,7 @@ class AccountServiceTest extends TestCase {
 			$this->cryptoService,
 			$defaults,
 			$this->notificationManager,
+			$this->jobList,
 			$timeFactory,
 			$this->createMock(LoggerInterface::class),
 			$cacheFactory,
@@ -181,6 +186,8 @@ class AccountServiceTest extends TestCase {
 		$this->cryptoService->expects(self::once())
 			->method('initDevice')
 			->with(self::callback(static fn (Account $account): bool => $account->getDeviceId() === 'DEVICE'), self::isInstanceOf(Client::class));
+		// The rooms are mirrored by the next background job run instead of the next sync interval
+		$this->jobList->expects(self::once())->method('add')->with(MatrixAccountSync::class, self::callback(static fn (array $argument): bool => array_keys($argument) === ['account']));
 
 		$account = $this->service->link($this->user, '42', $input, 'secret');
 
@@ -282,6 +289,7 @@ class AccountServiceTest extends TestCase {
 	}
 
 	public function testLinkWrongPassword(): void {
+		$this->jobList->expects(self::never())->method('add');
 		$this->allowLinking();
 		$this->homeserver();
 		$this->responses['POST /_matrix/client/v3/login'] = $this->json(403, ['errcode' => 'M_FORBIDDEN', 'error' => 'Invalid password']);
@@ -379,6 +387,7 @@ class AccountServiceTest extends TestCase {
 		$this->notificationManager->expects(self::once())->method('markProcessed')->with($this->notification);
 		$this->cryptoService->expects(self::never())->method('wipe');
 		$this->cryptoService->expects(self::never())->method('initDevice');
+		$this->jobList->expects(self::once())->method('add')->with(MatrixAccountSync::class, ['account' => '7']);
 
 		$account = $this->service->relogin($this->user, $this->account(Account::STATUS_TOKEN_INVALID), 'secret');
 

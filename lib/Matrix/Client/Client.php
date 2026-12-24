@@ -382,8 +382,9 @@ class Client {
 	 *                      sync position. Without it the homeserver starts at the newest
 	 *                      event, or at the first event visible to the user when paging forwards.
 	 * @param bool $forwards Whether newer events are loaded instead of older ones
-	 * @return array{events: list<Event>, end: ?string} end is null when the start of the room,
-	 *                                                  or the newest event when paging forwards, was reached
+	 * @return array{events: list<Event>, start: ?string, end: ?string} start is the position the page
+	 *                                                                  starts at, end is null when the start of the room,
+	 *                                                                  or the newest event when paging forwards, was reached
 	 * @throws MatrixException
 	 */
 	public function getMessages(string $roomId, ?string $from, int $limit, bool $forwards = false): array {
@@ -398,7 +399,11 @@ class Client {
 				$events[] = Event::fromArray($event);
 			}
 		}
-		return ['events' => $events, 'end' => is_string($response['end'] ?? null) ? $response['end'] : null];
+		return [
+			'events' => $events,
+			'start' => is_string($response['start'] ?? null) ? $response['start'] : null,
+			'end' => is_string($response['end'] ?? null) ? $response['end'] : null,
+		];
 	}
 
 	/**

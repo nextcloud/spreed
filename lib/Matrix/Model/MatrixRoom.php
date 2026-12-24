@@ -69,6 +69,8 @@ use OCP\DB\Types;
  * @method int getHistoryAttempts()
  * @method void setHistoryRetryAt(int $historyRetryAt)
  * @method int getHistoryRetryAt()
+ * @method void setHistoryResumeToken(?string $historyResumeToken)
+ * @method ?string getHistoryResumeToken()
  */
 class MatrixRoom extends SnowflakeAwareEntity {
 	/** The history is loaded, new events are mirrored as they arrive */
@@ -129,6 +131,8 @@ class MatrixRoom extends SnowflakeAwareEntity {
 	protected ?string $historyToken = null;
 	protected int $historyAttempts = 0;
 	protected int $historyRetryAt = 0;
+	/** Position of the newest event when the search of the history started, the import continues there after the found events */
+	protected ?string $historyResumeToken = null;
 
 	public function __construct() {
 		$this->addType('accountId', Types::STRING);
@@ -156,6 +160,7 @@ class MatrixRoom extends SnowflakeAwareEntity {
 		$this->addType('historyToken', Types::STRING);
 		$this->addType('historyAttempts', Types::SMALLINT);
 		$this->addType('historyRetryAt', Types::BIGINT);
+		$this->addType('historyResumeToken', Types::STRING);
 	}
 
 	/** @return array<string, mixed>
@@ -189,6 +194,14 @@ class MatrixRoom extends SnowflakeAwareEntity {
 
 	public function getPowerLevelsModel(): PowerLevels {
 		return new PowerLevels($this->getPowerLevelsArray(), (string)$this->creator, $this->getCreatorsArray());
+	}
+
+	/**
+	 * Whether a redaction by the user removes the event of the sender. Homeservers
+	 * also deliver redactions of other users' events without the redact power level.
+	 */
+	public function canRedact(string $userId, string $sender): bool {
+		return $userId === $sender || $this->getPowerLevelsModel()->canRedact($userId);
 	}
 
 	/**

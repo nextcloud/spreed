@@ -285,11 +285,12 @@ class ClientTest extends TestCase {
 
 		$page = $this->client->getMessages('!room:example.org', 't2', 50);
 		self::assertSame(['$2', '$1'], array_map(static fn (Event $event): string => $event->eventId, $page['events']));
+		self::assertSame('t2', $page['start']);
 		self::assertSame('t1', $page['end']);
 		self::assertSame(['/_matrix/client/v3/rooms/%21room%3Aexample.org/messages'], $this->paths);
 		self::assertSame(['from=t2&dir=b&limit=50'], $this->queries);
 
-		self::assertSame(['events' => [], 'end' => null], $this->client->getMessages('!room:example.org', 't1', 50));
+		self::assertSame(['events' => [], 'start' => 't1', 'end' => null], $this->client->getMessages('!room:example.org', 't1', 50));
 	}
 
 	public function testGetMessagesForwardsFromTheFirstVisibleEvent(): void {

@@ -165,7 +165,7 @@ List the Matrix accounts linked by users, 1000 per run
 
 ## talk:matrix-account:sync
 
-Sync the Matrix rooms of a user now
+Sync the Matrix rooms of a user now and restart unfinished history imports
 
 ### Usage
 

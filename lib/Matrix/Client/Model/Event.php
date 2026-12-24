@@ -68,6 +68,28 @@ final class Event {
 		);
 	}
 
+	/**
+	 * The fields {@see self::fromArray()} reads, for an event that is not decrypted
+	 *
+	 * @return array<string, mixed>
+	 */
+	public function toArray(): array {
+		$raw = [
+			'event_id' => $this->eventId,
+			'type' => $this->type,
+			'sender' => $this->sender,
+			'content' => $this->content,
+			'origin_server_ts' => $this->originServerTs,
+		];
+		if ($this->stateKey !== null) {
+			$raw['state_key'] = $this->stateKey;
+		}
+		if ($this->redacts !== null) {
+			$raw['redacts'] = $this->redacts;
+		}
+		return $raw;
+	}
+
 	public function isState(): bool {
 		return $this->stateKey !== null;
 	}

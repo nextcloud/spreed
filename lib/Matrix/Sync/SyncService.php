@@ -8,14 +8,20 @@ declare(strict_types=1);
 
 namespace OCA\Talk\Matrix\Sync;
 
+use OCA\Talk\Matrix\BackgroundJob\MatrixReleaseHeldRooms;
+use OCA\Talk\Matrix\BackgroundJob\MatrixRoomHistoryImport;
 use OCA\Talk\Matrix\Client\Client;
 use OCA\Talk\Matrix\Client\Exception\MatrixException;
 use OCA\Talk\Matrix\Client\Exception\UnknownTokenException;
 use OCA\Talk\Matrix\Model\Account;
 use OCA\Talk\Matrix\Model\AccountMapper;
+use OCA\Talk\Matrix\Model\MatrixRoomMapper;
 use OCA\Talk\Matrix\Service\AccountService;
+use OCA\Talk\Matrix\Service\ExclusiveLock;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\BackgroundJob\IJobList;
+use OCP\Lock\LockedException;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -27,6 +33,8 @@ class SyncService {
 	public const SYNC_INTERVAL = 30;
 	/** Seconds a sync lock outlives the sync budget, in case the process dies */
 	public const LOCK_SECONDS = 60;
+	/** Seconds until the history import checks again while the account is not active */
+	public const INACTIVE_DELAY = 3600;
 
 	/**
 	 * Members are lazy-loaded, an initial sync only brings the latest
@@ -48,6 +56,9 @@ class SyncService {
 		private readonly AccountMapper $accountMapper,
 		private readonly AccountService $accountService,
 		private readonly RoomSyncService $roomSyncService,
+		private readonly MatrixRoomMapper $roomMapper,
+		private readonly ExclusiveLock $exclusiveLock,
+		private readonly IJobList $jobList,
 		private readonly ITimeFactory $timeFactory,
 		private readonly LoggerInterface $logger,
 	) {
@@ -70,6 +81,20 @@ class SyncService {
 		if ($account !== null && $account->getNextBatch() !== null) {
 			$this->syncAccount($account, $timeout, $timeout);
 		}
+	}
+
+	/**
+	 * Sync the account unless it was removed meanwhile
+	 *
+	 * @param int $budget Seconds to spend at most, a running request is not interrupted
+	 */
+	public function syncAccountById(string $accountId, int $budget): void {
+		try {
+			$account = $this->accountMapper->getById($accountId);
+		} catch (DoesNotExistException) {
+			return;
+		}
+		$this->syncAccount($account, $budget);
 	}
 
 	/**
@@ -135,7 +160,10 @@ class SyncService {
 				$this->recordError($account, $error);
 			}
 
-			$this->roomSyncService->releaseHeldRooms($account, $client);
+			if ($this->roomSyncService->canReleaseHeldRooms($account, $client)) {
+				// The sync budget is too small for many rooms, they are mirrored by their own job
+				$this->jobList->add(MatrixReleaseHeldRooms::class, MatrixReleaseHeldRooms::argument((string)$account->getId()));
+			}
 			if ($account->getFailedRooms() !== null) {
 				$result = $this->roomSyncService->retryFailedRooms($account, $client, $start + $budget);
 				$stats['rooms'] += $result['rooms'];
@@ -174,41 +202,122 @@ class SyncService {
 		return $stats;
 	}
 
-	/** @return list<Account> */
-	public function getAccountsImportingHistory(int $limit): array {
-		return $this->accountMapper->getLoadingHistory(RoomSyncService::IMPORT_STATES, $this->timeFactory->getTime(), $limit);
+	/**
+	 * Mirror the encrypted rooms that were held back until the device was
+	 * verified, under the sync lock as both change the account
+	 *
+	 * @param int $budget Seconds to spend at most, a running request is not interrupted
+	 * @return ?int Time to continue at, null when no room is left to release or the account is gone
+	 */
+	public function releaseHeldRooms(string $accountId, int $budget): ?int {
+		try {
+			$account = $this->accountMapper->getById($accountId);
+		} catch (DoesNotExistException) {
+			return null;
+		}
+		$now = $this->timeFactory->getTime();
+		if ($account->getStatus() !== Account::STATUS_ACTIVE) {
+			// Continues once the user logged in again
+			return $now + self::INACTIVE_DELAY;
+		}
+		$account = $this->accountMapper->acquireLock($account, $now, $now + $budget + self::LOCK_SECONDS);
+		if ($account === null) {
+			return $now + self::SYNC_INTERVAL;
+		}
+
+		try {
+			$client = $this->accountService->getClient($account, 60);
+			$result = $this->roomSyncService->releaseHeldRooms($account, $client, $now + $budget);
+			if ($result['failed'] > 0) {
+				$account->setLastError($result['failed'] . ' rooms failed to sync again, see the log');
+				$this->accountMapper->update($account);
+			}
+			return $result['next'];
+		} catch (UnknownTokenException $e) {
+			$this->accountService->markTokenInvalid($account, $e->getMessage());
+			return $now + self::INACTIVE_DELAY;
+		} catch (\Throwable $e) {
+			$this->logger->error('Held back Matrix rooms could not be released for ' . $account->getMxid(), ['exception' => $e]);
+			return $now + RoomSyncService::FAILED_ROOM_RETRY_DELAY;
+		} finally {
+			$this->accountMapper->releaseLock($account);
+		}
 	}
 
 	/**
-	 * Search the start of the history of new conversations and import it, outside
-	 * of the sync lock, so the sync is not held up by it
+	 * Search the start of the history of a new conversation and import it for a
+	 * while, outside of the sync lock, so the sync is not held up by it. Only one
+	 * room of an account is imported at a time, the homeserver limits the requests
+	 * of the account and the room keys are shared.
 	 *
+	 * @param string $matrixRoomEntityId Id of the MatrixRoom entity, the mirror of the Matrix room for one account
 	 * @param int $budget Seconds to spend at most, a running request is not interrupted
-	 * @return array{rooms: int, messages: int, failed: int}|null null when the account is not active or failed
+	 * @return ?int Time to continue at, null when the history is imported, the import failed too often or the room is gone
 	 */
-	public function importHistory(Account $account, int $budget): ?array {
-		if ($account->getStatus() !== Account::STATUS_ACTIVE) {
+	public function importRoomHistory(string $matrixRoomEntityId, int $budget): ?int {
+		try {
+			$matrixRoom = $this->roomMapper->getById($matrixRoomEntityId);
+			$account = $this->accountMapper->getById($matrixRoom->getAccountId());
+		} catch (DoesNotExistException) {
 			return null;
 		}
+		if (!in_array($matrixRoom->getHistoryState(), RoomSyncService::IMPORT_STATES, true)) {
+			// Gaps are loaded by the sync
+			return null;
+		}
+		$now = $this->timeFactory->getTime();
+		if ($account->getStatus() !== Account::STATUS_ACTIVE) {
+			// Continues once the user logged in again
+			return $now + self::INACTIVE_DELAY;
+		}
+		if ($matrixRoom->getHistoryRetryAt() > $now) {
+			return $matrixRoom->getHistoryRetryAt();
+		}
+
 		try {
-			$client = $this->accountService->getClient($account, 60);
-			$result = $this->roomSyncService->loadHistory($account, $client, $this->timeFactory->getTime() + $budget, RoomSyncService::IMPORT_STATES);
-			if ($result['failed'] > 0) {
-				$account->setLastError($result['failed'] . ' rooms failed to load their history, see the log');
-				$this->accountMapper->update($account);
-			}
-			$gaps = $this->loadGapsWhileNoSyncRuns($account, $client);
-			return [
-				'rooms' => $result['rooms'] + $gaps['rooms'],
-				'messages' => $result['messages'] + $gaps['messages'],
-				'failed' => $result['failed'] + $gaps['failed'],
-			];
+			return $this->exclusiveLock->run('history/' . $account->getId(), function () use ($account, $matrixRoom, $budget): ?int {
+				$client = $this->accountService->getClient($account, 60);
+				$result = $this->roomSyncService->loadRoomHistory($account, $client, $matrixRoom, $this->timeFactory->getTime() + $budget);
+				if ($result['failed']) {
+					$account->setLastError('The history of a room failed to load, see the log');
+					$this->accountMapper->update($account);
+				}
+				if (in_array($matrixRoom->getHistoryState(), RoomSyncService::IMPORT_STATES, true)) {
+					if ($result['failed'] && $matrixRoom->getHistoryAttempts() > RoomSyncService::HISTORY_RETRIES) {
+						return null;
+					}
+					return max($this->timeFactory->getTime(), $matrixRoom->getHistoryRetryAt());
+				}
+				$this->loadGapsWhileNoSyncRuns($account, $client);
+				return null;
+			});
+		} catch (LockedException) {
+			// Another room of the account is imported right now
+			return $now + self::SYNC_INTERVAL;
 		} catch (UnknownTokenException $e) {
 			$this->accountService->markTokenInvalid($account, $e->getMessage());
+			return $now + self::INACTIVE_DELAY;
 		} catch (\Throwable $e) {
-			$this->logger->error('Matrix history import failed for ' . $account->getMxid(), ['exception' => $e]);
+			$this->logger->error('Matrix history import of room ' . $matrixRoom->getMatrixRoomId() . ' failed for ' . $account->getMxid(), ['exception' => $e]);
+			return $now + RoomSyncService::FAILED_ROOM_RETRY_DELAY;
 		}
-		return null;
+	}
+
+	/**
+	 * Continue the unfinished history imports of the account now, also the ones
+	 * that stopped after too many failures
+	 *
+	 * @return int Number of rooms
+	 */
+	public function restartHistoryImports(Account $account): int {
+		$matrixRooms = $this->roomMapper->getLoadingHistory((string)$account->getId(), RoomSyncService::IMPORT_STATES, PHP_INT_MAX);
+		foreach ($matrixRooms as $matrixRoom) {
+			$matrixRoom->setHistoryAttempts(0);
+			$matrixRoom->setHistoryRetryAt(0);
+			$this->roomMapper->update($matrixRoom);
+			$this->jobList->scheduleAfter(MatrixRoomHistoryImport::class, $this->timeFactory->getTime(), MatrixRoomHistoryImport::argument((string)$matrixRoom->getId()));
+		}
+		return count($matrixRooms);
 	}
 
 	/**

@@ -18,7 +18,7 @@
 * 🌉 **Sync with other chat solutions** With [Matterbridge](https://github.com/42wim/matterbridge/) being integrated in Talk, you can easily sync a lot of other chat solutions to Nextcloud Talk and vice-versa.
 ]]></description>
 
-	<version>26.0.0-dev.29</version>
+	<version>26.0.0-dev.30</version>
 	<licence>AGPL-3.0-or-later</licence>
 
 	<author>Christian Lorang</author>
@@ -81,7 +81,6 @@
 		<job>OCA\Talk\BackgroundJob\RetryNotificationsJob</job>
 		<job>OCA\Talk\BackgroundJob\SendScheduledMessages</job>
 		<job>OCA\Talk\Matrix\BackgroundJob\MatrixSync</job>
-		<job>OCA\Talk\Matrix\BackgroundJob\MatrixHistoryImport</job>
 	</background-jobs>
 
 	<repair-steps>

@@ -164,6 +164,7 @@ class ChatManager {
 		bool $shouldSkipLastMessageUpdate = false,
 		bool $silent = false,
 		int $threadId = 0,
+		array $extraMetaData = [],
 	): IComment {
 		if ($chat->isFederatedConversation()) {
 			$e = new MessagingNotAllowedException();
@@ -203,7 +204,7 @@ class ChatManager {
 			$metadata[Message::METADATA_CAN_MENTION_ALL] = true;
 		}
 		$metadata = array_merge($metadata, $this->getActorParticipantTypeMetaData($participant, $actorType, $actorId));
-		$comment->setMetaData($metadata);
+		$comment->setMetaData(array_merge($metadata, $extraMetaData));
 
 		$this->setMessageExpiration($chat, $comment);
 

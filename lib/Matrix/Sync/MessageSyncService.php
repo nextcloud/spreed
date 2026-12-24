@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace OCA\Talk\Matrix\Sync;
 
 use OCA\Talk\Chat\ChatManager;
+use OCA\Talk\Chat\CommentsManager;
 use OCA\Talk\Chat\ReactionManager;
 use OCA\Talk\Exceptions\ParticipantNotFoundException;
 use OCA\Talk\Exceptions\ReactionAlreadyExistsException;
@@ -33,7 +34,6 @@ use OCA\Talk\Service\ParticipantService;
 use OCA\Talk\Service\ThreadService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Comments\IComment;
-use OCP\Comments\ICommentsManager;
 use OCP\Comments\NotFoundException;
 use OCP\DB\Exception;
 use OCP\Files\File;
@@ -51,7 +51,7 @@ class MessageSyncService {
 	public function __construct(
 		private readonly ChatManager $chatManager,
 		private readonly ReactionManager $reactionManager,
-		private readonly ICommentsManager $commentsManager,
+		private readonly CommentsManager $commentsManager,
 		private readonly ParticipantService $participantService,
 		private readonly ThreadService $threadService,
 		private readonly MediaService $mediaService,
@@ -163,6 +163,8 @@ class MessageSyncService {
 		}
 
 		$sharedObject = $this->getSharedObject($room, $matrixRoom, $event);
+		// Only decrypted messages, plaintext and placeholders can't be authenticated
+		$metaData = $event->megolmSession !== null ? [Message::METADATA_MATRIX_AUTHENTICATED => $event->authenticated] : [];
 
 		if ($sharedObject !== null) {
 			return $this->chatManager->addSystemMessage(
@@ -176,6 +178,7 @@ class MessageSyncService {
 				replyTo: $replyTo,
 				silent: $silent,
 				threadId: $threadId,
+				extraMetaData: $metaData,
 			);
 		}
 
@@ -205,6 +208,7 @@ class MessageSyncService {
 			silent: $silent,
 			rateLimitGuestMentions: false,
 			threadId: $threadId,
+			extraMetaData: $metaData,
 		);
 	}
 
@@ -265,7 +269,7 @@ class MessageSyncService {
 		}
 		if (!in_array($event->type, ['m.room.message', 'm.sticker'], true)) {
 			// Polls, calls and other events that are not mirrored must not leave the placeholder behind
-			$this->removePlaceholder($room, $comment, $event, $accounts);
+			$this->removePlaceholder($room, $matrixRoom, $comment, $event, $accounts);
 			return;
 		}
 
@@ -273,6 +277,8 @@ class MessageSyncService {
 		if ($sharedObject !== null) {
 			$comment->setVerb(ChatManager::VERB_OBJECT_SHARED);
 			$comment->setMessage($sharedObject);
+			// Replaces the status of an edit that was decrypted first, its text is replaced as well
+			$comment->setMetaData(array_merge($comment->getMetaData() ?? [], [Message::METADATA_MATRIX_AUTHENTICATED => $event->authenticated]));
 			$this->commentsManager->save($comment);
 			$data = json_decode($sharedObject, true, flags: JSON_THROW_ON_ERROR);
 			$this->attachmentService->createAttachmentEntry($room, $comment, $data['message'], $data['parameters']);
@@ -298,13 +304,14 @@ class MessageSyncService {
 		}
 		// An edit, so open chats update the message and mentions notify. Dated like the
 		// message itself, so any real edit of it is newer and still applied.
-		$this->chatManager->editMessage($room, $comment, $participant, $this->getDateTime($event), $message);
+		$systemMessage = $this->chatManager->editMessage($room, $comment, $participant, $this->getDateTime($event), $message);
+		$this->dateLikeEvent($matrixRoom, $event, $systemMessage);
 	}
 
 	/**
 	 * @param array<string, Account> $accounts
 	 */
-	protected function removePlaceholder(Room $room, IComment $comment, Event $event, array $accounts): void {
+	protected function removePlaceholder(Room $room, MatrixRoom $matrixRoom, IComment $comment, Event $event, array $accounts): void {
 		[$actorType, $actorId] = isset($accounts[$event->sender])
 			? [Attendee::ACTOR_USERS, $accounts[$event->sender]->getUserId()]
 			: [Attendee::ACTOR_MATRIX, $event->sender];
@@ -314,7 +321,8 @@ class MessageSyncService {
 			return;
 		}
 		// Deleted like a message, so open chats remove it
-		$this->chatManager->deleteMessage($room, $comment, $participant, $this->getDateTime($event));
+		$systemMessage = $this->chatManager->deleteMessage($room, $comment, $participant, $this->getDateTime($event));
+		$this->dateLikeEvent($matrixRoom, $event, $systemMessage);
 	}
 
 	/**
@@ -439,7 +447,9 @@ class MessageSyncService {
 			return null;
 		}
 		$participant = $this->getActor($room, $actorType, $actorId);
-		$lastEdited = ($comment->getMetaData() ?? [])[Message::METADATA_LAST_EDITED_TIME] ?? null;
+		$metaData = $comment->getMetaData() ?? [];
+		$authenticated = $metaData[Message::METADATA_MATRIX_AUTHENTICATED] ?? null;
+		$lastEdited = $metaData[Message::METADATA_LAST_EDITED_TIME] ?? null;
 		if (is_int($lastEdited) && $lastEdited > $this->getDateTime($event)->getTimestamp()) {
 			// An edit whose key arrived late must not overwrite a newer edit
 			return null;
@@ -448,18 +458,31 @@ class MessageSyncService {
 		$replacement = new Event($event->eventId, 'm.room.message', $event->sender, $newContent);
 		if ($comment->getVerb() === ChatManager::VERB_OBJECT_SHARED) {
 			// Only the caption of a shared file can be edited, removing it is not supported in Talk
-			$caption = $this->getCaption($replacement);
+			$message = $this->getCaption($replacement);
 			$shared = json_decode($comment->getMessage(), true);
-			if ($caption === '' || !is_array($shared) || ($shared['message'] ?? null) !== 'file_shared') {
+			if ($message === '' || !is_array($shared) || ($shared['message'] ?? null) !== 'file_shared') {
 				return null;
 			}
-			return $this->chatManager->editMessage($room, $comment, $participant, $this->getDateTime($event), mb_substr($caption, 0, ChatManager::MAX_CHAT_LENGTH));
+			if ($authenticated !== null) {
+				// The file is still the one of the original message
+				$authenticated = $authenticated && $event->authenticated;
+			}
+		} else {
+			$message = $this->convertMessage($replacement, [], []);
+			if (trim($message) === '') {
+				return null;
+			}
+			if ($authenticated !== null || $event->megolmSession !== null || $target->getMegolmSession() !== null) {
+				// The whole text is from the edit, also when the original message still waits for its key
+				$authenticated = $event->authenticated;
+			}
 		}
-		$message = $this->convertMessage($replacement, [], []);
-		if (trim($message) === '') {
-			return null;
+		if ($authenticated !== null) {
+			$metaData[Message::METADATA_MATRIX_AUTHENTICATED] = $authenticated;
+			$comment->setMetaData($metaData);
 		}
-		return $this->chatManager->editMessage($room, $comment, $participant, $this->getDateTime($event), mb_substr($message, 0, ChatManager::MAX_CHAT_LENGTH));
+		$systemMessage = $this->chatManager->editMessage($room, $comment, $participant, $this->getDateTime($event), mb_substr($message, 0, ChatManager::MAX_CHAT_LENGTH));
+		return $this->dateLikeEvent($matrixRoom, $event, $systemMessage);
 	}
 
 	/**
@@ -474,10 +497,23 @@ class MessageSyncService {
 		}
 
 		try {
-			return $this->reactionManager->addReactionMessage($room, $actorType, $actorId, $this->getDisplayName($room, $actorType, $actorId, $members[$event->sender] ?? null), $target->getCommentId(), $reaction);
+			$comment = $this->reactionManager->addReactionMessage(
+				$room,
+				$actorType,
+				$actorId,
+				$this->getDisplayName(
+					$room,
+					$actorType,
+					$actorId,
+					$members[$event->sender] ?? null,
+				),
+				$target->getCommentId(),
+				$reaction,
+			);
 		} catch (ReactionAlreadyExistsException) {
 			return null;
 		}
+		return $this->dateLikeEvent($matrixRoom, $event, $comment);
 	}
 
 	/**
@@ -488,8 +524,7 @@ class MessageSyncService {
 		if ($target === null) {
 			return null;
 		}
-		if ($target->getSender() !== $event->sender && !$matrixRoom->getPowerLevelsModel()->canRedact($event->sender)) {
-			// The homeserver also delivers redactions of other users' events that clients must not apply without the redact power level
+		if (!$matrixRoom->canRedact($event->sender, $target->getSender())) {
 			return null;
 		}
 		if ($target->getCiphertext() !== null) {
@@ -510,6 +545,9 @@ class MessageSyncService {
 				$this->getDisplayName($room, $comment->getActorType(), $comment->getActorId(), $members[$target->getSender()] ?? null),
 				(int)$comment->getParentId(),
 				$comment->getMessage(),
+				$actorType,
+				$actorId,
+				$matrixRoom->getHistoryState() === MatrixRoom::HISTORY_COMPLETE ? null : $this->getDateTime($event),
 			);
 			return null;
 		}
@@ -517,7 +555,8 @@ class MessageSyncService {
 		if (!in_array($comment->getVerb(), [ChatManager::VERB_MESSAGE, ChatManager::VERB_OBJECT_SHARED], true)) {
 			return null;
 		}
-		return $this->chatManager->deleteMessage($room, $comment, $this->getActor($room, $actorType, $actorId), $this->getDateTime($event));
+		$systemMessage = $this->chatManager->deleteMessage($room, $comment, $this->getActor($room, $actorType, $actorId), $this->getDateTime($event));
+		return $this->dateLikeEvent($matrixRoom, $event, $systemMessage);
 	}
 
 	/**
@@ -649,6 +688,20 @@ class MessageSyncService {
 			$name = trim((string)$member?->getDisplayName());
 		}
 		return $name !== '' ? $name : $actorId;
+	}
+
+	/**
+	 * Reactions and the system messages of edits and deletions are dated now, as open
+	 * chats only get messages newer than the ones they have. While the history is
+	 * loaded they are dated like the event instead, paging through the chat goes by
+	 * time and would stop at a message newer than the ones after it.
+	 */
+	protected function dateLikeEvent(MatrixRoom $matrixRoom, Event $event, IComment $comment): IComment {
+		if ($matrixRoom->getHistoryState() !== MatrixRoom::HISTORY_COMPLETE) {
+			$comment->setCreationDateTime($this->getDateTime($event));
+			$this->commentsManager->save($comment);
+		}
+		return $comment;
 	}
 
 	protected function getDateTime(Event $event): \DateTime {

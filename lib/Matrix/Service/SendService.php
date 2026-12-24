@@ -11,6 +11,7 @@ namespace OCA\Talk\Matrix\Service;
 use GuzzleHttp\Psr7\Stream;
 use OCA\Talk\CachePrefix;
 use OCA\Talk\Chat\ChatManager;
+use OCA\Talk\Chat\CommentsManager;
 use OCA\Talk\Chat\ReactionManager;
 use OCA\Talk\Exceptions\ReactionAlreadyExistsException;
 use OCA\Talk\Matrix\Client\Client;
@@ -39,7 +40,6 @@ use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Comments\IComment;
-use OCP\Comments\ICommentsManager;
 use OCP\Comments\NotFoundException;
 use OCP\Files\File;
 use OCP\ICache;
@@ -65,7 +65,7 @@ class SendService {
 		private readonly CryptoService $cryptoService,
 		private readonly ChatManager $chatManager,
 		private readonly ReactionManager $reactionManager,
-		private readonly ICommentsManager $commentsManager,
+		private readonly CommentsManager $commentsManager,
 		private readonly ThreadService $threadService,
 		private readonly IUserManager $userManager,
 		private readonly ISecureRandom $secureRandom,
@@ -152,7 +152,7 @@ class SendService {
 		if ($target === null) {
 			throw new SendException('message', Http::STATUS_NOT_FOUND);
 		}
-		if ($target->getSender() !== $account->getMxid() && !$matrixRoom->getPowerLevelsModel()->canRedact($account->getMxid())) {
+		if (!$matrixRoom->canRedact($account->getMxid(), $target->getSender())) {
 			throw new SendException('permission', Http::STATUS_FORBIDDEN);
 		}
 
