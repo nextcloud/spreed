@@ -196,6 +196,10 @@ export default {
 			return this.supportForcePasswordProtection && getTalkConfig(this.token, 'conversations', 'force-passwords')
 		},
 
+		askPasswordProtection() {
+			return getTalkConfig(this.token, 'conversations', 'ask-passwords')
+		},
+
 		supportForcePasswordProtection() {
 			return hasTalkFeature(this.token, 'conversation-creation-password')
 		},
@@ -215,7 +219,7 @@ export default {
 		async toggleGuests() {
 			const allowGuests = this.conversation.type !== CONVERSATION.TYPE.PUBLIC
 			this.isSaving = true
-			if (this.forcePasswordProtection && allowGuests) {
+			if ((this.forcePasswordProtection || this.askPasswordProtection) && allowGuests) {
 				await this.togglePassword(allowGuests)
 				await this.$store.dispatch('toggleGuests', { token: this.token, allowGuests, password: this.password })
 			} else {

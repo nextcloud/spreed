@@ -415,6 +415,8 @@ export type components = {
                     "can-create": boolean;
                     /** @description Whether passwords are enforced for public conversations */
                     "force-passwords": boolean;
+                    /** @description Whether clients always ask for an optional password when a conversation is made public */
+                    "ask-passwords": boolean;
                     /**
                      * @description Conversation list style (see [constants list](https://nextcloud-talk.readthedocs.io/en/latest/constants#conversation-list-style))
                      * @enum {string}
