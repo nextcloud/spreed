@@ -938,6 +938,8 @@ namespace OCA\Talk;
  *             can-create: bool,
  *             // Whether passwords are enforced for public conversations
  *             force-passwords: bool,
+ *             // Whether passwords are enforced for shares in chats
+ *             force-share-passwords: bool,
  *             // Conversation list style (see [constants list](https://nextcloud-talk.readthedocs.io/en/latest/constants#conversation-list-style))
  *             list-style: 'two-lines'|'compact',
  *             // Maximum length of a conversation description

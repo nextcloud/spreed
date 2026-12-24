@@ -152,6 +152,12 @@ class RoomShareProvider implements IShareProvider, IPartialShareProvider, IShare
 			}
 		}
 
+		if ($room->getType() === Room::TYPE_PUBLIC
+			&& $room->getPassword() === ''
+			&& $this->config->isSharePasswordEnforced()) {
+			throw new GenericShareException('Password required', $this->l->t('Password needs to be set'), 403);
+		}
+
 		$existingShares = $this->getSharesByPath($share->getNode());
 		foreach ($existingShares as $existingShare) {
 			if ($existingShare->getSharedWith() === $share->getSharedWith()) {

@@ -70,7 +70,6 @@ class Config implements IAppConfig {
 	public const string GRID_VIDEOS_LIMIT = 'grid_videos_limit';
 	public const string GRID_VIDEOS_LIMIT_ENFORCED = 'grid_videos_limit_enforced';
 	public const string GUESTS_PLAY_SOUNDS = 'guests_play_sounds';
-	public const string GROUP_CHATS_FORCE_PASSWORDS_ENABLED = 'force_passwords';
 	public const string EXTERNAL_CALL_SERVICE = 'external_call_service';
 	public const string EXTERNAL_CALL_SERVICE_FRAME_ORIGINS = 'external_call_service_frame_origins';
 	public const string EXTERNAL_CALL_SERVICE_PUBLIC_KEY = 'external_call_service_public_key';
@@ -90,6 +89,7 @@ class Config implements IAppConfig {
 	public const string RECORDING_CONSENT = 'recording_consent';
 	public const string RECORDING_SERVERS = 'recording_servers';
 	public const string FORCE_PASSWORDS = 'force_passwords';
+	public const string FORCE_SHARE_PASSWORDS = 'force_share_passwords';
 	public const string BACKGROUNDS_BRANDED_FOR_GUESTS = 'backgrounds_branded_for_guests';
 	public const string BACKGROUNDS_DEFAULT_FOR_USERS = 'backgrounds_default_for_users';
 	public const string BACKGROUNDS_UPLOAD_USERS = 'backgrounds_upload_users';
@@ -1149,6 +1149,10 @@ class Config implements IAppConfig {
 
 	public function isPasswordEnforced(): bool {
 		return $this->appConfig->getAppValueBool(self::FORCE_PASSWORDS);
+	}
+
+	public function isSharePasswordEnforced(): bool {
+		return $this->appConfig->getAppValueBool(self::FORCE_SHARE_PASSWORDS);
 	}
 
 	public function isCallEndToEndEncryptionEnabled(): bool {
