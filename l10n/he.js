@@ -519,6 +519,7 @@ OC.L10N.register(
     "Submit" : "שליחה",
     "Remove group and members" : "הסרת קבוצה וחברים",
     "Demote from moderator" : "הורדה מדרגת פיקו",
+    "Others" : "חרים",
     "Add users or groups" : "הוספת משתמשים או קבוצות",
     "Add groups" : "הוספת קבוצות",
     "Add other sources" : "הוספת מקורות אחרים",
