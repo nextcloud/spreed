@@ -55,8 +55,8 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
+import { enableApp } from '../../services/appConfigService.ts'
 import {
-	enableMatterbridgeApp,
 	getMatterbridgeVersion,
 	stopAllBridges,
 } from '../../services/matterbridgeService.js'
@@ -125,8 +125,8 @@ export default {
 
 	methods: {
 		t,
-		saveMatterbridgeEnabled() {
-			this.matterbridgeEnabled = !this.matterbridgeEnabled
+		saveMatterbridgeEnabled(value) {
+			this.matterbridgeEnabled = value
 			OCP.AppConfig.setValue('spreed', 'enable_matterbridge', this.matterbridgeEnabled ? '1' : '0', {
 				success: () => {
 					if (!this.matterbridgeEnabled) {
@@ -137,33 +137,24 @@ export default {
 		},
 
 		async enableMatterbridgeApp() {
-			if (OC.PasswordConfirmation.requiresPasswordConfirmation()) {
-				OC.PasswordConfirmation.requirePasswordConfirmation(this.enableMatterbridgeAppCallback, {}, () => {
-					showError(t('spreed', 'An error occurred while installing the Matterbridge app'))
-				})
-			}
-
-			this.enableMatterbridgeAppCallback()
-		},
-
-		async enableMatterbridgeAppCallback() {
 			this.isInstalling = true
 			try {
-				await enableMatterbridgeApp()
-			} catch (e) {
+				await enableApp('talk_matterbridge')
+			} catch (error) {
+				console.error(error)
 				showError(t('spreed', 'An error occurred while installing the Talk Matterbridge. Please install it manually'), {
 					onClick: () => {
 						window.open('https://apps.nextcloud.com/apps/talk_matterbridge', '_blank')
 					},
 				})
+				this.isInstalling = false
 				return
 			}
 
 			try {
 				const response = await getMatterbridgeVersion()
 				this.matterbridgeVersion = response.data.ocs.data.version
-				this.matterbridgeEnabled = true
-				this.saveMatterbridgeEnabled()
+				this.saveMatterbridgeEnabled(true)
 				this.error = ''
 			} catch (error) {
 				console.error(error)
