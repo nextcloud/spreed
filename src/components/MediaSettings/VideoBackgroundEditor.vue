@@ -168,8 +168,7 @@ export default {
 	async mounted() {
 		this.loadBackground()
 
-		if (this.actorStore.userId === null) {
-			console.debug('Skip Talk backgrounds folder check and setup for participants that are not logged in')
+		if (!this.canUploadBackgrounds) {
 			return
 		}
 
