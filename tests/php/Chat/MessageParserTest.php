@@ -9,12 +9,17 @@ declare(strict_types=1);
 namespace OCA\Talk\Tests\php\Chat;
 
 use OCA\Talk\Chat\MessageParser;
+use OCA\Talk\Exceptions\ParticipantNotFoundException;
+use OCA\Talk\Matrix\Model\MatrixMemberMapper;
+use OCA\Talk\Model\Attendee;
 use OCA\Talk\Model\Message;
 use OCA\Talk\Participant;
 use OCA\Talk\Room;
 use OCA\Talk\Service\BotService;
 use OCA\Talk\Service\ParticipantService;
+use OCP\Comments\IComment;
 use OCP\EventDispatcher\IEventDispatcher;
+use OCP\IL10N;
 use OCP\IUserManager;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Test\TestCase;
@@ -42,6 +47,7 @@ class MessageParserTest extends TestCase {
 			$this->createMock(IUserManager::class),
 			$this->createMock(ParticipantService::class),
 			$this->createMock(BotService::class),
+			$this->createMock(MatrixMemberMapper::class),
 		);
 		$room = $this->createMock(Room::class);
 		$room->method('getType')->willReturn($roomType);
@@ -49,5 +55,37 @@ class MessageParserTest extends TestCase {
 		$metaData = $participantType === null ? [] : [Message::METADATA_ACTOR_PARTICIPANT_TYPE => $participantType];
 		$actual = self::invokePrivate($parser, 'addActorRole', [$room, $metaData]);
 		$this->assertSame($expected, $actual[Message::METADATA_ACTOR_ROLE] ?? null);
+	}
+
+	public function testNamesOfFormerMatrixMembers(): void {
+		$participantService = $this->createMock(ParticipantService::class);
+		$participantService->method('getParticipantByActor')->willThrowException(new ParticipantNotFoundException());
+		$memberMapper = $this->createMock(MatrixMemberMapper::class);
+		$memberMapper->expects($this->exactly(3))
+			->method('getDisplayName')
+			->willReturnMap([
+				['100', '@bob:example.org', 'Bob'],
+				['200', '@bob:example.org', 'Bobby'],
+				['100', '@carol:example.org', null],
+			]);
+		$parser = new MessageParser(
+			$this->createMock(IEventDispatcher::class),
+			$this->createMock(IUserManager::class),
+			$participantService,
+			$this->createMock(BotService::class),
+			$memberMapper,
+		);
+		$getName = function (int $roomId, string $objectId, string $mxid) use ($parser): string {
+			$room = $this->createMock(Room::class);
+			$room->method('getId')->willReturn($roomId);
+			$room->method('getObjectId')->willReturn($objectId);
+			$message = new Message($room, null, $this->createMock(IComment::class), $this->createMock(IL10N::class));
+			return self::invokePrivate($parser, 'getActorInformation', [$message, Attendee::ACTOR_MATRIX, $mxid])[2];
+		};
+
+		$this->assertSame('Bob', $getName(1, '100', '@bob:example.org'));
+		$this->assertSame('Bob', $getName(1, '100', '@bob:example.org'), 'Display name is cached');
+		$this->assertSame('Bobby', $getName(2, '200', '@bob:example.org'), 'Names are set per Matrix room');
+		$this->assertSame('@carol:example.org', $getName(1, '100', '@carol:example.org'));
 	}
 }

@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace OCA\Talk\Matrix\Model;
 
 use OCP\AppFramework\Db\QBMapper;
+use OCP\DB\Exception;
 use OCP\IDBConnection;
 
 /**
@@ -40,6 +41,34 @@ class MatrixMemberMapper extends QBMapper {
 			->from($this->getTableName())
 			->where($qb->expr()->eq('account_id', $qb->createNamedParameter($accountId)));
 		return $this->findEntities($qb);
+	}
+
+	public function getDisplayName(string $matrixRoomId, string $mxid): ?string {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('display_name')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('matrix_room_id', $qb->createNamedParameter($matrixRoomId)))
+			->andWhere($qb->expr()->eq('mxid', $qb->createNamedParameter($mxid)));
+		$result = $qb->executeQuery();
+		$name = mb_trim((string)$result->fetchOne());
+		$result->closeCursor();
+		return $name !== '' ? $name : null;
+	}
+
+	/**
+	 * @return bool Whether the member was new
+	 * @throws Exception
+	 */
+	public function insertIfNew(MatrixMember $member): bool {
+		try {
+			$this->insert($member);
+			return true;
+		} catch (Exception $e) {
+			if ($e->getReason() === Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
+				return false;
+			}
+			throw $e;
+		}
 	}
 
 	public function setMembership(string $matrixRoomId, string $mxid, string $membership): void {

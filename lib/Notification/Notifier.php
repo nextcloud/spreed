@@ -19,6 +19,7 @@ use OCA\Talk\Exceptions\ParticipantNotFoundException;
 use OCA\Talk\Exceptions\RoomNotFoundException;
 use OCA\Talk\Federation\FederationManager;
 use OCA\Talk\Manager;
+use OCA\Talk\Matrix\Model\MatrixMemberMapper;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Model\BotServerMapper;
 use OCA\Talk\Model\ProxyCacheMessageMapper;
@@ -85,6 +86,7 @@ class Notifier implements INotifier {
 		private readonly FederationManager $federationManager,
 		private readonly ICloudIdManager $cloudIdManager,
 		private readonly LoggerInterface $logger,
+		private readonly MatrixMemberMapper $matrixMemberMapper,
 	) {
 	}
 
@@ -628,8 +630,8 @@ class Notifier implements INotifier {
 				$matrixUser = $this->participantService->getParticipantByActor($room, Attendee::ACTOR_MATRIX, $mxid);
 				$displayName = $matrixUser->getAttendee()->getDisplayName();
 			} catch (ParticipantNotFoundException) {
-				// No longer a member, use the name sent along for attribution
-				$displayName = $subjectParameters['userDisplayName'] ?? '';
+				// No longer a member, prefer the name sent along for attribution
+				$displayName = $subjectParameters['userDisplayName'] ?? $this->matrixMemberMapper->getDisplayName($room->getObjectId(), $mxid) ?? '';
 			}
 
 			$richSubjectUser = [

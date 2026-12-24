@@ -16,6 +16,7 @@ use OCA\Talk\Matrix\Client\Exception\RateLimitedException;
 use OCA\Talk\Matrix\Client\Model\Event;
 use OCA\Talk\Matrix\Client\Transport;
 use OCA\Talk\Matrix\Client\Util\Canonical;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -287,9 +288,9 @@ class ClientTest extends TestCase {
 		self::assertSame(['$2', '$1'], array_map(static fn (Event $event): string => $event->eventId, $page['events']));
 		self::assertSame('t1', $page['end']);
 		self::assertSame(['/_matrix/client/v3/rooms/%21room%3Aexample.org/messages'], $this->paths);
-		self::assertSame(['from=t2&dir=b&limit=50'], $this->queries);
+		self::assertSame(['from=t2&dir=b&limit=50&filter=%7B%22lazy_load_members%22%3Atrue%7D'], $this->queries);
 
-		self::assertSame(['events' => [], 'end' => null], $this->client->getMessages('!room:example.org', 't1', 50));
+		self::assertSame(['events' => [], 'end' => null, 'names' => []], $this->client->getMessages('!room:example.org', 't1', 50));
 	}
 
 	public function testGetMessagesForwardsFromTheFirstVisibleEvent(): void {
@@ -306,7 +307,41 @@ class ClientTest extends TestCase {
 
 		self::assertSame(['$1', '$2'], array_map(static fn (Event $event): string => $event->eventId, $page['events']));
 		self::assertSame('t2', $page['end']);
-		self::assertSame(['dir=f&limit=100'], $this->queries);
+		self::assertSame(['dir=f&limit=100&filter=%7B%22lazy_load_members%22%3Atrue%7D'], $this->queries);
+	}
+
+	public static function dataGetMessagesNames(): array {
+		return [[false], [true]];
+	}
+
+	#[DataProvider('dataGetMessagesNames')]
+	public function testGetMessagesNamesOfSenders(bool $forwards): void {
+		$member = static fn (string $mxid, string $membership, ?string $name, ?string $previousName = null): array => [
+			'event_id' => '$' . $membership . $mxid,
+			'type' => 'm.room.member',
+			'state_key' => $mxid,
+			'sender' => $mxid,
+			'content' => array_filter(['membership' => $membership, 'displayname' => $name]),
+			'unsigned' => $previousName !== null ? ['prev_content' => ['membership' => 'join', 'displayname' => $previousName]] : [],
+		];
+		$message = static fn (string $mxid): array => ['event_id' => '$message' . $mxid, 'type' => 'm.room.message', 'sender' => $mxid, 'content' => ['body' => 'Hello']];
+		$chunk = [
+			$message('@bob:example.org'),
+			$message('@carol:example.org'),
+			$message('@erin:example.org'),
+			$member('@bob:example.org', 'join', 'Bobby', 'Bob'),
+			$member('@carol:example.org', 'leave', null, 'Carol'),
+			// Did not write anything
+			$member('@dave:example.org', 'join', 'Dave'),
+		];
+		$this->responses[] = new Response(200, ['Content-Type' => 'application/json'], json_encode([
+			'chunk' => $forwards ? $chunk : array_reverse($chunk),
+			'state' => [$member('@bob:example.org', 'join', 'Bob'), $member('@erin:example.org', 'join', null)],
+		]));
+
+		$page = $this->client->getMessages('!room:example.org', 't1', 50, $forwards);
+
+		self::assertSame(['@bob:example.org' => 'Bobby', '@carol:example.org' => 'Carol'], $page['names']);
 	}
 
 	public function testGetHistoryVisibility(): void {

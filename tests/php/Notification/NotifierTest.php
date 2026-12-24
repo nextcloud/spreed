@@ -16,6 +16,7 @@ use OCA\Talk\Exceptions\ParticipantNotFoundException;
 use OCA\Talk\Exceptions\RoomNotFoundException;
 use OCA\Talk\Federation\FederationManager;
 use OCA\Talk\Manager;
+use OCA\Talk\Matrix\Model\MatrixMemberMapper;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Model\BotServerMapper;
 use OCA\Talk\Model\Message;
@@ -68,6 +69,7 @@ class NotifierTest extends TestCase {
 	protected FederationManager&MockObject $federationManager;
 	protected ICloudIdManager&MockObject $cloudIdManager;
 	protected LoggerInterface&MockObject $logger;
+	protected MatrixMemberMapper&MockObject $matrixMemberMapper;
 	protected ?Notifier $notifier = null;
 
 	public function setUp(): void {
@@ -82,6 +84,8 @@ class NotifierTest extends TestCase {
 		$this->shareManager = $this->createMock(IShareManager::class);
 		$this->manager = $this->createMock(Manager::class);
 		$this->participantService = $this->createMock(ParticipantService::class);
+		$this->matrixMemberMapper = $this->createMock(MatrixMemberMapper::class);
+		$this->matrixMemberMapper->method('getDisplayName')->willReturnCallback(static fn (string $matrixRoomId, string $mxid): ?string => $mxid === '@left:example.org' ? 'Left' : null);
 		$this->avatarService = $this->createMock(AvatarService::class);
 		$this->notificationManager = $this->createMock(INotificationManager::class);
 		$this->commentsManager = $this->createMock(CommentsManager::class);
@@ -117,6 +121,7 @@ class NotifierTest extends TestCase {
 			$this->federationManager,
 			$this->cloudIdManager,
 			$this->logger,
+			$this->matrixMemberMapper,
 		);
 	}
 
@@ -717,6 +722,17 @@ class NotifierTest extends TestCase {
 					'{user} sent a message in conversation {call}',
 					[
 						'user' => ['type' => 'matrix', 'id' => '@gone:example.org', 'name' => '@gone:example.org'],
+						'call' => ['type' => 'call', 'id' => 1234, 'name' => 'Room name', 'call-type' => 'group', 'icon-url' => 'getAvatarUrl'],
+					],
+				],
+			],
+			'former matrix member with a stored name' => [
+				$subject = 'chat', Room::TYPE_GROUP,      ['userType' => 'matrix', 'userId' => '@left:example.org'], null, 'Room name',
+				'Left sent a message in conversation Room name',
+				[
+					'{user} sent a message in conversation {call}',
+					[
+						'user' => ['type' => 'matrix', 'id' => '@left:example.org', 'name' => 'Left'],
 						'call' => ['type' => 'call', 'id' => 1234, 'name' => 'Room name', 'call-type' => 'group', 'icon-url' => 'getAvatarUrl'],
 					],
 				],
