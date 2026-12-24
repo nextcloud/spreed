@@ -500,6 +500,7 @@ OC.L10N.register(
     "guest" : "viesis",
     "Demote from moderator" : "Pazemināt no satura pārraudzītāja",
     "Promote to moderator" : "Iecelt par satura pārraudzītāju",
+    "Others" : "Citi",
     "Add users or teams" : "Pievienot lietotājus vai komandas",
     "Add teams" : "Pievienot komandas",
     "Searching …" : "Meklē …",
