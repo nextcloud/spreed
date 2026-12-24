@@ -4,6 +4,7 @@
  */
 
 import { createApp } from 'vue'
+import EmbeddedConversation from './EmbeddedConversation.vue'
 import InteractiveRoomView from './InteractiveRoomView.vue'
 import { initializeTalk } from '../../init.js'
 import { createMemoryRouter } from '../../router/router.ts'
@@ -36,7 +37,12 @@ export function mountInteractiveRoom(el, token) {
 	})
 		.use(store)
 		.use(pinia)
-		.use(createMemoryRouter())
+		.use(createMemoryRouter(EmbeddedConversation, true))
+
+	// NcAppSidebar renders its open button into the element NcContent hands it
+	// through this key. Without one the button is dropped and the sidebar can
+	// not be opened at all, so the host element takes that role here.
+	instance.provide(Symbol.for('NcContent:selector'), el)
 
 	window.OCA.Talk.instance = instance
 	window.OCA.Talk.unmountInstance = function() {
