@@ -370,6 +370,7 @@ OC.L10N.register(
     "Submit" : "Yuborish",
     "Results" : "Natijalar",
     "Remove participant" : "Ishtirokchini olib tashlash",
+    "Others" : "Boshqalar",
     "Participants" : "Ishtirokchilar",
     "Details" : "Tafsilotlar",
     "Search in {name}" : " {name}ni qidirish",

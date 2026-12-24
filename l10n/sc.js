@@ -845,6 +845,7 @@ OC.L10N.register(
     "Promote to moderator" : "Approva a moderadore",
     "Resend invitation" : "Torra a imbiare s'invitu",
     "Reset custom permissions" : "Riprìstina is permissos personalizados",
+    "Others" : "Àtere",
     "Add users or groups" : "Agiunghe utentes o grupos",
     "Add users" : "Agiunghe utentes",
     "Add groups" : "Agiunghe grupos",

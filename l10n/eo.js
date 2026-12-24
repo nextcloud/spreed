@@ -349,6 +349,7 @@ OC.L10N.register(
     "Answers" : "Respondoj",
     "Settings" : "Agordoj",
     "Submit" : "Sendi",
+    "Others" : "Aliaj",
     "Details" : "Detaloj",
     "Search in {name}" : "Serĉi en 1{name}",
     "Save name" : "Konservi nomon",
