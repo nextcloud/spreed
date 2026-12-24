@@ -20,8 +20,8 @@ use OCP\DB\Types;
  * @method string getRoomId()
  * @method void setSessionId(string $sessionId)
  * @method string getSessionId()
- * @method void setSender(string $sender)
- * @method string getSender()
+ * @method void setSender(?string $sender)
+ * @method ?string getSender()
  * @method void setSenderKey(string $senderKey)
  * @method string getSenderKey()
  * @method void setFirstKnownIndex(int $firstKnownIndex)
@@ -38,8 +38,8 @@ class InboundGroupSession extends SnowflakeAwareEntity {
 	/** Matrix room id */
 	protected string $roomId = '';
 	protected string $sessionId = '';
-	/** Matrix user id of the device that shared the session, only their messages are decrypted with it */
-	protected string $sender = '';
+	/** Matrix user id of the device that shared the session, only their messages are decrypted with it. Null for a forwarded or backed up session until a message was decrypted */
+	protected ?string $sender = null;
 	/** Identity key of the device that shared the session */
 	protected string $senderKey = '';
 	protected int $firstKnownIndex = 0;

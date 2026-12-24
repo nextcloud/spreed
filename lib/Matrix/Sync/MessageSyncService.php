@@ -37,6 +37,7 @@ use OCP\Comments\ICommentsManager;
 use OCP\Comments\NotFoundException;
 use OCP\DB\Exception;
 use OCP\Files\File;
+use OCP\IEmojiHelper;
 use OCP\IL10N;
 use Psr\Log\LoggerInterface;
 
@@ -55,6 +56,7 @@ class MessageSyncService {
 		private readonly ParticipantService $participantService,
 		private readonly ThreadService $threadService,
 		private readonly MediaService $mediaService,
+		private readonly IEmojiHelper $emojiHelper,
 		private readonly AttachmentService $attachmentService,
 		private readonly EventMapMapper $eventMapMapper,
 		private readonly CryptoService $cryptoService,
@@ -469,7 +471,8 @@ class MessageSyncService {
 		$relation = $event->getRelation();
 		$reaction = is_string($relation['key'] ?? null) ? $relation['key'] : '';
 		$target = $this->getEventMap($matrixRoom, $event->getRelatedEventId());
-		if ($reaction === '' || ($relation['rel_type'] ?? null) !== 'm.annotation' || $target?->getCommentId() === null) {
+		// Matrix allows any text as reaction, Talk only a single emoji
+		if (!$this->emojiHelper->isValidSingleEmoji($reaction) || ($relation['rel_type'] ?? null) !== 'm.annotation' || $target?->getCommentId() === null) {
 			return null;
 		}
 
