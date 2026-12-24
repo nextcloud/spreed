@@ -13,6 +13,7 @@ use OCA\Talk\Controller\MatterbridgeController;
 use OCA\Talk\MatterbridgeManager;
 use OCA\Talk\Room;
 use OCP\AppFramework\Http;
+use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Services\IAppConfig;
 use OCP\IRequest;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -87,5 +88,15 @@ class MatterbridgeControllerTest extends TestCase {
 
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
 		$this->assertSame(['running' => true], $response->getData());
+	}
+
+	public function testVersionIsNotHandledAsToken(): void {
+		$method = new \ReflectionMethod(MatterbridgeController::class, 'getBridgeOfRoom');
+		$route = $method->getAttributes(ApiRoute::class)[0]->newInstance()->toArray();
+		$pattern = '/^' . $route['requirements']['token'] . '$/';
+
+		$this->assertDoesNotMatchRegularExpression($pattern, 'version');
+		$this->assertMatchesRegularExpression($pattern, 'versions');
+		$this->assertMatchesRegularExpression($pattern, 'abcd2345');
 	}
 }

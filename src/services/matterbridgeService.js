@@ -4,10 +4,7 @@
  */
 
 import axios from '@nextcloud/axios'
-import {
-	generateOcsUrl,
-	generateUrl,
-} from '@nextcloud/router'
+import { generateOcsUrl } from '@nextcloud/router'
 
 /**
  * Edit the bridge of a room
@@ -56,14 +53,6 @@ async function stopAllBridges() {
 /**
  *
  */
-async function enableMatterbridgeApp() {
-	const response = await axios.post(generateUrl('settings/apps/enable/talk_matterbridge'))
-	return response
-}
-
-/**
- *
- */
 async function getMatterbridgeVersion() {
 	const response = await axios.get(generateOcsUrl('apps/spreed/api/v1/bridge/version'))
 	return response
@@ -71,7 +60,6 @@ async function getMatterbridgeVersion() {
 
 export {
 	editBridge,
-	enableMatterbridgeApp,
 	getBridge,
 	getBridgeProcessState,
 	getMatterbridgeVersion,
