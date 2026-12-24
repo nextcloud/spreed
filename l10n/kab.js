@@ -398,6 +398,7 @@ OC.L10N.register(
     "Results" : "Igmaḍ",
     "bot" : "arubut",
     "Copy phone number" : "Nɣel uṭṭun n tiliɣri",
+    "Others" : "Wiyyaḍ",
     "Searching …" : "Anadi …",
     "Participants" : "Imttekkiyen",
     "Search messages" : "Nadi deg iznan",

@@ -1474,6 +1474,7 @@ OC.L10N.register(
     "Remove all permissions" : "Remover todas as permissões",
     "Also ban from this conversation" : "Também banir desta conversa",
     "Permissions modified for {displayName}" : "Permissões modificadas para {displayName} ",
+    "Others" : "Outros",
     "Add users or teams" : "Adicionar usuários ou equipes",
     "Add users" : "Adicionar utilizadores",
     "Add groups or teams" : "Adicionar grupos ou equipes",
