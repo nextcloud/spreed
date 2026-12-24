@@ -996,6 +996,10 @@ class ParticipantService {
 			$attendee->setPermissions(Attendee::PERMISSIONS_DEFAULT);
 			$attendee->setReadPrivacy(Participant::PRIVACY_PRIVATE);
 			$attendee->setSensitive($room->isClassified());
+
+			$event = new BeforeAttendeesAddedEvent($room, [$attendee]);
+			$this->dispatcher->dispatchTyped($event);
+
 			$this->attendeeMapper->insert($attendee);
 
 			$attendeeEvent = new AttendeesAddedEvent($room, [$attendee]);
@@ -1133,6 +1137,10 @@ class ParticipantService {
 			$attendee->setPermissions(Attendee::PERMISSIONS_DEFAULT);
 			$attendee->setReadPrivacy(Participant::PRIVACY_PRIVATE);
 			$attendee->setSensitive($room->isClassified());
+
+			$event = new BeforeAttendeesAddedEvent($room, [$attendee]);
+			$this->dispatcher->dispatchTyped($event);
+
 			$this->attendeeMapper->insert($attendee);
 
 			$attendeeEvent = new AttendeesAddedEvent($room, [$attendee]);
@@ -1183,6 +1191,10 @@ class ParticipantService {
 		$attendee->setParticipantType(Participant::GUEST);
 		$attendee->setLastReadMessage($lastMessage);
 		$attendee->setSensitive($room->isClassified());
+
+		$event = new BeforeAttendeesAddedEvent($room, [$attendee]);
+		$this->dispatcher->dispatchTyped($event);
+
 		$this->attendeeMapper->insert($attendee);
 		// FIXME handle duplicate invites gracefully
 
