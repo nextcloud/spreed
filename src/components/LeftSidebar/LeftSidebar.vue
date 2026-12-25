@@ -714,6 +714,7 @@ export default {
 			roomListModifiedBefore: 0,
 			forceFullRoomListRefreshAfterXLoops: 0,
 			isFetchingConversations: false,
+			areTagsInitialised: false,
 			isCurrentTabLeader: false,
 			isFocused: false,
 			isNavigating: false,
@@ -732,6 +733,20 @@ export default {
 
 		conversationsList() {
 			return this.$store.getters.conversationsList
+		},
+
+		/**
+		 * Unique sorted IDs of assigned tags missing in the store.
+		 * Joined to a string, so the watcher compares by value: 'tagIds' arrays are replaced on every refresh
+		 */
+		unknownTagIds() {
+			if (!this.areTagsInitialised) {
+				return ''
+			}
+			const unknownIds = this.conversationsList
+				.flatMap((conversation) => conversation.tagIds ?? [])
+				.filter((id) => !this.tagsStore.tags[id])
+			return [...new Set(unknownIds)].sort().join()
 		},
 
 		sortedConversationsList() {
@@ -871,6 +886,12 @@ export default {
 			}
 		},
 
+		unknownTagIds(value) {
+			if (value) {
+				this.tagsStore.fetchTags()
+			}
+		},
+
 		hasUnreadMentionsInList() {
 			this.debounceHandleScroll()
 		},
@@ -937,7 +958,9 @@ export default {
 
 		if (supportTags) {
 			// Fetch conversation tags
-			this.tagsStore.fetchTags()
+			this.tagsStore.fetchTags().then(() => {
+				this.areTagsInitialised = true
+			})
 		}
 
 		EventBus.on('should-refresh-conversations', this.handleShouldRefreshConversations)

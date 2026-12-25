@@ -108,7 +108,7 @@ async function handleMarkReadTag() {
 				return conversation.isFavorite
 			}
 			case 'other': {
-				return !conversation.isFavorite && !conversation.tagIds?.length
+				return !conversation.isFavorite && tagsStore.getKnownTagIds(conversation).length === 0
 			}
 			case 'custom':
 			default: {
