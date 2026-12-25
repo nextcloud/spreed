@@ -8,11 +8,14 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { cloneDeep } from 'es-toolkit'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { reactive } from 'vue'
 import { createStore } from 'vuex'
 import LeftSidebar from './LeftSidebar.vue'
 import router from '../../__mocks__/router.js'
+import BrowserStorage from '../../services/BrowserStorage.js'
 import { localCapabilities } from '../../services/CapabilitiesManager.ts'
 import { searchListedConversations } from '../../services/conversationsService.ts'
+import { fetchTags } from '../../services/conversationTagsService.ts'
 import { autocompleteQuery } from '../../services/coreService.ts'
 import { EventBus } from '../../services/EventBus.ts'
 import storeConfig from '../../store/storeConfig.js'
@@ -214,6 +217,115 @@ describe('LeftSidebar.vue', () => {
 
 			// note: debounce was short-circuited so no delay needed
 			expect(fetchConversationsAction).toHaveBeenCalled()
+		})
+
+		const tags = [
+			{ id: 'fav', name: 'Favorites', type: 'favorites', sortOrder: 0, collapsed: false },
+			{ id: 'tag1', name: 'Tag 1', type: 'custom', sortOrder: 1, collapsed: false },
+			{ id: 'tag2', name: 'Tag 2', type: 'custom', sortOrder: 2, collapsed: false },
+			{ id: 'other', name: 'Other', type: 'other', sortOrder: 3, collapsed: false },
+		]
+
+		describe('with a conversation tag missing in the store', () => {
+			const knownTags = tags.filter((tag) => tag.id !== 'tag2')
+
+			let conversations
+			let clearLastReadMessageAction
+
+			beforeEach(() => {
+				// Unread conversation 'one', favorite conversation 'three' and conversation 'four' with a known tag
+				conversations = reactive([
+					{ ...conversationsList[0], unreadMessages: 1, tagIds: [] },
+					{ ...conversationsList[2], unreadMessages: 0, tagIds: [] },
+					{ ...conversationsList[0], id: 400, token: 't400', lastActivity: 60, name: 'four', displayName: 'four', unreadMessages: 0, tagIds: ['tag1'] },
+				])
+				conversationsListMock.mockImplementation(() => conversations)
+				clearLastReadMessageAction = vi.fn()
+				testStoreConfig.modules.messagesStore.actions.clearLastReadMessage = clearLastReadMessageAction
+				store = createStore(testStoreConfig)
+
+				// Later requests stay pending, so an endless refetch fails the test instead of hanging it
+				fetchTags.mockReturnValue(new Promise(() => {}))
+					.mockReturnValueOnce(generateOCSResponse({ payload: knownTags }))
+			})
+
+			afterEach(() => {
+				fetchTags.mockReset().mockImplementation(() => generateOCSResponse({ payload: [] }))
+				BrowserStorage.removeItem('conversationTags')
+			})
+
+			/**
+			 * Map rendered list to section headers (with amount of unread conversations) and conversation names
+			 *
+			 * @param {object} wrapper - mounted LeftSidebar
+			 */
+			function getRenderedList(wrapper) {
+				const headers = wrapper.findAllComponents({ name: 'ConversationTagHeader' })
+				return wrapper.findAll('.tag-header, .conversation').map((element) => {
+					if (!element.classes('tag-header')) {
+						return element.findComponent({ name: 'NcListItem' }).props('name')
+					}
+					const { name, unreadCount } = headers.find((header) => header.element === element.element).props('item')
+					return unreadCount ? `# ${name} (${unreadCount})` : `# ${name}`
+				})
+			}
+
+			test.each([
+				['in "Other" when no tag is known', ['tag2'], ['tag1'], ['# Favorites', 'three', '# Tag 1', 'four', '# Other (1)', 'one']],
+				['only in the known section when one tag is known', ['tag1', 'tag2'], ['tag1'], ['# Favorites', 'three', '# Tag 1 (1)', 'one', 'four']],
+				['in a plain list when there are no other sections', ['tag2'], [], ['three', 'one', 'four']],
+			])('shows conversation %s', async (_, tagIds, otherTagIds, expected) => {
+				conversations[0].tagIds = tagIds
+				conversations[2].tagIds = otherTagIds
+
+				const wrapper = mountComponent()
+				await flushPromises()
+
+				expect(getRenderedList(wrapper)).toEqual(expected)
+			})
+
+			test('marks conversation as read from the "Other" section', async () => {
+				conversations[0].tagIds = ['tag2']
+				conversations[2].unreadMessages = 1
+				conversations[2].tagIds = ['tag1', 'tag2']
+
+				const wrapper = mountComponent()
+				await flushPromises()
+				const otherHeader = wrapper.findAllComponents({ name: 'NcAppNavigationItem' })
+					.find((header) => header.props('name') === 'Other')
+				await findNcActionButton(otherHeader, 'Mark as read').find('button').trigger('click')
+
+				expect(clearLastReadMessageAction.mock.calls.map(([, payload]) => payload)).toEqual([{ token: 't100' }])
+			})
+
+			test('fetches tags again and moves conversation to the section of its new tag', async () => {
+				const wrapper = mountComponent()
+				await flushPromises()
+				expect(getRenderedList(wrapper)).toEqual(['# Favorites', 'three', '# Tag 1', 'four', '# Other (1)', 'one'])
+				expect(fetchTags).toHaveBeenCalledTimes(1)
+
+				fetchTags.mockReturnValueOnce(generateOCSResponse({ payload: tags }))
+				conversations[0].tagIds = ['tag2']
+				await flushPromises()
+
+				expect(fetchTags).toHaveBeenCalledTimes(2)
+				expect(getRenderedList(wrapper)).toEqual(['# Favorites', 'three', '# Tag 1', 'four', '# Tag 2 (1)', 'one'])
+			})
+
+			test('does not fetch tags on every refresh when the tag stays unknown', async () => {
+				fetchTags.mockReturnValueOnce(generateOCSResponse({ payload: knownTags }))
+				mountComponent()
+				await flushPromises()
+
+				conversations[0].tagIds = ['tag2']
+				await flushPromises()
+				expect(fetchTags).toHaveBeenCalledTimes(2)
+
+				// Every refresh brings new arrays with the same IDs
+				conversations[0].tagIds = ['tag2']
+				await flushPromises()
+				expect(fetchTags).toHaveBeenCalledTimes(2)
+			})
 		})
 	})
 
