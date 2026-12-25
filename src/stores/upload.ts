@@ -5,6 +5,8 @@
 
 import type {
 	ChatMessage,
+	createFileFromTemplateParams,
+	TemplateFile,
 	UploadEntry,
 	UploadFile,
 } from '../types/index.ts'
@@ -24,6 +26,7 @@ import { getTalkConfig } from '../services/CapabilitiesManager.ts'
 import { ensureFolderExists, getDavClient } from '../services/DavClient.ts'
 import { EventBus } from '../services/EventBus.ts'
 import {
+	createNewFile,
 	postAttachment,
 	probeAttachmentFolder,
 	shareFile as shareFileApi,
@@ -684,7 +687,7 @@ export const useUploadStore = defineStore('upload', () => {
 
 	/**
 	 * Public wrapper — shares a file via the classic files_sharing API.
-	 * Used by external callers (NewMessage, NewFileDialog) that don't
+	 * Used by external callers (NewMessage) that don't
 	 * participate in the upload-store lifecycle.
 	 *
 	 * @param payload
@@ -694,6 +697,43 @@ export const useUploadStore = defineStore('upload', () => {
 	 */
 	async function shareFile({ token, path, talkMetaData }: { token: string, path: string, talkMetaData?: string }) {
 		await shareFileApi({ path, shareWith: token, talkMetaData })
+	}
+
+	/**
+	 * Create a file from a template and share it to a conversation.
+	 * With conversation subfolders, the file is created in the Draft folder
+	 * and moved into the conversation subfolder when it is posted.
+	 *
+	 * @param payload the wrapping object
+	 * @param payload.token The conversation token
+	 * @param payload.fileName Name of the new file, with extension
+	 * @param [payload.templatePath] Source path of the template file
+	 * @param [payload.templateType] Type of the template (e.g 'user')
+	 * @return The created file with its final path, to open in the Viewer
+	 */
+	async function createFileFromTemplate({ token, fileName, templatePath, templateType }: { token: string, fileName: string } & Omit<createFileFromTemplateParams, 'filePath'>): Promise<TemplateFile> {
+		if (getTalkConfig(token, 'attachments', 'conversation-subfolders') !== true) {
+			await ensureFolderExists('/files/' + actorStore.userId, settingsStore.attachmentFolder)
+			const filePath = settingsStore.attachmentFolder + '/' + fileName
+			const response = await createNewFile({ filePath, templatePath, templateType })
+			await shareFileApi({ path: filePath, shareWith: token })
+			return response.data.ocs.data
+		}
+
+		// Editable by everyone, regardless of the files_sharing default permissions
+		const probeResponse = await probeAttachmentFolder({ token, allowUpdate: true })
+		const { folder, targetFolder } = probeResponse.data.ocs.data
+		// Random name, so leftovers of aborted attempts in Draft can't block it
+		const filePath = folder + '/' + uuidv4() + getFileExtension(fileName)
+		const response = await createNewFile({ filePath, templatePath, templateType })
+		const postResponse = await postAttachment({ token, filePath, fileName, referenceId: '', allowUpdate: true })
+		const finalName = postResponse.data.ocs.data.renames[0]![fileName]!
+		// The file was created under its temporary name and moved out of Draft when posted
+		return {
+			...response.data.ocs.data,
+			basename: finalName,
+			filename: '/' + targetFolder + '/' + finalName,
+		}
 	}
 
 	/**
@@ -780,6 +820,7 @@ export const useUploadStore = defineStore('upload', () => {
 		processUpload,
 		shareFiles,
 		shareFile,
+		createFileFromTemplate,
 		retryUploadFiles,
 		retryShareFiles,
 	}
