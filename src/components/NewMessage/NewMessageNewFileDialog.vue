@@ -64,7 +64,9 @@ import NcTextField from '@nextcloud/vue/components/NcTextField'
 import NewMessageTemplatePreview from './NewMessageTemplatePreview.vue'
 import { useFileTemplates } from '../../composables/useFileTemplates.ts'
 import { useViewer } from '../../composables/useViewer.ts'
+import { ensureFolderExists } from '../../services/DavClient.ts'
 import { createNewFile } from '../../services/filesSharingServices.ts'
+import { useActorStore } from '../../stores/actor.ts'
 import { useSettingsStore } from '../../stores/settings.ts'
 import { useUploadStore } from '../../stores/upload.ts'
 
@@ -99,6 +101,7 @@ export default {
 
 		return {
 			openViewer,
+			actorStore: useActorStore(),
 			settingsStore: useSettingsStore(),
 			uploadStore: useUploadStore(),
 			fileTemplateOptions,
@@ -209,6 +212,7 @@ export default {
 
 			let fileData
 			try {
+				await ensureFolderExists('/files/' + this.actorStore.userId, this.settingsStore.attachmentFolder)
 				const response = await createNewFile({
 					filePath,
 					templatePath: this.selectedTemplate.fileid === -1 ? undefined : this.selectedTemplate?.filename,
