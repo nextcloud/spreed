@@ -8,7 +8,7 @@ import { getUploader } from '@nextcloud/upload'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { getTalkConfig } from '../../services/CapabilitiesManager.ts'
-import { getDavClient } from '../../services/DavClient.ts'
+import { ensureFolderExists, getDavClient } from '../../services/DavClient.ts'
 import { postAttachment, probeAttachmentFolder, shareFile } from '../../services/filesSharingServices.ts'
 import { generateOCSResponse } from '../../test-helpers.js'
 import { findUniquePath } from '../../utils/fileUpload.ts'
@@ -28,6 +28,7 @@ vi.mock('vuex', () => ({
 }))
 
 vi.mock('../../services/DavClient.ts', () => ({
+	ensureFolderExists: vi.fn(),
 	getDavClient: vi.fn(),
 }))
 vi.mock('../../utils/fileUpload.ts', async () => {
@@ -420,7 +421,7 @@ describe('fileUploadStore', () => {
 				})
 
 				// No client-side MKCOL and no PROPFIND round-trip.
-				expect(client.createDirectory).not.toHaveBeenCalled()
+				expect(ensureFolderExists).not.toHaveBeenCalled()
 				expect(findUniquePath).not.toHaveBeenCalled()
 
 				// File is uploaded under a random UUID temp name with the original extension inside the Draft folder.
@@ -517,6 +518,7 @@ describe('fileUploadStore', () => {
 				await uploadStore.uploadFiles({ token: TOKEN, uploadId: 'upload-id1', options: null })
 
 				expect(probeAttachmentFolder).toHaveBeenCalledTimes(1)
+				expect(ensureFolderExists).toHaveBeenCalledWith('/files/current-user', '/Talk')
 				expect(postAttachment).not.toHaveBeenCalled()
 				expect(shareFile).toHaveBeenCalledTimes(1)
 			})
@@ -532,8 +534,24 @@ describe('fileUploadStore', () => {
 				await uploadStore.uploadFiles({ token: TOKEN, uploadId: 'upload-id1', options: null })
 
 				expect(probeAttachmentFolder).not.toHaveBeenCalled()
+				expect(ensureFolderExists).toHaveBeenCalledWith('/files/current-user', '/Talk')
 				expect(postAttachment).not.toHaveBeenCalled()
 				expect(shareFile).toHaveBeenCalledTimes(1)
+			})
+
+			test('continues with the upload when creating the attachment folder fails', async () => {
+				getTalkConfig.mockReturnValueOnce(false)
+				conversationGetter.mockReturnValue({ type: 2, displayName: 'My Room' })
+				// MKCOL answers 405 when a parallel upload has created the folder in the meantime
+				ensureFolderExists.mockRejectedValueOnce(new Error('Method Not Allowed'))
+				findUniquePath.mockResolvedValueOnce({ uniquePath: '/Talk/photo.jpg', suffix: 1 })
+
+				const file = { name: 'photo.jpg', type: 'image/jpeg', size: 100, lastModified: 0 }
+				uploadStore.initialiseUpload({ uploadId: 'upload-id1', token: TOKEN, files: [file] })
+
+				await uploadStore.uploadFiles({ token: TOKEN, uploadId: 'upload-id1', options: null })
+
+				expect(uploadMock).toHaveBeenCalledWith('/Talk/photo.jpg', expect.anything())
 			})
 		})
 
