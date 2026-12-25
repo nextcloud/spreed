@@ -1540,6 +1540,7 @@ class ChatControllerTest extends TestCase {
 
 		$this->assertEquals(new DataResponse([
 			'folder' => '',
+			'targetFolder' => '',
 			'renames' => [['a.jpg' => 'a (1).jpg']],
 			'uploadToken' => 'linktoken',
 			'uploadPassword' => 'password',

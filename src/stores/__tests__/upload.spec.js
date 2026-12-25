@@ -11,7 +11,7 @@ import { ATTENDEE } from '../../constants.ts'
 import BrowserStorage from '../../services/BrowserStorage.js'
 import { getTalkConfig } from '../../services/CapabilitiesManager.ts'
 import { ensureFolderExists, getDavClient } from '../../services/DavClient.ts'
-import { postAttachment, probeAttachmentFolder, shareFile } from '../../services/filesSharingServices.ts'
+import { createNewFile, postAttachment, probeAttachmentFolder, shareFile } from '../../services/filesSharingServices.ts'
 import { generateOCSResponse } from '../../test-helpers.js'
 import { findUniquePath } from '../../utils/fileUpload.ts'
 import { compressImage } from '../../utils/imageCompression.ts'
@@ -42,6 +42,7 @@ vi.mock('../../utils/fileUpload.ts', async () => {
 	}
 })
 vi.mock('../../services/filesSharingServices.ts', () => ({
+	createNewFile: vi.fn(),
 	postAttachment: vi.fn(),
 	probeAttachmentFolder: vi.fn(),
 	shareFile: vi.fn(),
@@ -733,6 +734,43 @@ describe('fileUploadStore', () => {
 			const uploads = uploadStore.getInitialisedUploads('upload-id1')
 			expect(uploads[0][1].file.name).toBe('20210427_153000.png')
 			expect(uploads[1][1].file.name).toBe('20210425_153000.txt')
+		})
+	})
+
+	describe('creating a file from a template', () => {
+		const TOKEN = 'XXTOKENXX'
+		const DRAFT_PATH = 'Talk/My Room-XXTOKENXX/Draft'
+
+		test('creates the file in Draft and posts it into the conversation subfolder', async () => {
+			const TARGET_FOLDER = 'Talk/My Room-XXTOKENXX/Current User-current-user (u)'
+			probeAttachmentFolder.mockResolvedValue(generateOCSResponse({ payload: { folder: DRAFT_PATH, targetFolder: TARGET_FOLDER, renames: [] } }))
+			createNewFile.mockResolvedValue(generateOCSResponse({ payload: { basename: 'temp.md', fileid: 42, filename: '/' + DRAFT_PATH + '/temp.md' } }))
+			postAttachment.mockResolvedValue(generateOCSResponse({ payload: { renames: [{ 'notes.md': 'notes (1).md' }] } }))
+
+			const result = await uploadStore.createFileFromTemplate({ token: TOKEN, fileName: 'notes.md', templatePath: '/Templates/notes.md', templateType: 'user' })
+
+			expect(probeAttachmentFolder).toHaveBeenCalledWith({ token: TOKEN, allowUpdate: true })
+			const { filePath } = createNewFile.mock.calls[0][0]
+			expect(filePath).toMatch(new RegExp('^' + DRAFT_PATH + '/[0-9a-f-]{36}\\.md$'))
+			expect(createNewFile).toHaveBeenCalledWith({ filePath, templatePath: '/Templates/notes.md', templateType: 'user' })
+			expect(postAttachment).toHaveBeenCalledWith({ token: TOKEN, filePath, fileName: 'notes.md', referenceId: '', allowUpdate: true })
+			expect(result).toEqual({ basename: 'notes (1).md', fileid: 42, filename: '/' + TARGET_FOLDER + '/notes (1).md' })
+			expect(shareFile).not.toHaveBeenCalled()
+		})
+
+		test('creates the file in the attachment folder and shares it when conversation subfolders are disabled', async () => {
+			getTalkConfig.mockReturnValueOnce(false)
+			const fileData = { basename: 'notes.md', fileid: 42, filename: '/Talk/notes.md' }
+			createNewFile.mockResolvedValue(generateOCSResponse({ payload: fileData }))
+
+			const result = await uploadStore.createFileFromTemplate({ token: TOKEN, fileName: 'notes.md' })
+
+			expect(result).toEqual(fileData)
+			expect(ensureFolderExists).toHaveBeenCalledWith('/files/current-user', '/Talk')
+			expect(createNewFile).toHaveBeenCalledWith({ filePath: '/Talk/notes.md' })
+			expect(shareFile).toHaveBeenCalledWith({ path: '/Talk/notes.md', shareWith: TOKEN })
+			expect(probeAttachmentFolder).not.toHaveBeenCalled()
+			expect(postAttachment).not.toHaveBeenCalled()
 		})
 	})
 

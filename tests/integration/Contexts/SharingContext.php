@@ -193,14 +193,14 @@ class SharingContext implements Context {
 	}
 
 	/**
-	 * Assert that the probe response folder path matches a REGEXP.
+	 * Assert that the probe response folder or target folder path matches a REGEXP.
 	 */
-	#[Then('/^the probe response folder matches "([^"]*)"$/')]
-	public function theProbeFolderMatches(string $pattern): void {
+	#[Then('/^the probe response (folder|targetFolder) matches "([^"]*)"$/')]
+	public function theProbeFolderMatches(string $field, string $pattern): void {
 		$body = $this->response->getBody();
 		$body->rewind();
 		$data = json_decode($body->getContents(), true);
-		$folder = $data['ocs']['data']['folder'] ?? '';
+		$folder = $data['ocs']['data'][$field] ?? '';
 		\PHPUnit\Framework\Assert::assertMatchesRegularExpression($pattern, $folder, 'Probe folder path did not match expected pattern');
 	}
 

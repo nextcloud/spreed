@@ -2565,7 +2565,8 @@ class ChatController extends AEnvironmentAwareOCSController {
 	 * The returned `folder` is the Draft path — a staging area that is NOT shared
 	 * with the room, so other participants cannot see in-progress uploads or files
 	 * from aborted messages.  Files are moved into the shared subfolder atomically
-	 * when the attachment endpoint is called.
+	 * when the attachment endpoint is called.  The returned `targetFolder` is the
+	 * path of that shared subfolder.
 	 *
 	 * Recommended client flow:
 	 * 1. Call this endpoint to obtain the Draft folder path and predicted final names.
@@ -2583,7 +2584,7 @@ class ChatController extends AEnvironmentAwareOCSController {
 	 * @param list<string> $fileNames Desired filenames to probe
 	 * @param bool $allowUpdate Allow recipients to modify shared files
 	 * @param bool $supportsUploadLink Whether the client can upload through an upload link
-	 * @return DataResponse<Http::STATUS_OK, array{folder: string, renames: list<array<string, string>>, uploadToken?: string, uploadPassword?: string}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_TOO_MANY_REQUESTS|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_INSUFFICIENT_STORAGE|Http::STATUS_NOT_IMPLEMENTED, array{error: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, array{folder: string, targetFolder: string, renames: list<array<string, string>>, uploadToken?: string, uploadPassword?: string}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_TOO_MANY_REQUESTS|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_INSUFFICIENT_STORAGE|Http::STATUS_NOT_IMPLEMENTED, array{error: string}, array{}>
 	 *
 	 * 200: Draft folder path or upload link and rename map returned
 	 * 403: Guest uploads are not allowed in this conversation
@@ -2618,7 +2619,7 @@ class ChatController extends AEnvironmentAwareOCSController {
 			}
 
 			$renames = $this->conversationFolderService->probeFilenames($folders['guestsFolder'], $fileNames);
-			return new DataResponse(['folder' => '', 'renames' => $renames] + $uploadLink);
+			return new DataResponse(['folder' => '', 'targetFolder' => '', 'renames' => $renames] + $uploadLink);
 		}
 
 		$uid = $this->participant->getAttendee()->getActorId();
@@ -2646,7 +2647,11 @@ class ChatController extends AEnvironmentAwareOCSController {
 		$folderPath = $this->conversationFolderService->getRelativePath($uid, $draftFolder);
 		$renames = $this->conversationFolderService->probeFilenames($subfolder, $fileNames);
 
-		return new DataResponse(['folder' => $folderPath, 'renames' => $renames]);
+		return new DataResponse([
+			'folder' => $folderPath,
+			'targetFolder' => $this->conversationFolderService->getRelativePath($uid, $subfolder),
+			'renames' => $renames,
+		]);
 	}
 
 	/**
