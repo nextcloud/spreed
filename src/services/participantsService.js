@@ -79,7 +79,10 @@ async function leaveConversation(token) {
  * @param {string} token The conversation token;
  */
 function leaveConversationSync(token) {
-	axios.delete(generateOcsUrl('apps/spreed/api/v4/room/{token}/participants/active', { token }))
+	axios.delete(generateOcsUrl('apps/spreed/api/v4/room/{token}/participants/active', { token }), {
+		// Reading the XSRF cookie is async and delays the request until the page is gone
+		withXSRFToken: false,
+	})
 }
 
 /**

@@ -115,7 +115,7 @@ export default {
 		this.joinConversation()
 
 		window.addEventListener('beforeunload', this.preventUnload)
-		window.addEventListener('unload', this.syncLeaveConversation)
+		window.addEventListener('pagehide', this.syncLeaveConversation)
 	},
 
 	async beforeUnmount() {
@@ -132,7 +132,7 @@ export default {
 		}
 
 		window.removeEventListener('beforeunload', this.preventUnload)
-		window.removeEventListener('unload', this.syncLeaveConversation)
+		window.removeEventListener('pagehide', this.syncLeaveConversation)
 		this.syncLeaveConversation()
 	},
 
@@ -196,7 +196,7 @@ export default {
 			if (this.token) {
 				this.tokenStore.updateTokenAndFileIdForToken('', null)
 				SessionStorage.removeItem('joined_conversation')
-				// We have to do this synchronously, because in unload and beforeunload
+				// We have to do this synchronously, because in pagehide and beforeunload
 				// Promises, async and await are prohibited.
 				signalingKill()
 				signalingWebRtcKill()
