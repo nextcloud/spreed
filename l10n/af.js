@@ -294,6 +294,7 @@ OC.L10N.register(
     "Send later" : "Stuur later",
     "Settings" : "Instellings",
     "Submit" : "Dien in",
+    "Others" : "Ander",
     "Details" : "Besonderhede",
     "Close" : "Close",
     "Keep" : "Hou",
