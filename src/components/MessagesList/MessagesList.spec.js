@@ -710,6 +710,35 @@ describe('MessagesList.vue', () => {
 	})
 
 	describe('scrolling', () => {
+		test('keeps the bottom visible when a pin expands unless reading older messages', async () => {
+			store.commit('addConversation', { token: TOKEN, lastPinnedId: 1 })
+			const wrapper = mount(MessagesList, {
+				global: {
+					plugins: [router, store],
+					stubs: {
+						PinnedMessage: { data: () => ({ height: 0 }), template: '<button @click="$emit(\'resize\', height += 50)">Resize</button>' },
+					},
+				},
+				props: { token: TOKEN, isChatScrolledToBottom: true },
+			})
+			const scroller = wrapper.element
+			Object.defineProperty(scroller, 'scrollHeight', { value: 1200 })
+			scroller.scrollTo = vi.fn()
+
+			// First measurement of a pin that just appeared
+			await wrapper.get('.message__pinned').trigger('click')
+			expect(scroller.scrollTo).not.toHaveBeenCalled()
+
+			await wrapper.get('.message__pinned').trigger('click')
+			expect(scroller.scrollTo).toHaveBeenCalledWith({ top: 1200 })
+
+			await wrapper.setProps({ isChatScrolledToBottom: false })
+			scroller.scrollTo.mockClear()
+			await wrapper.get('.message__pinned').trigger('click')
+			expect(scroller.scrollTo).not.toHaveBeenCalled()
+			wrapper.unmount()
+		})
+
 		test('ignores a scroll event fired while the list is being torn down', () => {
 			const wrapper = mountMessagesList()
 			const { vm } = wrapper
