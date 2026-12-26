@@ -8,6 +8,7 @@ import type { ChatMessage, Conversation } from '../types/index.ts'
 import { t } from '@nextcloud/l10n'
 import { getBaseUrl } from '@nextcloud/router'
 import { ATTENDEE, CONVERSATION, MENTION, MESSAGE } from '../constants.ts'
+import { ONE_DAY_IN_MS } from './formattedTime.ts'
 
 /**
  * Module augmentation to declare the t function from `@nextcloud/l10n`
@@ -351,6 +352,20 @@ export function isTemporaryMessage(message: ChatMessage): boolean {
 	return combinedMessageIds
 		? combinedMessageIds.some(isTemporaryId)
 		: isTemporaryId(message.id)
+}
+
+// Expirations further away than this are not pointed out in the chat
+const EXPIRATION_NOTICE_MAX_DAYS = 90
+
+/**
+ * Returns whether a message expires soon enough to point it out in the chat
+ *
+ * @param secondsLeft time until the expiration, in seconds (0 or less: does not expire or already expired)
+ */
+export function isMessageExpiringSoon(secondsLeft: number): boolean {
+	// Rounded to days, so a small clock difference with the server does not matter
+	return secondsLeft > 0
+		&& Math.round(secondsLeft * 1000 / ONE_DAY_IN_MS) <= EXPIRATION_NOTICE_MAX_DAYS
 }
 
 /**

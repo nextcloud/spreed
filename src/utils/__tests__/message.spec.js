@@ -6,7 +6,7 @@
 import { getBaseUrl } from '@nextcloud/router'
 import { describe, expect, it } from 'vitest'
 import { ATTENDEE, MESSAGE } from '../../constants.ts'
-import { getMessageLinks, isInstanceLink, isLinkShareMessage, tryLocalizeDeletedMessage, tryLocalizeSystemMessage } from '../message.ts'
+import { getMessageLinks, isInstanceLink, isLinkShareMessage, isMessageExpiringSoon, tryLocalizeDeletedMessage, tryLocalizeSystemMessage } from '../message.ts'
 
 // Host's local "admin" and a federated "admin" from another instance
 const LOCAL_ADMIN = { type: 'user', id: 'admin', name: 'admin', 'mention-id': 'admin' }
@@ -207,5 +207,18 @@ describe('isInstanceLink', () => {
 		['https://nextcloud.example.tld/apps/files', false],
 	])('checks %s', (link, expected) => {
 		expect(isInstanceLink(link)).toBe(expected)
+	})
+})
+
+describe('isMessageExpiringSoon', () => {
+	it.each([
+		['no expiration', 0, false],
+		['a passed expiration', -5, false],
+		['1 hour', 3600, true],
+		['90 days', 7776000, true],
+		['90 days and a clock difference of 5 seconds', 7776005, true],
+		['91 days', 7862400, false],
+	])('checks %s', (_, secondsLeft, expected) => {
+		expect(isMessageExpiringSoon(secondsLeft)).toBe(expected)
 	})
 })
