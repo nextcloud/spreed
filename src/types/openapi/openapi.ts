@@ -2845,6 +2845,8 @@ export type components = {
              * @enum {string}
              */
             actorRole?: "owner" | "moderator";
+            /** @description Set only for decrypted messages in Matrix conversations: whether the room key came from the sending device itself. `false` when it came from a forwarded copy or the key backup, so the message can not be attributed to the sender with certainty. Missing for unencrypted messages and messages still waiting for their key */
+            matrixAuthenticated?: boolean;
             /**
              * Format: int64
              * @description Set only when a message in a convo is private replied on a 1-1 room. Represents the parent message id
@@ -3506,6 +3508,8 @@ export type components = {
             lobbyTimer: number;
             /** @description Server name of the Matrix room (only available for conversations synced with a Matrix room) */
             matrixServer?: string;
+            /** @description Whether the Matrix room is end-to-end encrypted. Messages in it without `metaData.matrixAuthenticated` were sent unencrypted or still wait for their key (only available for conversations synced with a Matrix room) */
+            matrixEncrypted?: boolean;
             /**
              * Format: int64
              * @description Whether all participants can mention using `@all` or only moderators (see [constants list](https://nextcloud-talk.readthedocs.io/en/latest/constants#mention-permissions)) (only available with `mention-permissions` capability)

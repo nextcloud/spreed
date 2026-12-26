@@ -756,6 +756,10 @@
                         ],
                         "description": "Role of the author at the time of posting. If missing, the author was a regular participant, the conversation has no ranks or the message predates it"
                     },
+                    "matrixAuthenticated": {
+                        "type": "boolean",
+                        "description": "Set only for decrypted messages in Matrix conversations: whether the room key came from the sending device itself. `false` when it came from a forwarded copy or the key backup, so the message can not be attributed to the sender with certainty. Missing for unencrypted messages and messages still waiting for their key"
+                    },
                     "replyToMessageId": {
                         "type": "integer",
                         "format": "int64",
@@ -1188,6 +1192,10 @@
                     "matrixServer": {
                         "type": "string",
                         "description": "Server name of the Matrix room (only available for conversations synced with a Matrix room)"
+                    },
+                    "matrixEncrypted": {
+                        "type": "boolean",
+                        "description": "Whether the Matrix room is end-to-end encrypted. Messages in it without `metaData.matrixAuthenticated` were sent unencrypted or still wait for their key (only available for conversations synced with a Matrix room)"
                     },
                     "mentionPermissions": {
                         "type": "integer",
