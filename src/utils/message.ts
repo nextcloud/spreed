@@ -9,17 +9,6 @@ import { t } from '@nextcloud/l10n'
 import { getBaseUrl } from '@nextcloud/router'
 import { ATTENDEE, CONVERSATION, MENTION, MESSAGE } from '../constants.ts'
 
-/**
- * Module augmentation to declare the t function from `@nextcloud/l10n`
- * (no placeholders should be replaced until it reaches NcRichText)
- *
- * @param app - app name ('spreed')
- * @param text - translated string
- */
-declare module '@nextcloud/l10n' {
-	export function t(app: string, text: string): string
-}
-
 /** Specific type for chat-relayed system message 'MESSAGE.SYSTEM_TYPE.CALL_STARTED' */
 type ChatMessageCallStarted = ChatMessage & {
 	call?: {
@@ -371,7 +360,7 @@ export function isHiddenSystemMessage(message: ChatMessage): boolean {
 }
 
 /**
- * Returns localized system message
+ * Returns localized system message (placeholders are kept, NcRichText replaces them)
  *
  * @param message Chat message
  * @param conversation Current conversation
