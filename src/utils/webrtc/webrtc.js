@@ -1445,6 +1445,22 @@ export function initWebRtc(signaling, _callParticipantCollection, _localCallPart
 		signaling.updateCurrentCallFlags(expectedCallFlags)
 	})
 
+	signaling.on('updateCallFlags', function() {
+		if (!localUserInCall) {
+			return
+		}
+
+		// The current call flags are set only once the request to update them
+		// finishes. If a track was replaced in the meantime (for example, if
+		// the device was changed) its flags were compared against the old ones
+		// and the update could have been skipped, so they need to be checked
+		// again to not leave the other participants with outdated flags.
+		const expectedCallFlags = getCallFlagsFromLocalMedia()
+		if (signaling.getCurrentCallFlags() !== expectedCallFlags) {
+			signaling.updateCurrentCallFlags(expectedCallFlags)
+		}
+	})
+
 	/**
 	 * Return whether there are sender peers, either already created or about to
 	 * be created (if there is a pending connection).
