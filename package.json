@@ -83,7 +83,7 @@
     "ua-parser-js": "^2.0.11",
     "util": "^0.12.5",
     "uuid": "^14.0.3",
-    "vue": "^3.5.47",
+    "vue": "^3.5.48",
     "vue-cropperjs": "^5.0.0",
     "vue-material-design-icons": "^5.4.0",
     "vue-router": "^5.7.1",
