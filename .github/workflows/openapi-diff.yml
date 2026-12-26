@@ -52,7 +52,7 @@ jobs:
           review: false
 
       - name: List all changes
-        uses: oasdiff/oasdiff-action/diff@4fc02a4f34e165ff69cb89d6f3e3794f6afeeb7a # v0.2.5
+        uses: oasdiff/oasdiff-action/diff@3fe3c9d05cf99c7b9e85983096bba7cfada9d1d9 # v0.2.8
         with:
           base: '${{ github.event.pull_request.base.sha }}:openapi-full.json'
           revision: 'HEAD:openapi-full.json'
