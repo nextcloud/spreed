@@ -147,13 +147,13 @@ const attendeeHint = computed(() => {
 		// Amount is 2 or less
 		switch (summary.length) {
 			case 1: {
-				return t('spreed', '{participant0} will receive an invitation', { participant0: summary[0] }, undefined, {
+				return t('spreed', '{participant0} will receive an invitation', { participant0: summary[0] }, {
 					escape: false,
 					sanitize: false,
 				})
 			}
 			case 2: {
-				return t('spreed', '{participant0} and {participant1} will receive invitations', { participant0: summary[0], participant1: summary[1] }, undefined, {
+				return t('spreed', '{participant0} and {participant1} will receive invitations', { participant0: summary[0], participant1: summary[1] }, {
 					escape: false,
 					sanitize: false,
 				})
