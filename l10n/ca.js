@@ -785,6 +785,7 @@ OC.L10N.register(
     "Federated chats and calls work already. Attachment handling is coming in a future version." : "Els xats i les trucades federades ja funcionen. La gestió dels fitxers adjunts arribarà en una versió futura.",
     "Groups allowed to invite federated users" : "Grups que poden convidar usuaris federats",
     "Permissions" : "Permisos",
+    "@-mentions only" : "Només les mencions amb @",
     "Off" : "Apagat",
     "General settings" : "Paràmetres generals",
     "Default notification settings" : "Paràmetres de notificacions per defecte",
