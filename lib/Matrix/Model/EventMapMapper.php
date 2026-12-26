@@ -82,6 +82,36 @@ class EventMapMapper extends QBMapper {
 	}
 
 	/**
+	 * Whether the senders of the decrypted messages are confirmed, keyed by message id.
+	 * Unencrypted messages, messages still waiting for their key and other ids are left out.
+	 *
+	 * @param list<int> $commentIds
+	 * @return array<int, bool>
+	 */
+	public function getAuthenticatedByCommentIds(string $matrixRoomId, array $commentIds): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('comment_id', 'authenticated')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('matrix_room_id', $qb->createNamedParameter($matrixRoomId)))
+			->andWhere($qb->expr()->in('comment_id', $qb->createParameter('commentIds')))
+			->andWhere($qb->expr()->isNotNull('megolm_session'))
+			->andWhere($qb->expr()->isNull('ciphertext'));
+
+		$authenticated = [];
+		$commentsChunks = array_chunk($commentIds, IQueryBuilder::MAX_IN_PARAMETERS);
+		foreach ($commentsChunks as $chunk) {
+			$qb->setParameter('commentIds', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
+			$result = $qb->executeQuery();
+			while ($row = $result->fetch()) {
+				$commentId = (int)$row['comment_id'];
+				$authenticated[$commentId] = ($authenticated[$commentId] ?? true) && (bool)$row['authenticated'];
+			}
+			$result->closeCursor();
+		}
+		return $authenticated;
+	}
+
+	/**
 	 * Whether another event of the sender in the room was decrypted with the
 	 * same Megolm message index, which means it is a replay of that event.
 	 * Other users may have shared a copy of the session from their own devices,

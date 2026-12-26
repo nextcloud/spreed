@@ -1615,6 +1615,24 @@
                     }
                 ]
             },
+            "MatrixMessageAuthenticated": {
+                "type": "object",
+                "required": [
+                    "messageId",
+                    "authenticated"
+                ],
+                "properties": {
+                    "messageId": {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "ID of the decrypted message"
+                    },
+                    "authenticated": {
+                        "type": "boolean",
+                        "description": "Whether the device of the sender sent the key of the message itself. False while the key only came forwarded or from the key backup, the sender may then be forged. Can change to true later, never back"
+                    }
+                }
+            },
             "MatrixVerification": {
                 "type": "object",
                 "required": [
@@ -18150,6 +18168,174 @@
                                                                 "matrix",
                                                                 "recovery-key",
                                                                 "unavailable"
+                                                            ]
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/spreed/api/{apiVersion}/chat/{token}/matrix/authenticated": {
+            "get": {
+                "operationId": "matrix_chat-get-message-authenticated",
+                "summary": "Get whether the senders of decrypted messages in a Matrix conversation are confirmed",
+                "description": "Required capability: `matrix-message-authenticated`\nThe key of an encrypted message can also arrive forwarded by another device or from the key backup. Then the sender of the message is not confirmed until the device of the sender sends the key itself, which can happen later. Clients ask again to update a shown marker.",
+                "tags": [
+                    "matrix_chat"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "apiVersion",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "v1"
+                            ],
+                            "default": "v1"
+                        }
+                    },
+                    {
+                        "name": "token",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9]{4,30}$"
+                        }
+                    },
+                    {
+                        "name": "messageIds[]",
+                        "in": "query",
+                        "description": "IDs of the messages, at most 200",
+                        "required": true,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "integer",
+                                "format": "int64"
+                            }
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Status of the given messages that were decrypted, unencrypted messages, messages still waiting for their key and messages of other conversations are left out. Empty for conversations that are not mirrored from Matrix",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/MatrixMessageAuthenticated"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Too many or no messages given",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "error"
+                                                    ],
+                                                    "properties": {
+                                                        "error": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                                "messages"
                                                             ]
                                                         }
                                                     }

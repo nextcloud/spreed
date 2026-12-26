@@ -254,3 +254,4 @@
 * `federation-signaling-auth` (local) - Whether federated signaling is sending the join auth params to the clients and the HPB should not allow joining without
 * `shared-items-link` - Whether chat messages containing links are listed as `link` shared items
 * `config => chat => moderators-edit-messages` - Whether moderators can edit chat messages of other participants
+* `matrix-message-authenticated` (local) - Whether clients can ask if the senders of decrypted messages in Matrix conversations are confirmed, see [Matrix integration](matrix.md#end-to-end-encryption)

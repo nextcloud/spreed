@@ -1118,6 +1118,27 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/ocs/v2.php/apps/spreed/api/{apiVersion}/chat/{token}/matrix/authenticated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get whether the senders of decrypted messages in a Matrix conversation are confirmed
+         * @description Required capability: `matrix-message-authenticated`
+         *     The key of an encrypted message can also arrive forwarded by another device or from the key backup. Then the sender of the message is not confirmed until the device of the sender sends the key itself, which can happen later. Clients ask again to update a shown marker.
+         */
+        get: operations["matrix_chat-get-message-authenticated"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ocs/v2.php/apps/spreed/api/{apiVersion}/matrix/directory/rooms": {
         parameters: {
             query?: never;
@@ -3128,6 +3149,15 @@ export type components = {
             ssoLogin: boolean;
             /** @description Identity providers of the single sign-on, empty when the homeserver does not list them */
             ssoProviders: components["schemas"]["MatrixIdentityProvider"][];
+        };
+        MatrixMessageAuthenticated: {
+            /**
+             * Format: int64
+             * @description ID of the decrypted message
+             */
+            messageId: number;
+            /** @description Whether the device of the sender sent the key of the message itself. False while the key only came forwarded or from the key backup, the sender may then be forged. Can change to true later, never back */
+            authenticated: boolean;
         };
         MatrixVerification: {
             /** @description One of `requested`, `ready`, `started`, `accepted`, `keys_exchanged`, `mac_sent`, `done` and `cancelled` */
@@ -9927,6 +9957,71 @@ export interface operations {
                                 /** @enum {string} */
                                 error: "account" | "backup" | "matrix" | "recovery-key" | "unavailable";
                             };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    "matrix_chat-get-message-authenticated": {
+        parameters: {
+            query: {
+                /** @description IDs of the messages, at most 200 */
+                "messageIds[]": number[];
+            };
+            header: {
+                /** @description Required to be true for the API request to pass */
+                "OCS-APIRequest": boolean;
+            };
+            path: {
+                apiVersion: "v1";
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Status of the given messages that were decrypted, unencrypted messages, messages still waiting for their key and messages of other conversations are left out. Empty for conversations that are not mirrored from Matrix */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ocs: {
+                            meta: components["schemas"]["OCSMeta"];
+                            data: components["schemas"]["MatrixMessageAuthenticated"][];
+                        };
+                    };
+                };
+            };
+            /** @description Too many or no messages given */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ocs: {
+                            meta: components["schemas"]["OCSMeta"];
+                            data: {
+                                /** @enum {string} */
+                                error: "messages";
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Current user is not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ocs: {
+                            meta: components["schemas"]["OCSMeta"];
+                            data: unknown;
                         };
                     };
                 };
