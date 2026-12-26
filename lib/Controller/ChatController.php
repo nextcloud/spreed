@@ -2631,7 +2631,7 @@ class ChatController extends AEnvironmentAwareOCSController {
 
 		try {
 			$subfolder = $this->conversationFolderService->getOrCreateSubfolder($uid, $this->room, $allowUpdate);
-			$draftFolder = $this->conversationFolderService->getOrCreateDraftFolder($subfolder);
+			$draftFolder = $this->conversationFolderService->getOrCreateDraftFolderInHome($uid, $this->room, $subfolder);
 		} catch (NotEnoughSpaceException) {
 			return new DataResponse(['error' => $this->l->t('Storage quota exceeded')], Http::STATUS_INSUFFICIENT_STORAGE);
 		} catch (\Exception $e) {
@@ -2715,7 +2715,7 @@ class ChatController extends AEnvironmentAwareOCSController {
 		try {
 			if ($hasOwnStorage) {
 				$subfolder = $this->conversationFolderService->getOrCreateSubfolder($uid, $this->room, $allowUpdate);
-				$draftFolder = $this->conversationFolderService->getOrCreateDraftFolder($subfolder);
+				$draftFolder = $this->conversationFolderService->getOrCreateDraftFolderInHome($uid, $this->room, $subfolder);
 			} else {
 				['guestsFolder' => $subfolder, 'draftFolder' => $draftFolder] = $this->guestUploadService->getUploadFolders($this->participant, $this->room);
 				$draftFolder = $this->guestUploadService->getUploadFolder($this->participant, $this->room, $draftFolder, $uploadToken);
@@ -2752,7 +2752,11 @@ class ChatController extends AEnvironmentAwareOCSController {
 		// Move the file from Draft into the shared subfolder, resolving any name
 		// conflicts by appending " (1)", " (2)", … to the base name.
 		$desiredName = $fileName !== '' ? $fileName : $node->getName();
-		$result = $this->conversationFolderService->finalizeUploadedFile($subfolder, $node, $desiredName);
+		try {
+			$result = $this->conversationFolderService->finalizeUploadedFile($subfolder, $node, $desiredName);
+		} catch (NotEnoughSpaceException) {
+			return new DataResponse(['error' => $this->l->t('Storage quota exceeded')], Http::STATUS_INSUFFICIENT_STORAGE);
+		}
 		$renameFrom = $result['from'];
 		$renameTo = $result['to'];
 		$node = $result['node'];
@@ -2820,7 +2824,7 @@ class ChatController extends AEnvironmentAwareOCSController {
 
 		// Create the file_shared system message referencing the file by node ID.
 		// The parameters use 'fileId' instead of 'share' so no per-file TYPE_ROOM
-		// share is needed; access is controlled by the folder-level share.
+		// share is needed; access is controlled by the folder-level share or the team folder.
 		$parameters = ['fileId' => (string)$node->getId(), 'metaData' => $metaData];
 		if (!$hasOwnStorage) {
 			$parameters['owner'] = $this->room->getGuestsFolderOwner();

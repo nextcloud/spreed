@@ -21,6 +21,7 @@ use OCP\Files\NotFoundException;
 use OCP\Share\Exceptions\GenericShareException;
 use OCP\Share\IManager as IShareManager;
 use OCP\Share\IShare;
+use OCP\Teams\ITeamManager;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -31,10 +32,18 @@ use Psr\Log\LoggerInterface;
  *
  * and ensures a TYPE_ROOM share exists on the user subfolder so all
  * room members can access files uploaded there.
+ *
+ * Team conversations use the folder of the team instead, when it exists and
+ * the user can write to it:
+ *   <teamFolder>/.system/<userSubfolderName>/
+ * It is not shared with the room, as the team has access already. Drafts and
+ * attachments of deleted messages stay in the home of the user.
  */
 class ConversationFolderService {
 	public const UPDATABLE_SUFFIX = ' (u)';
 	public const GUESTS_FOLDER = 'Guests';
+	/** Not translated, as the folder is the same for the whole team */
+	public const TEAM_ATTACHMENT_FOLDER = '.system';
 
 	public function __construct(
 		private readonly TalkConfig $talkConfig,
@@ -42,6 +51,7 @@ class ConversationFolderService {
 		private readonly IShareManager $shareManager,
 		private readonly IFilenameValidator $filenameValidator,
 		private readonly LoggerInterface $logger,
+		private readonly ITeamManager $teamManager,
 	) {
 	}
 
@@ -67,11 +77,19 @@ class ConversationFolderService {
 	 * Returns the user's conversation subfolder for the given room,
 	 * creating the full folder hierarchy and the share if not yet present.
 	 *
-	 * @throws NotEnoughSpaceException if the user's storage quota is exhausted
+	 * @throws NotEnoughSpaceException if the storage quota of the user or the team folder is exhausted
 	 * @throws \RuntimeException if a path component exists but is not a folder
 	 * @throws \OCP\Files\NotPermittedException if a folder cannot be created
 	 */
 	public function getOrCreateSubfolder(string $userId, Room $room, bool $allowUpdate): Folder {
+		$teamSubfolder = $this->getOrCreateTeamSubfolder($userId, $room);
+		if ($teamSubfolder !== null) {
+			if ($teamSubfolder->getFreeSpace() === 0) {
+				throw new NotEnoughSpaceException('Team folder of conversation ' . $room->getToken() . ' has no free storage quota');
+			}
+			return $teamSubfolder;
+		}
+
 		$subfolderName = $this->talkConfig->getConversationSubfolderName($userId, $allowUpdate);
 		return $this->getOrCreateNamedSubfolder($userId, $room, $subfolderName, $allowUpdate);
 	}
@@ -95,7 +113,51 @@ class ConversationFolderService {
 		$this->ensureSubfolderShared($guestsFolder, $userId, $room->getToken(), false);
 	}
 
-	private function getOrCreateNamedSubfolder(string $userId, Room $room, string $subfolderName, bool $allowUpdate): Folder {
+	/**
+	 * Returns the subfolder of the user in the team folder, or null when the home
+	 * of the user has to be used: no team conversation, no team folder, or the
+	 * user can not write to it
+	 */
+	private function getOrCreateTeamSubfolder(string $userId, Room $room): ?Folder {
+		if ($room->getObjectType() !== Room::OBJECT_TYPE_TEAM) {
+			return null;
+		}
+
+		try {
+			$teamFolder = $this->teamManager->getTeamFolderProvider()?->getTeamFolder($room->getObjectId());
+			if ($teamFolder === null) {
+				return null;
+			}
+
+			$folder = $this->rootFolder->getUserFolder($userId)->get($teamFolder->getMountPoint());
+			// An empty internal path is the mount itself, not a folder of the user with the same name
+			if (!$folder instanceof Folder || $folder->getInternalPath() !== '' || !$folder->isCreatable()) {
+				return null;
+			}
+
+			// The permissions of the team folder apply, so there is no separate folder for updatable files
+			return $this->getOrCreateChildFolder(
+				$this->getOrCreateChildFolder($folder, self::TEAM_ATTACHMENT_FOLDER),
+				$this->talkConfig->getConversationSubfolderName($userId, false),
+			);
+		} catch (NotFoundException) {
+			return null;
+		} catch (\Exception $e) {
+			$this->logger->warning('Team folder of conversation ' . $room->getToken() . ' can not be used for attachments', ['exception' => $e]);
+			return null;
+		}
+	}
+
+	private function isTeamSubfolder(Folder $folder): bool {
+		$attachmentFolder = $folder->getParent();
+		return $attachmentFolder->getName() === self::TEAM_ATTACHMENT_FOLDER
+			&& $attachmentFolder->getParent()->getInternalPath() === '';
+	}
+
+	/**
+	 * Returns the conversation folder in the home of the user (e.g. Talk/Room Name-token/)
+	 */
+	private function getOrCreateConversationFolder(string $userId, Room $room): Folder {
 		$userFolder = $this->rootFolder->getUserFolder($userId);
 
 		$freeSpace = $userFolder->getFreeSpace();
@@ -127,6 +189,12 @@ class ConversationFolderService {
 			$convFolder = $attachmentNode->newFolder($convFolderName);
 		}
 
+		return $convFolder;
+	}
+
+	private function getOrCreateNamedSubfolder(string $userId, Room $room, string $subfolderName, bool $allowUpdate): Folder {
+		$convFolder = $this->getOrCreateConversationFolder($userId, $room);
+
 		// Get or create user subfolder (e.g. Talk/Room Name-token/Alice-alice/)
 		try {
 			$subfolder = $convFolder->get($subfolderName);
@@ -153,7 +221,21 @@ class ConversationFolderService {
 	 * @throws \RuntimeException if the Draft path exists but is not a directory
 	 */
 	public function getOrCreateDraftFolder(Folder $subfolder): Folder {
-		return $this->getOrCreateSiblingFolder($subfolder, 'Draft');
+		return $this->getOrCreateChildFolder($subfolder->getParent(), 'Draft');
+	}
+
+	/**
+	 * Same as getOrCreateDraftFolder(), but always in the home of the user, so the
+	 * team can not see files in the team folder while they are being composed.
+	 *
+	 * @throws NotEnoughSpaceException if the user's storage quota is exhausted
+	 * @throws \RuntimeException if the Draft path exists but is not a directory
+	 */
+	public function getOrCreateDraftFolderInHome(string $userId, Room $room, Folder $subfolder): Folder {
+		if ($this->isTeamSubfolder($subfolder)) {
+			return $this->getOrCreateChildFolder($this->getOrCreateConversationFolder($userId, $room), 'Draft');
+		}
+		return $this->getOrCreateDraftFolder($subfolder);
 	}
 
 	/**
@@ -163,26 +245,25 @@ class ConversationFolderService {
 	 * @throws \RuntimeException if the Deleted path exists but is not a directory
 	 */
 	public function getOrCreateDeletedFolder(Folder $subfolder): Folder {
-		return $this->getOrCreateSiblingFolder($subfolder, 'Deleted');
+		return $this->getOrCreateChildFolder($subfolder->getParent(), 'Deleted');
 	}
 
-	private function getOrCreateSiblingFolder(Folder $subfolder, string $name): Folder {
-		$convFolder = $subfolder->getParent();
+	private function getOrCreateChildFolder(Folder $parent, string $name): Folder {
 		try {
-			$folder = $convFolder->get($name);
+			$folder = $parent->get($name);
 			if (!$folder instanceof Folder) {
-				throw new \RuntimeException($name . ' path inside conversation folder is not a directory');
+				throw new \RuntimeException('Path is not a directory: ' . $name);
 			}
 			return $folder;
 		} catch (NotFoundException) {
-			return $convFolder->newFolder($name);
+			return $parent->newFolder($name);
 		}
 	}
 
 	/**
-	 * Move an attachment out of the room-shared user subfolder into the
-	 * non-shared Deleted folder, so only the owner can still access it.
-	 * Does nothing when the file is no longer inside a folder shared with the room.
+	 * Move an attachment out of the room-shared user subfolder or the team folder
+	 * into the non-shared Deleted folder, so only the owner can still access it.
+	 * Does nothing when the file is no longer where it was posted.
 	 *
 	 * @throws \OCP\Files\NotPermittedException
 	 */
@@ -193,6 +274,13 @@ class ConversationFolderService {
 		}
 
 		$parent = $node->getParent();
+		if ($this->isTeamSubfolder($parent)) {
+			$teamFolderName = $parent->getParent()->getParent()->getName();
+			$convFolder = $this->findOrCreateConversationFolder($ownerId, $token, $teamFolderName);
+			$this->finalizeUploadedFile($this->getOrCreateChildFolder($convFolder, 'Deleted'), $node, $node->getName());
+			return;
+		}
+
 		$shares = $this->shareManager->getSharesBy($ownerId, IShare::TYPE_ROOM, $parent, false, -1);
 		foreach ($shares as $share) {
 			if ($share->getSharedWith() === $token) {
@@ -200,6 +288,23 @@ class ConversationFolderService {
 				return;
 			}
 		}
+	}
+
+	/**
+	 * Same as getOrCreateConversationFolder() when only the token is known. The
+	 * folder usually exists from the Draft, but can have a former room name.
+	 */
+	private function findOrCreateConversationFolder(string $userId, string $token, string $displayName): Folder {
+		$attachmentNode = $this->getOrCreateChildFolder(
+			$this->rootFolder->getUserFolder($userId),
+			ltrim($this->talkConfig->getAttachmentFolder($userId), '/'),
+		);
+		foreach ($attachmentNode->getDirectoryListing() as $node) {
+			if ($node instanceof Folder && str_ends_with($node->getName(), '-' . $token)) {
+				return $node;
+			}
+		}
+		return $attachmentNode->newFolder($this->talkConfig->buildConversationFolderName($displayName, $token));
 	}
 
 	/**
@@ -229,8 +334,17 @@ class ConversationFolderService {
 	 * original file name and this method moves/renames it in one step.
 	 *
 	 * @return array{from: string, to: string, node: Node}
+	 * @throws NotEnoughSpaceException if the file does not fit into the team folder
 	 */
 	public function finalizeUploadedFile(Folder $subfolder, Node $node, string $desiredName): array {
+		if ($this->isTeamSubfolder($subfolder)) {
+			// Unlike in the home of the user, the file is moved to another storage with its own quota
+			$freeSpace = $subfolder->getFreeSpace();
+			if ($freeSpace >= 0 && $node->getSize() > $freeSpace) {
+				throw new NotEnoughSpaceException('File does not fit into the team folder');
+			}
+		}
+
 		$finalName = $this->findUniqueName($subfolder, $this->filenameValidator->sanitizeFilename($desiredName), $node);
 		$targetPath = $subfolder->getPath() . '/' . $finalName;
 		$finalNode = $node;
