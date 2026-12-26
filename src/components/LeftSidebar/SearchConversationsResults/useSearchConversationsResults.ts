@@ -6,12 +6,13 @@
 import type {
 	AutocompleteResult,
 	Conversation,
+	UnifiedSearchResultEntryWithRouterLink,
 } from '../../../types/index.ts'
 
 import { isCancel } from '@nextcloud/axios'
 import { showError } from '@nextcloud/dialogs'
 import { t } from '@nextcloud/l10n'
-import { onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { useStore } from 'vuex'
 import { ATTENDEE, CONVERSATION } from '../../../constants.ts'
 import BrowserStorage from '../../../services/BrowserStorage.js'
@@ -20,13 +21,15 @@ import { searchListedConversations } from '../../../services/conversationsServic
 import { autocompleteQuery, searchMessages } from '../../../services/coreService.ts'
 import { useActorStore } from '../../../stores/actor.ts'
 import CancelableRequest from '../../../utils/CancelableRequest.ts'
-import { mapMessageResultEntry } from '../../../utils/searchEntries.ts'
+import { appendMessageResults } from '../../../utils/searchEntries.ts'
 
 const canStartConversations = getTalkConfig('local', 'conversations', 'can-create')
 
 // Scope filters to search in
 export const SEARCH_FILTERS = ['conversations', 'messages'] as const
 export type SearchFilter = typeof SEARCH_FILTERS[number]
+
+const MESSAGES_SEARCH_LIMIT = 10
 
 /**
  * Restore user picked search filters from Browser storage (default - 'conversations')
@@ -56,8 +59,13 @@ export function useSearchConversationsResults() {
 	const searchFilters = ref<SearchFilter[]>(restoreSearchFilters())
 	const searchResultsListedConversations = ref<Conversation[]>([])
 	const searchResultsPossibleConversations = ref<AutocompleteResult[]>([])
-	const searchResultsMessages = ref<ReturnType<typeof mapMessageResultEntry>[]>([])
-	const searchResultsLoading = ref(true)
+	const searchResultsMessages = ref<UnifiedSearchResultEntryWithRouterLink[]>([])
+	// Null if there are no more messages
+	const searchMessagesCursor = ref<number | string | null>(null)
+	const searchResultsMessagesLoadingMore = ref(false)
+	const searchResultsLoading = ref({ conversations: true, messages: true })
+	// Messages of the previous query cannot be extended while the next one is loading
+	const searchResultsMessagesHasMore = computed(() => searchMessagesCursor.value !== null && !searchResultsLoading.value.messages)
 
 	let cancelSearchListedConversations: ReturnType<typeof CancelableRequest>['cancel'] | null = null
 	let cancelSearchPossibleConversations: ReturnType<typeof CancelableRequest>['cancel'] | null = null
@@ -183,37 +191,62 @@ export function useSearchConversationsResults() {
 	 *
 	 * @param query search text
 	 * @param generation search generation
+	 * @param cursor position to extend the known results from, they are replaced without it
 	 */
-	async function fetchMessages(query: string, generation: number) {
+	async function fetchMessages(query: string, generation: number, cursor?: number | string) {
 		const { request, cancel } = CancelableRequest(searchMessages)
 		try {
 			// Cancel previous search request if pending, and store reference to new one
 			cancelSearchMessages?.()
 			cancelSearchMessages = cancel
 
-			// TODO: implement offset with 'Show more' feature
-			const response = await request({ term: query, limit: 10 })
+			const response = await request({ term: query, limit: MESSAGES_SEARCH_LIMIT, cursor })
 
 			if (generation !== searchGenerations.messages) {
 				// Results are outdated
 				return
 			}
 
-			searchResultsMessages.value = response.data.ocs.data.entries.map(mapMessageResultEntry)
+			const { entries, cursor: nextCursor } = response.data.ocs.data
+			searchResultsMessages.value = appendMessageResults(cursor === undefined ? [] : searchResultsMessages.value, entries)
+			// Total is unknown: an incomplete page is the last one
+			searchMessagesCursor.value = entries.length < MESSAGES_SEARCH_LIMIT ? null : nextCursor
 		} catch (exception) {
 			if (isCancel(exception)) {
 				return
 			}
 			console.error('Error searching for messages', exception)
-			if (generation === searchGenerations.messages) {
+			if (generation === searchGenerations.messages && cursor === undefined) {
 				// Drop results of the failed search
 				searchResultsMessages.value = []
+				searchMessagesCursor.value = null
 			}
 			throw exception
 		} finally {
 			if (cancelSearchMessages === cancel) {
 				cancelSearchMessages = null
 			}
+		}
+	}
+
+	/**
+	 * Get the next messages matching the searched query and add them to the known ones
+	 */
+	async function loadMoreMessages() {
+		const query = fetchedQueries.messages
+		const cursor = searchMessagesCursor.value
+		if (query === null || cursor === null || cancelSearchMessages !== null) {
+			return
+		}
+
+		searchResultsMessagesLoadingMore.value = true
+		try {
+			// Same generation: a new search drops it as well
+			await fetchMessages(query, searchGenerations.messages, cursor)
+		} catch {
+			showError(t('spreed', 'An error occurred while performing the search'))
+		} finally {
+			searchResultsMessagesLoadingMore.value = false
 		}
 	}
 
@@ -274,16 +307,19 @@ export function useSearchConversationsResults() {
 			searchResultsPossibleConversations.value = []
 		} else {
 			searchResultsMessages.value = []
+			searchMessagesCursor.value = null
 		}
 	}
 
 	/**
-	 * Keep loading as long as any request is still waiting for its results
+	 * Keep loading as long as any request of the filter is still waiting for its results
+	 *
+	 * @param filter filter to update the loading state of
 	 */
-	function updateLoadingState() {
-		searchResultsLoading.value = cancelSearchListedConversations !== null
-			|| cancelSearchPossibleConversations !== null
-			|| cancelSearchMessages !== null
+	function updateLoadingState(filter: SearchFilter) {
+		searchResultsLoading.value[filter] = filter === 'conversations'
+			? cancelSearchListedConversations !== null || cancelSearchPossibleConversations !== null
+			: cancelSearchMessages !== null
 	}
 
 	/**
@@ -291,16 +327,17 @@ export function useSearchConversationsResults() {
 	 * Run for enabled filters, drop results for disabled ones
 	 *
 	 * @param query search text
+	 * @param filters filters to search in, all of them by default
 	 * @return whether the results of this search were applied
 	 */
-	async function search(query: string): Promise<boolean> {
-		for (const filter of SEARCH_FILTERS) {
+	async function search(query: string, filters: readonly SearchFilter[] = SEARCH_FILTERS): Promise<boolean> {
+		for (const filter of filters) {
 			if (!searchFilters.value.includes(filter)) {
 				clearFilter(filter)
 			}
 		}
 
-		return await searchInFilters(query, [...searchFilters.value])
+		return await searchInFilters(query, filters.filter((filter) => searchFilters.value.includes(filter)))
 	}
 
 	/**
@@ -311,7 +348,9 @@ export function useSearchConversationsResults() {
 	 * @return whether the results of this search were applied
 	 */
 	async function searchInFilters(query: string, filters: SearchFilter[]): Promise<boolean> {
-		searchResultsLoading.value = true
+		for (const filter of filters) {
+			searchResultsLoading.value[filter] = true
+		}
 
 		const generations = filters.map((filter) => [filter, ++searchGenerations[filter]] as const)
 		const promiseResults = await Promise.all(generations.map(async ([filter, generation]) => {
@@ -330,7 +369,7 @@ export function useSearchConversationsResults() {
 		}))
 
 		// A superseding search keeps loading with its own pending requests
-		updateLoadingState()
+		filters.forEach(updateLoadingState)
 
 		if (generations.some(([filter, generation]) => generation !== searchGenerations[filter])) {
 			// Search was superseded by a newer one or aborted, do not proceed
@@ -361,7 +400,7 @@ export function useSearchConversationsResults() {
 
 		if (shouldRemoveFilter) {
 			disableFilter(filter)
-			updateLoadingState()
+			updateLoadingState(filter)
 			return true
 		} else if (query === '') {
 			// Nothing to fetch until a search is started
@@ -385,6 +424,8 @@ export function useSearchConversationsResults() {
 			// The search is over, its results are not shown again
 			fetchedQueries[filter] = null
 		}
+		// Messages of the finished search cannot be extended
+		searchMessagesCursor.value = null
 	}
 
 	return {
@@ -392,9 +433,12 @@ export function useSearchConversationsResults() {
 		searchResultsPossibleConversations,
 		searchResultsListedConversations,
 		searchResultsMessages,
+		searchResultsMessagesHasMore,
+		searchResultsMessagesLoadingMore,
 		searchResultsLoading,
 		search,
 		toggleFilter,
+		loadMoreMessages,
 		abortSearchRequests,
 	}
 }

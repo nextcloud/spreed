@@ -11,6 +11,7 @@ const focusableCondition = 'a, button, input, select, textarea, [tabindex]:not([
 /**
  * Mount navigation according to https://www.w3.org/WAI/GL/wiki/Using_ARIA_menus
  * Item elements should have unique "data-nav-id" attribute
+ * An item, which loads more items in its place, should have "data-nav-load-more" attribute
  *
  * Controls:
  * - ArrowDown or ArrowUp keys - to move through the itemElements list
@@ -38,6 +39,8 @@ export function useArrowNavigation(listElementRef, defaultElementRef, options = 
 	}))
 
 	const focusedIndex = ref(null)
+	// Item before the focused "load more" item, to continue from when more items are loaded in its place
+	const loadMoreAnchorId = ref(null)
 	const isConfirmationEnabled = ref(null)
 
 	const lookupNavId = (element) => {
@@ -68,6 +71,11 @@ export function useArrowNavigation(listElementRef, defaultElementRef, options = 
 		if (focusedIndex.value !== newIndex && newIndex !== -1) {
 			focusedIndex.value = newIndex
 		}
+
+		// Rendered items can differ from the initialized ones in a virtual list
+		const navElements = Array.from(listRef.value.querySelectorAll('[data-nav-id]'))
+		const loadMoreIndex = navElements.indexOf(event.target.closest('[data-nav-load-more]'))
+		loadMoreAnchorId.value = navElements[loadMoreIndex - 1]?.getAttribute('data-nav-id') ?? null
 	}
 
 	// Reset focused index if focus moved out of navigation area or moved to the defaultRef
@@ -107,10 +115,20 @@ export function useArrowNavigation(listElementRef, defaultElementRef, options = 
 	 */
 	function initializeNavigation() {
 		itemElements.value = Array.from(listRef.value?.querySelectorAll('[data-nav-id]'))
-		focusedIndex.value = null
+		// Keep the position, if the list was extended while one of its items is focused
+		const focusedItemIndex = itemElements.value.findIndex((item) => item.contains(document.activeElement))
+		focusedIndex.value = focusedItemIndex !== -1 ? focusedItemIndex : null
 
 		listRef.value?.addEventListener('focus', handleFocusEvent, true)
 		listRef.value?.addEventListener('blur', handleBlurEvent, true)
+
+		const anchorIndex = itemElementsIdMap.value.indexOf(loadMoreAnchorId.value)
+		const loadedElement = itemElements.value[anchorIndex + 1]
+		if (anchorIndex !== -1 && !loadedElement?.hasAttribute('data-nav-load-more')
+			&& (document.activeElement === document.body || document.activeElement.closest('[data-nav-load-more]'))) {
+			// Continue from the item, which took its place, or from the previous one at the end of the list
+			nativelyFocusElement(loadedElement ? anchorIndex + 1 : anchorIndex)
+		}
 	}
 
 	/**

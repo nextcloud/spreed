@@ -40,7 +40,7 @@ import { ATTENDEE } from '../../../constants.ts'
 import { searchMessagesInCurrentConversation } from '../../../services/coreService.ts'
 import { EventBus } from '../../../services/EventBus.ts'
 import CancelableRequest from '../../../utils/CancelableRequest.ts'
-import { mapMessageResultEntry } from '../../../utils/searchEntries.ts'
+import { appendMessageResults } from '../../../utils/searchEntries.ts'
 
 const props = defineProps<{
 	isActive: boolean
@@ -196,7 +196,7 @@ async function fetchSearchResults(isNew = true): Promise<void> {
 			isSearchExhausted.value = entries.length < searchLimit.value
 			searchCursor.value = data.cursor
 
-			searchResults.value = searchResults.value.concat(entries.map(mapMessageResultEntry))
+			searchResults.value = appendMessageResults(searchResults.value, entries)
 			nextTick(() => initializeNavigation())
 		}
 	} catch (exception) {

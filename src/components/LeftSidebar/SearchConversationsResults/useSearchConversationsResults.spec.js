@@ -90,6 +90,23 @@ describe('useSearchConversationsResults', () => {
 	}
 
 	/**
+	 * Build a response with a page of consecutive message results
+	 *
+	 * @param {number} firstId id of the first message
+	 * @param {number} amount amount of messages on the page
+	 * @param {number|null} cursor position of the next page, null for a complete result
+	 * @return {object} the unified search response
+	 */
+	function messagesPage(firstId, amount, cursor) {
+		return generateOCSResponse({
+			payload: {
+				entries: Array.from({ length: amount }, (_, index) => messageResult(String(firstId + index))),
+				cursor,
+			},
+		})
+	}
+
+	/**
 	 * Build an autocomplete result with the given id and source
 	 *
 	 * @param {string} id id of the result
@@ -178,11 +195,11 @@ describe('useSearchConversationsResults', () => {
 			const search = composable.search('query')
 
 			// Assert
-			expect(composable.searchResultsLoading.value).toBeTruthy()
+			expect(composable.searchResultsLoading.value.conversations).toBeTruthy()
 			await expect(search).resolves.toBeTruthy()
 			expect(composable.searchResultsListedConversations.value).toEqual([{ id: 1, token: 'listed' }])
 			expect(composable.searchResultsPossibleConversations.value).toEqual([autocompleteResult('one', ATTENDEE.ACTOR_TYPE.USERS)])
-			expect(composable.searchResultsLoading.value).toBeFalsy()
+			expect(composable.searchResultsLoading.value.conversations).toBeFalsy()
 			expect(showError).not.toHaveBeenCalled()
 		})
 
@@ -268,6 +285,20 @@ describe('useSearchConversationsResults', () => {
 			expect(searchMessages).not.toHaveBeenCalled()
 		})
 
+		test('searches in the given filters only', async () => {
+			// Arrange
+			const { composable } = mountComposable()
+			composable.searchFilters.value = ['conversations', 'messages']
+
+			// Act
+			composable.search('query', ['messages'])
+
+			// Assert
+			expect(searchMessages).toHaveBeenCalledTimes(1)
+			expect(searchListedConversations).not.toHaveBeenCalled()
+			expect(autocompleteQuery).not.toHaveBeenCalled()
+		})
+
 		test('applies message results with a router link to the message', async () => {
 			// Arrange
 			searchMessages.mockResolvedValueOnce(generateOCSResponse({
@@ -337,7 +368,7 @@ describe('useSearchConversationsResults', () => {
 			expect(composable.searchResultsPossibleConversations.value).toEqual([autocompleteResult('one', ATTENDEE.ACTOR_TYPE.USERS)])
 			expect(composable.searchResultsMessages.value).toEqual([])
 			// The outdated search does not stop loading, dropping the filter has to
-			expect(composable.searchResultsLoading.value).toBeFalsy()
+			expect(composable.searchResultsLoading.value).toEqual({ conversations: false, messages: false })
 		})
 
 		test('searches a single filter without invalidating the others', async () => {
@@ -352,8 +383,8 @@ describe('useSearchConversationsResults', () => {
 			// Assert
 			await expect(messagesSearch).resolves.toBeTruthy()
 			expect(composable.searchResultsMessages.value).toHaveLength(1)
-			// The other filters are still pending, so loading is kept
-			expect(composable.searchResultsLoading.value).toBeTruthy()
+			// The other filters are still pending, so their loading is kept
+			expect(composable.searchResultsLoading.value).toEqual({ conversations: true, messages: false })
 
 			// Act: the other filters receive their results
 			listedRequests[0].resolve(generateOCSResponse({ payload: [{ id: 1, token: 'listed' }] }))
@@ -363,7 +394,144 @@ describe('useSearchConversationsResults', () => {
 			await expect(search).resolves.toBeTruthy()
 			expect(composable.searchResultsMessages.value).toHaveLength(1)
 			expect(composable.searchResultsListedConversations.value).toEqual([{ id: 1, token: 'listed' }])
-			expect(composable.searchResultsLoading.value).toBeFalsy()
+			expect(composable.searchResultsLoading.value).toEqual({ conversations: false, messages: false })
+		})
+	})
+
+	describe('more messages', () => {
+		const LIMIT = 10
+
+		/**
+		 * Search for messages only, receiving the first of them
+		 *
+		 * @param {object} firstPage response with the first messages
+		 * @return {object} the composable
+		 */
+		async function searchMessagesOnly(firstPage) {
+			searchMessages.mockResolvedValueOnce(firstPage)
+			const { composable } = mountComposable()
+			composable.searchFilters.value = ['messages']
+			await composable.search('query')
+
+			return composable
+		}
+
+		test('has no more messages after an incomplete page', async () => {
+			// Arrange
+			const composable = await searchMessagesOnly(messagesPage(101, LIMIT - 1, LIMIT))
+
+			// Act
+			composable.loadMoreMessages()
+
+			// Assert
+			expect(composable.searchResultsMessagesHasMore.value).toBe(false)
+			expect(searchMessages).toHaveBeenCalledTimes(1)
+		})
+
+		test('adds the messages requested from the cursor to the known ones', async () => {
+			// Arrange
+			const composable = await searchMessagesOnly(messagesPage(101, LIMIT, 15))
+
+			// Act: request more messages
+			const loadMore = composable.loadMoreMessages()
+
+			// Assert: known results stay visible meanwhile
+			expect(searchMessages).toHaveBeenLastCalledWith({ term: 'query', limit: LIMIT, cursor: 15 }, expect.anything())
+			expect(composable.searchResultsMessagesLoadingMore.value).toBeTruthy()
+			expect(composable.searchResultsMessages.value).toHaveLength(LIMIT)
+
+			// Act: receive them
+			messageRequests[0].resolve(messagesPage(111, LIMIT, 27))
+			await loadMore
+
+			// Assert
+			expect(composable.searchResultsMessages.value.map((entry) => entry.attributes.messageId))
+				.toEqual(Array.from({ length: 2 * LIMIT }, (_, index) => String(101 + index)))
+			expect(composable.searchResultsMessagesLoadingMore.value).toBeFalsy()
+
+			// Act: request more messages once again
+			composable.loadMoreMessages()
+
+			// Assert: continues from the last received cursor
+			expect(searchMessages).toHaveBeenLastCalledWith({ term: 'query', limit: LIMIT, cursor: 27 }, expect.anything())
+		})
+
+		test('skips messages that are known already', async () => {
+			// Arrange: a new message shifted the results, so the last known one is returned again
+			const composable = await searchMessagesOnly(messagesPage(101, LIMIT, LIMIT))
+			searchMessages.mockResolvedValueOnce(messagesPage(110, LIMIT, 2 * LIMIT))
+
+			// Act
+			await composable.loadMoreMessages()
+
+			// Assert
+			expect(composable.searchResultsMessages.value.map((entry) => entry.attributes.messageId))
+				.toEqual(Array.from({ length: 2 * LIMIT - 1 }, (_, index) => String(101 + index)))
+		})
+
+		test('does not request more messages while they are requested already', async () => {
+			// Arrange
+			const composable = await searchMessagesOnly(messagesPage(101, LIMIT, LIMIT))
+
+			// Act
+			composable.loadMoreMessages()
+			await composable.loadMoreMessages()
+
+			// Assert
+			expect(searchMessages).toHaveBeenCalledTimes(2)
+		})
+
+		test('has no more messages after the search was aborted', async () => {
+			// Arrange
+			const composable = await searchMessagesOnly(messagesPage(101, LIMIT, LIMIT))
+
+			// Act
+			composable.abortSearchRequests()
+
+			// Assert
+			expect(composable.searchResultsMessagesHasMore.value).toBeFalsy()
+		})
+
+		test('keeps the known messages if requesting more fails', async () => {
+			// Arrange
+			// Test setup makes console.error throw, but a failure is expected here
+			vi.spyOn(console, 'error').mockImplementation(() => {})
+			const composable = await searchMessagesOnly(messagesPage(101, LIMIT, LIMIT))
+			searchMessages.mockRejectedValueOnce(new Error('Unified search is not available'))
+
+			// Act
+			await composable.loadMoreMessages()
+
+			// Assert
+			expect(showError).toHaveBeenCalledTimes(1)
+			expect(composable.searchResultsMessages.value).toHaveLength(LIMIT)
+			expect(composable.searchResultsMessagesHasMore.value).toBeTruthy()
+			expect(composable.searchResultsMessagesLoadingMore.value).toBeFalsy()
+		})
+
+		test.each([
+			{ request: 'the aborted request', isAborted: true },
+			// Request already left the pending state, so that aborting it has no effect
+			{ request: 'a late response', isAborted: false },
+		])('does not add $request of a superseded search', async ({ isAborted }) => {
+			// Arrange
+			const composable = await searchMessagesOnly(messagesPage(101, LIMIT, LIMIT))
+			abortRejectsRequests = isAborted
+
+			// Act: search for another query while more messages are requested
+			const loadMore = composable.loadMoreMessages()
+			const search = composable.search('another query')
+			expect(composable.searchResultsMessagesHasMore.value).toBeFalsy()
+			messageRequests[1].resolve(messagesPage(201, 1, LIMIT))
+			await search
+			messageRequests[0].resolve(messagesPage(111, LIMIT, 2 * LIMIT))
+			await loadMore
+
+			// Assert: only the results of the newest search are shown
+			expect(composable.searchResultsMessages.value).toEqual([expect.objectContaining(messageResult('201'))])
+			expect(composable.searchResultsMessagesHasMore.value).toBeFalsy()
+			expect(composable.searchResultsMessagesLoadingMore.value).toBeFalsy()
+			expect(showError).not.toHaveBeenCalled()
 		})
 	})
 
@@ -405,7 +573,7 @@ describe('useSearchConversationsResults', () => {
 			// Assert: the results of the previous search are shown again
 			expect(searchMessages).toHaveBeenCalledTimes(1)
 			expect(composable.searchResultsMessages.value).toHaveLength(1)
-			expect(composable.searchResultsLoading.value).toBeFalsy()
+			expect(composable.searchResultsLoading.value).toEqual({ conversations: false, messages: false })
 		})
 
 		test('requests again if the query changed meanwhile', async () => {
@@ -473,7 +641,7 @@ describe('useSearchConversationsResults', () => {
 			await expect(outdatedSearch).resolves.toBeFalsy()
 			expect(composable.searchResultsListedConversations.value).toEqual([])
 			expect(composable.searchResultsPossibleConversations.value).toEqual([])
-			expect(composable.searchResultsLoading.value).toBeTruthy()
+			expect(composable.searchResultsLoading.value.conversations).toBeTruthy()
 
 			// Act: the newest search receives its results
 			listedRequests[1].resolve(generateOCSResponse({ payload: [{ id: 2, token: 'current' }] }))
@@ -483,7 +651,7 @@ describe('useSearchConversationsResults', () => {
 			await expect(currentSearch).resolves.toBeTruthy()
 			expect(composable.searchResultsListedConversations.value).toEqual([{ id: 2, token: 'current' }])
 			expect(composable.searchResultsPossibleConversations.value).toEqual([autocompleteResult('current', ATTENDEE.ACTOR_TYPE.USERS)])
-			expect(composable.searchResultsLoading.value).toBeFalsy()
+			expect(composable.searchResultsLoading.value.conversations).toBeFalsy()
 		})
 
 		test('cancels pending requests of a superseded search', async () => {
@@ -555,7 +723,7 @@ describe('useSearchConversationsResults', () => {
 			expect(showError).toHaveBeenCalledTimes(1)
 			expect(composable.searchResultsListedConversations.value).toEqual([])
 			expect(composable.searchResultsPossibleConversations.value).toEqual([])
-			expect(composable.searchResultsLoading.value).toBeFalsy()
+			expect(composable.searchResultsLoading.value.conversations).toBeFalsy()
 		})
 
 		test('keeps the successful results if only one request fails', async () => {
@@ -572,7 +740,7 @@ describe('useSearchConversationsResults', () => {
 			expect(showError).toHaveBeenCalledTimes(1)
 			expect(composable.searchResultsListedConversations.value).toEqual([])
 			expect(composable.searchResultsPossibleConversations.value).toEqual([autocompleteResult('one', ATTENDEE.ACTOR_TYPE.USERS)])
-			expect(composable.searchResultsLoading.value).toBeFalsy()
+			expect(composable.searchResultsLoading.value.conversations).toBeFalsy()
 		})
 
 		test('requests again when a re-enabled filter failed before', async () => {

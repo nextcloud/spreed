@@ -18,7 +18,7 @@
 								v-model:isFocused="isFocused"
 								:placeholderText="t('spreed', 'Search in app')"
 								:listRef="[scroller, searchResults, searchResultsPossibleConversations]"
-								@input="debounceFetchSearchResults"
+								@input="handleSearchInput"
 								@focus="handleSearchFocus"
 								@abortSearch="abortSearch" />
 						</div>
@@ -407,9 +407,12 @@
 				:conversationsList="isSearching ? conversationsList : filteredConversationsList"
 				:searchResults="searchResultsPossibleConversations"
 				:searchResultsMessages
+				:searchResultsMessagesHasMore
+				:searchResultsMessagesLoadingMore
 				:searchResultsListedConversations
 				@focusout="handleSearchResultsFocusOut"
 				@abortSearch="abortSearch"
+				@loadMoreMessages="handleLoadMoreMessages"
 				@createNewConversation="createConversation"
 				@createAndJoinConversation="createAndJoinConversation" />
 		</template>
@@ -645,9 +648,12 @@ export default {
 			searchResultsPossibleConversations,
 			searchResultsListedConversations,
 			searchResultsMessages,
+			searchResultsMessagesHasMore,
+			searchResultsMessagesLoadingMore,
 			searchResultsLoading,
 			search,
 			toggleFilter,
+			loadMoreMessages,
 			abortSearchRequests,
 		} = useSearchConversationsResults()
 
@@ -690,9 +696,12 @@ export default {
 			searchResultsPossibleConversations,
 			searchResultsListedConversations,
 			searchResultsMessages,
+			searchResultsMessagesHasMore,
+			searchResultsMessagesLoadingMore,
 			searchResultsLoading,
 			search,
 			toggleFilter,
+			loadMoreMessages,
 			abortSearchRequests,
 		}
 	},
@@ -704,6 +713,7 @@ export default {
 			isMatrixEnabled: getTalkConfig('local', 'matrix', 'enabled') === true,
 			showMatrixRoomDialog: false,
 			debounceFetchSearchResults: () => {},
+			debounceFetchMessagesSearchResults: () => {},
 			debounceFetchConversations: () => {},
 			debounceHandleScroll: () => {},
 			refreshTimer: null,
@@ -932,6 +942,8 @@ export default {
 
 	mounted() {
 		this.debounceFetchSearchResults = debounce(this.fetchSearchResults, 250)
+		// Searching in all messages is the expensive request, wait longer for the text to be typed
+		this.debounceFetchMessagesSearchResults = debounce(this.fetchMessagesSearchResults, 750)
 		this.debounceFetchConversations = debounce(this.fetchConversations, 3000)
 		this.debounceHandleScroll = debounce(this.handleScroll, 100)
 
@@ -950,6 +962,7 @@ export default {
 
 	beforeUnmount() {
 		this.debounceFetchSearchResults.clear?.()
+		this.debounceFetchMessagesSearchResults.clear?.()
 		this.debounceFetchConversations.clear?.()
 		this.debounceHandleScroll.clear?.()
 
@@ -1031,6 +1044,11 @@ export default {
 			this.$refs.scroller.scrollToItem(this.lastUnreadMentionBelowViewportIndex)
 		},
 
+		handleSearchInput() {
+			this.debounceFetchSearchResults()
+			this.debounceFetchMessagesSearchResults()
+		},
+
 		async fetchSearchResults() {
 			if (!this.isSearching) {
 				return
@@ -1042,7 +1060,14 @@ export default {
 
 			this.resetNavigation()
 			// Re-initialize navigation only for successful result
-			if (await this.search(this.searchText)) {
+			if (await this.search(this.searchText, ['conversations'])) {
+				this.$nextTick(() => this.initializeNavigation())
+			}
+		},
+
+		async fetchMessagesSearchResults() {
+			// Navigation stays available for the conversations, which are there already
+			if (this.isSearching && await this.search(this.searchText, ['messages'])) {
 				this.$nextTick(() => this.initializeNavigation())
 			}
 		},
@@ -1058,6 +1083,12 @@ export default {
 			if (await this.toggleFilter(this.searchText, filter)) {
 				this.$nextTick(() => this.initializeNavigation())
 			}
+		},
+
+		async handleLoadMoreMessages() {
+			await this.loadMoreMessages()
+			// Make the new results reachable with the arrow keys
+			this.$nextTick(() => this.initializeNavigation())
 		},
 
 		/**
