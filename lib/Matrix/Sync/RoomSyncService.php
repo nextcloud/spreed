@@ -12,6 +12,8 @@ use OCA\Talk\Chat\ChatManager;
 use OCA\Talk\Events\AAttendeeRemovedEvent;
 use OCA\Talk\Exceptions\ParticipantNotFoundException;
 use OCA\Talk\Exceptions\RoomNotFoundException;
+use OCA\Talk\Exceptions\TagLimitExceededException;
+use OCA\Talk\Exceptions\TagNameAlreadyInUseException;
 use OCA\Talk\Manager;
 use OCA\Talk\Matrix\Client\Client;
 use OCA\Talk\Matrix\Client\Exception\MatrixException;
@@ -34,9 +36,11 @@ use OCA\Talk\Matrix\Model\MatrixRoomMapper;
 use OCA\Talk\Matrix\Service\CryptoService;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Model\AttendeeMapper;
+use OCA\Talk\Model\ConversationTag;
 use OCA\Talk\Participant;
 use OCA\Talk\Room;
 use OCA\Talk\Service\AvatarService;
+use OCA\Talk\Service\ConversationTagService;
 use OCA\Talk\Service\ParticipantService;
 use OCA\Talk\Service\RoomService;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -60,6 +64,8 @@ class RoomSyncService {
 	public const DEFAULT_PERMISSIONS = Attendee::PERMISSIONS_CUSTOM | Attendee::PERMISSIONS_CHAT | Attendee::PERMISSIONS_REACT;
 	/** Pixels of the avatar thumbnails */
 	public const AVATAR_SIZE = 512;
+	/** Name of the custom conversation tag of new mirrors, a protocol name that is not translated */
+	public const MATRIX_TAG_NAME = 'Matrix';
 	/** Seconds between two attempts to fetch the full member list of a room */
 	public const MEMBERS_RETRY_FETCH_COOLDOWN = 300;
 	/** Seconds before a room that failed to sync is synced again, doubled with every failed retry */
@@ -95,6 +101,7 @@ class RoomSyncService {
 		private readonly ChatManager $chatManager,
 		private readonly CryptoService $cryptoService,
 		private readonly AvatarService $avatarService,
+		private readonly ConversationTagService $conversationTagService,
 		private readonly INotificationManager $notificationManager,
 		private readonly ITimeFactory $timeFactory,
 		private readonly IL10N $l,
@@ -444,6 +451,7 @@ class RoomSyncService {
 			$matrixRoom->setHistoryRetryAt(0);
 		}
 		$readOnly = $this->getReadOnly($matrixRoom);
+		$created = $room === null;
 		if ($room === null) {
 			$room = $this->roomService->createConversation(
 				Room::TYPE_GROUP,
@@ -469,6 +477,9 @@ class RoomSyncService {
 		$powerLevels = $state->getPowerLevels();
 		$this->updateAttendees($room, $members, $accounts, $powerLevels);
 		$this->updateRoles($room, $powerLevels, $accounts);
+		if ($created) {
+			$this->addMatrixTag($room, $account);
+		}
 		if ($matrixRoom->getHistoryState() === MatrixRoom::HISTORY_PENDING && !$matrixRoom->getMembersOutdated()) {
 			// All members are participants now, the history import job may start. With an
 			// incomplete member list a later sync tries again after fetching it.
@@ -558,6 +569,29 @@ class RoomSyncService {
 		$fromBackup = $this->cryptoService->requestRoomKeys($account, $client, $matrixRoomId, array_values(array_filter($timeline, static fn (Event $event): bool => $event->type === 'm.room.encrypted')));
 		$this->decryptWaitingEvents($account, $client, $fromBackup);
 		return $messages;
+	}
+
+	/**
+	 * Tag a new mirror with the user's "Matrix" tag, created when missing. Nothing is
+	 * tagged when the user reached the limit of tags.
+	 */
+	protected function addMatrixTag(Room $room, Account $account): void {
+		$tag = null;
+		$userTags = $this->conversationTagService->getTags($account->getUserId());
+		foreach ($userTags as $existing) {
+			if ($existing->getType() === ConversationTag::TYPE_CUSTOM && $existing->getName() === self::MATRIX_TAG_NAME) {
+				$tag = $existing;
+				break;
+			}
+		}
+		try {
+			$tag ??= $this->conversationTagService->createTag($account->getUserId(), self::MATRIX_TAG_NAME);
+			$participant = $this->participantService->getParticipantByActor($room, Attendee::ACTOR_USERS, $account->getUserId());
+		} catch (TagLimitExceededException|TagNameAlreadyInUseException|ParticipantNotFoundException) {
+			return;
+		}
+		// A new mirror has no tags yet
+		$this->participantService->assignConversationToTags($participant, [(string)$tag->getId()]);
 	}
 
 	/**

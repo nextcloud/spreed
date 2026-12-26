@@ -13,6 +13,7 @@ use OCA\Talk\Chat\ChatManager;
 use OCA\Talk\Events\AAttendeeRemovedEvent;
 use OCA\Talk\Exceptions\ParticipantNotFoundException;
 use OCA\Talk\Exceptions\RoomNotFoundException;
+use OCA\Talk\Exceptions\TagLimitExceededException;
 use OCA\Talk\Manager;
 use OCA\Talk\Matrix\Client\Client;
 use OCA\Talk\Matrix\Client\Exception\MatrixException;
@@ -33,9 +34,11 @@ use OCA\Talk\Matrix\Sync\MessageSyncService;
 use OCA\Talk\Matrix\Sync\RoomSyncService;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Model\AttendeeMapper;
+use OCA\Talk\Model\ConversationTag;
 use OCA\Talk\Participant;
 use OCA\Talk\Room;
 use OCA\Talk\Service\AvatarService;
+use OCA\Talk\Service\ConversationTagService;
 use OCA\Talk\Service\ParticipantService;
 use OCA\Talk\Service\RoomService;
 use OCA\Talk\Webinary;
@@ -65,6 +68,7 @@ class RoomSyncServiceTest extends TestCase {
 	/** @var list<array{0: string, 1: string}> */
 	private array $roomKeys = [];
 	private AvatarService&MockObject $avatarService;
+	private ConversationTagService&MockObject $conversationTagService;
 	private Client&MockObject $client;
 	private INotificationManager&MockObject $notificationManager;
 	private INotification&MockObject $notification;
@@ -101,6 +105,7 @@ class RoomSyncServiceTest extends TestCase {
 		$this->cryptoService = $this->createMock(CryptoService::class);
 		$this->cryptoService->method('processSync')->willReturnCallback(fn (): array => $this->roomKeys);
 		$this->avatarService = $this->createMock(AvatarService::class);
+		$this->conversationTagService = $this->createMock(ConversationTagService::class);
 		$this->client = $this->createMock(Client::class);
 		$this->logger = $this->createMock(LoggerInterface::class);
 		$this->notification = $this->createMock(INotification::class);
@@ -130,6 +135,7 @@ class RoomSyncServiceTest extends TestCase {
 			$this->chatManager,
 			$this->cryptoService,
 			$this->avatarService,
+			$this->conversationTagService,
 			$this->notificationManager,
 			$timeFactory,
 			$l,
@@ -303,6 +309,57 @@ class RoomSyncServiceTest extends TestCase {
 		]), false);
 	}
 
+	private static function tag(int $id, string $name, string $type = ConversationTag::TYPE_CUSTOM): ConversationTag {
+		// Like a tag loaded from the database, the id of a Snowflake entity can't be set
+		return ConversationTag::fromRow(['id' => (string)$id, 'name' => $name, 'type' => $type]);
+	}
+
+	public static function dataMatrixTag(): array {
+		return [
+			'existing tag' => [true, false, ['42']],
+			'new tag' => [false, false, ['43']],
+			'tag limit reached' => [false, true, null],
+		];
+	}
+
+	/**
+	 * @param list<string>|null $assigned
+	 */
+	#[DataProvider('dataMatrixTag')]
+	public function testNewMirrorIsTaggedWithMatrix(bool $exists, bool $limitReached, ?array $assigned): void {
+		$this->roomMapper->method('getByMatrixRoomId')->willThrowException(new DoesNotExistException(''));
+		$this->roomMapper->method('insert')->willReturnCallback(static fn (MatrixRoom $matrixRoom): MatrixRoom => MatrixRoom::fromRow(['id' => '100', 'account_id' => '7', 'room_id' => 0, 'matrix_room_id' => $matrixRoom->getMatrixRoomId()]));
+		$this->roomService->method('createConversation')->willReturn($this->room);
+		$this->participantService->method('getParticipantsForRoom')->willReturn([]);
+		$this->conversationTagService->method('getTags')->with('alice')->willReturn([
+			self::tag(1, 'Favorites', ConversationTag::TYPE_FAVORITES),
+			self::tag(2, 'Matrix', ConversationTag::TYPE_OTHER),
+			...($exists ? [self::tag(42, 'Matrix')] : []),
+		]);
+		if ($exists) {
+			$this->conversationTagService->expects(self::never())->method('createTag');
+		} elseif ($limitReached) {
+			$this->conversationTagService->expects(self::once())->method('createTag')->willThrowException(new TagLimitExceededException());
+		} else {
+			$this->conversationTagService->expects(self::once())->method('createTag')->with('alice', 'Matrix')->willReturn(self::tag(43, 'Matrix'));
+		}
+		$participant = $this->createMock(Participant::class);
+		$this->participantService->method('getParticipantByActor')->with($this->room, Attendee::ACTOR_USERS, 'alice')->willReturn($participant);
+		if ($assigned === null) {
+			$this->participantService->expects(self::never())->method('assignConversationToTags');
+		} else {
+			$this->participantService->expects(self::once())->method('assignConversationToTags')->with($participant, $assigned);
+		}
+
+		$this->service->process($this->account(), $this->client, self::batch([
+			'state_after' => ['events' => [
+				['event_id' => '$create', 'type' => 'm.room.create', 'state_key' => '', 'sender' => '@bob:example.org', 'origin_server_ts' => 1600000000123, 'content' => ['room_version' => '11']],
+				self::memberEvent('@alice:example.org', 'join', 'Alice'),
+			]],
+			'timeline' => ['events' => []],
+		]), false);
+	}
+
 	public function testEncryptedRoomIsHeldBackUntilVerified(): void {
 		$this->roomMapper->method('getByMatrixRoomId')->willThrowException(new DoesNotExistException(''));
 		$this->roomMapper->method('insert')->willReturnCallback(static fn (MatrixRoom $matrixRoom): MatrixRoom => MatrixRoom::fromRow([
@@ -399,6 +456,8 @@ class RoomSyncServiceTest extends TestCase {
 	public function testExistingRoomUpdatesMembersAndName(): void {
 		$this->roomMapper->method('getByMatrixRoomId')->willReturn($this->matrixRoom());
 		$this->manager->method('getRoomById')->with(23)->willReturn($this->room);
+		// Only new mirrors are tagged, the user may have removed the tag
+		$this->conversationTagService->expects(self::never())->method('getTags');
 		$this->memberMapper->method('getForRoom')->with('100')->willReturn([
 			'@alice:example.org' => $this->member('@alice:example.org', 'join', '7', 'Alice'),
 			'@bob:example.org' => $this->member('@bob:example.org', 'join', null, 'Bob'),
