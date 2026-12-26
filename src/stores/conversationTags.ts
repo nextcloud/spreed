@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { ConversationTag } from '../types/index.ts'
+import type { Conversation, ConversationTag } from '../types/index.ts'
 
 import { showError } from '@nextcloud/dialogs'
 import { t } from '@nextcloud/l10n'
@@ -52,6 +52,16 @@ export const useConversationTagsStore = defineStore('conversationTags', () => {
 	const sortedTags = computed(() => Object.values(tags).sort((a, b) => a.sortOrder - b.sortOrder))
 
 	const customTags = computed(() => sortedTags.value.filter((c) => c.type === 'custom'))
+
+	/**
+	 * Get the tag IDs of a conversation that exist in the store.
+	 * A tag created elsewhere is unknown until the tags are fetched again.
+	 *
+	 * @param conversation Conversation to check
+	 */
+	function getKnownTagIds(conversation: Conversation): string[] {
+		return conversation.tagIds?.filter((id) => tags[id]) ?? []
+	}
 
 	/**
 	 * Fetch all conversation tags from the server
@@ -174,6 +184,7 @@ export const useConversationTagsStore = defineStore('conversationTags', () => {
 		tags,
 		sortedTags,
 		customTags,
+		getKnownTagIds,
 		fetchTags,
 		createTag,
 		updateTagName,

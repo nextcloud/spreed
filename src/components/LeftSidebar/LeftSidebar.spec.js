@@ -12,6 +12,7 @@ import { reactive } from 'vue'
 import { createStore } from 'vuex'
 import LeftSidebar from './LeftSidebar.vue'
 import router from '../../__mocks__/router.js'
+import { CONVERSATION } from '../../constants.ts'
 import BrowserStorage from '../../services/BrowserStorage.js'
 import { localCapabilities } from '../../services/CapabilitiesManager.ts'
 import { searchListedConversations } from '../../services/conversationsService.ts'
@@ -21,6 +22,7 @@ import { EventBus } from '../../services/EventBus.ts'
 import storeConfig from '../../store/storeConfig.js'
 import { useActorStore } from '../../stores/actor.ts'
 import { useChatExtrasStore } from '../../stores/chatExtras.ts'
+import { useSettingsStore } from '../../stores/settings.ts'
 import { useTokenStore } from '../../stores/token.ts'
 import { findNcActionButton, findNcButton, generateOCSResponse } from '../../test-helpers.js'
 import { requestTabLeadership } from '../../utils/requestTabLeadership.js'
@@ -224,14 +226,14 @@ describe('LeftSidebar.vue', () => {
 			expect(fetchConversationsAction).toHaveBeenCalled()
 		})
 
-		describe('with conversation in several tag sections', () => {
-			const tags = [
-				{ id: 'fav', name: 'Favorites', type: 'favorites', sortOrder: 0, collapsed: false },
-				{ id: 'tag1', name: 'Tag 1', type: 'custom', sortOrder: 1, collapsed: false },
-				{ id: 'tag2', name: 'Tag 2', type: 'custom', sortOrder: 2, collapsed: false },
-				{ id: 'other', name: 'Other', type: 'other', sortOrder: 3, collapsed: false },
-			]
+		const tags = [
+			{ id: 'fav', name: 'Favorites', type: 'favorites', sortOrder: 0, collapsed: false },
+			{ id: 'tag1', name: 'Tag 1', type: 'custom', sortOrder: 1, collapsed: false },
+			{ id: 'tag2', name: 'Tag 2', type: 'custom', sortOrder: 2, collapsed: false },
+			{ id: 'other', name: 'Other', type: 'other', sortOrder: 3, collapsed: false },
+		]
 
+		describe('with conversation in several tag sections', () => {
 			beforeEach(async () => {
 				conversationsListMock.mockImplementation(() => [{
 					id: 100,
@@ -287,6 +289,108 @@ describe('LeftSidebar.vue', () => {
 				await flushPromises()
 
 				expect(getRenderedSections(wrapper)).toEqual(expected)
+			})
+		})
+
+		describe('with a conversation tag missing in the store', () => {
+			const knownTags = tags.filter((tag) => tag.id !== 'tag2')
+
+			let conversations
+			let clearLastReadMessageAction
+
+			beforeEach(() => {
+				// Unread conversation 'one' and favorite conversation 'three'
+				conversations = reactive([
+					{ ...conversationsList[0], unreadMessages: 1, tagIds: [] },
+					{ ...conversationsList[2], unreadMessages: 0, tagIds: [] },
+				])
+				conversationsListMock.mockImplementation(() => conversations)
+				clearLastReadMessageAction = vi.fn()
+				testStoreConfig.modules.messagesStore.actions.clearLastReadMessage = clearLastReadMessageAction
+				store = createStore(testStoreConfig)
+
+				// Section counters are hidden with the default setting
+				useSettingsStore().tagsShowUnread = CONVERSATION.TAGS_SHOW_UNREAD.NEVER
+				// Later requests stay pending, so an endless refetch fails the test instead of hanging it
+				fetchTags.mockReturnValue(new Promise(() => {}))
+					.mockReturnValueOnce(generateOCSResponse({ payload: knownTags }))
+			})
+
+			afterEach(() => {
+				fetchTags.mockReset().mockImplementation(() => generateOCSResponse({ payload: [] }))
+				BrowserStorage.removeItem('conversationTags')
+			})
+
+			/**
+			 * Map rendered list to section headers (with unread counter) and conversation names
+			 *
+			 * @param {object} wrapper - mounted LeftSidebar
+			 */
+			function getRenderedList(wrapper) {
+				return wrapper.findAll('.tag-header, .conversation').map((element) => {
+					if (!element.classes('tag-header')) {
+						return element.findComponent({ name: 'NcListItem' }).props('name')
+					}
+					const counter = element.findComponent({ name: 'NcCounterBubble' })
+					const name = element.findComponent({ name: 'NcAppNavigationItem' }).props('name')
+					return counter.exists() ? `# ${name} (${counter.props('count')})` : `# ${name}`
+				})
+			}
+
+			test.each([
+				['in "Other" when no tag is known', ['tag2'], true, ['# Favorites', 'three', '# Other (1)', 'one']],
+				['only in the known section when one tag is known', ['tag1', 'tag2'], true, ['# Favorites', 'three', '# Tag 1 (1)', 'one']],
+				['in a plain list when there are no other sections', ['tag2'], false, ['three', 'one']],
+			])('shows conversation %s', async (_, tagIds, isFavorite, expected) => {
+				conversations[0].tagIds = tagIds
+				conversations[1].isFavorite = isFavorite
+
+				const wrapper = mountComponent()
+				await flushPromises()
+
+				expect(getRenderedList(wrapper)).toEqual(expected)
+			})
+
+			test('marks conversation as read from the "Other" section', async () => {
+				conversations[0].tagIds = ['tag2']
+				conversations.push({ ...conversationsList[0], id: 400, token: 't400', unreadMessages: 1, tagIds: ['tag1', 'tag2'] })
+
+				const wrapper = mountComponent()
+				await flushPromises()
+				const otherHeader = wrapper.findAllComponents({ name: 'NcAppNavigationItem' })
+					.find((header) => header.props('name') === 'Other')
+				await findNcActionButton(otherHeader, 'Mark as read').find('button').trigger('click')
+
+				expect(clearLastReadMessageAction.mock.calls.map(([, payload]) => payload)).toEqual([{ token: 't100' }])
+			})
+
+			test('fetches tags again and moves conversation to the section of its new tag', async () => {
+				const wrapper = mountComponent()
+				await flushPromises()
+				expect(getRenderedList(wrapper)).toEqual(['# Favorites', 'three', '# Other (1)', 'one'])
+				expect(fetchTags).toHaveBeenCalledTimes(1)
+
+				fetchTags.mockReturnValueOnce(generateOCSResponse({ payload: tags }))
+				conversations[0].tagIds = ['tag2']
+				await flushPromises()
+
+				expect(fetchTags).toHaveBeenCalledTimes(2)
+				expect(getRenderedList(wrapper)).toEqual(['# Favorites', 'three', '# Tag 2 (1)', 'one'])
+			})
+
+			test('does not fetch tags on every refresh when the tag stays unknown', async () => {
+				fetchTags.mockReturnValueOnce(generateOCSResponse({ payload: knownTags }))
+				mountComponent()
+				await flushPromises()
+
+				conversations[0].tagIds = ['tag2']
+				await flushPromises()
+				expect(fetchTags).toHaveBeenCalledTimes(2)
+
+				// Every refresh brings new arrays with the same IDs
+				conversations[0].tagIds = ['tag2']
+				await flushPromises()
+				expect(fetchTags).toHaveBeenCalledTimes(2)
 			})
 		})
 

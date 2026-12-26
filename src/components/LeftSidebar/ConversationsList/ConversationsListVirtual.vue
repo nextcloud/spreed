@@ -83,7 +83,8 @@ const listItems = computed<VirtualListItem[]>(() => {
 	}>((acc, conversation) => {
 		// Count amount of unread conversations
 		const unreadCount = conversation.unreadMessages ? 1 : 0
-		const isTagged = !!conversation.tagIds?.length
+		const knownTagIds = tagsStore.getKnownTagIds(conversation)
+		const isTagged = knownTagIds.length > 0
 
 		if (conversation.isFavorite) {
 			acc.favorites.push(conversation)
@@ -99,7 +100,7 @@ const listItems = computed<VirtualListItem[]>(() => {
 			return acc
 		}
 
-		for (const tagId of conversation.tagIds) {
+		for (const tagId of knownTagIds) {
 			acc.tagged[tagId] ??= []
 			acc.tagged[tagId].push(conversation)
 			acc.taggedUnreadCount[tagId] = (acc.taggedUnreadCount[tagId] || 0) + unreadCount
