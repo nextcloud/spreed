@@ -332,6 +332,11 @@
 		</template>
 
 		<template #list>
+			<RefreshStatusBar
+				:failedAttempts="failedFetchAttempts"
+				:isMaintenance="isServerInMaintenance"
+				:isOffline="isNetworkOffline" />
+
 			<!-- Conversations List -->
 			<template v-if="!showSearchResults">
 				<NcEmptyContent
@@ -445,7 +450,7 @@
 </template>
 
 <script>
-import { emit } from '@nextcloud/event-bus'
+import { emit, subscribe, unsubscribe } from '@nextcloud/event-bus'
 import { t } from '@nextcloud/l10n'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
 import debounce from 'debounce'
@@ -493,6 +498,7 @@ import InvitationHandler from './InvitationHandler.vue'
 import LeftSidebarButton from './LeftSidebarButton.vue'
 import MatrixRoomDialog from './MatrixRoomDialog.vue'
 import OpenConversationsList from './OpenConversationsList/OpenConversationsList.vue'
+import RefreshStatusBar from './RefreshStatusBar.vue'
 import SearchConversationsResults from './SearchConversationsResults/SearchConversationsResults.vue'
 import IconMatrix from '../../../img/icon-matrix.svg?raw'
 import { useArrowNavigation } from '../../composables/useArrowNavigation.js'
@@ -597,6 +603,7 @@ export default {
 		ConversationsListVirtual,
 		SearchConversationsResults,
 		LeftSidebarButton,
+		RefreshStatusBar,
 		// Icons
 		IconAccountMultiplePlusOutline,
 		IconAt,
@@ -714,6 +721,9 @@ export default {
 			roomListModifiedBefore: 0,
 			forceFullRoomListRefreshAfterXLoops: 0,
 			isFetchingConversations: false,
+			failedFetchAttempts: 0,
+			isServerInMaintenance: false,
+			isNetworkOffline: false,
 			isCurrentTabLeader: false,
 			isFocused: false,
 			isNavigating: false,
@@ -921,6 +931,11 @@ export default {
 							withRemoving: event.data.withRemoving,
 						})
 						this.federationStore.updatePendingSharesCount(event.data.invites)
+						this.failedFetchAttempts = 0
+						break
+					case 'fetch-conversations-failed':
+						this.failedFetchAttempts = event.data.failedAttempts
+						this.isServerInMaintenance = event.data.isMaintenance
 						break
 					case 'update-nextcloud-talk-hash':
 						this.talkHashStore.setNextcloudTalkHash(event.data.hash)
@@ -946,6 +961,8 @@ export default {
 		EventBus.on('new-conversation-dialog:show', this.showModalNewConversation)
 		EventBus.on('open-conversations-list:show', this.showModalListConversations)
 		EventBus.on('call-phone-dialog:show', this.showModalCallPhoneDialog)
+		subscribe('networkOffline', this.handleNetworkOffline)
+		subscribe('networkOnline', this.handleNetworkOnline)
 	},
 
 	beforeUnmount() {
@@ -959,6 +976,8 @@ export default {
 		EventBus.off('new-conversation-dialog:show', this.showModalNewConversation)
 		EventBus.off('open-conversations-list:show', this.showModalListConversations)
 		EventBus.off('call-phone-dialog:show', this.showModalCallPhoneDialog)
+		unsubscribe('networkOffline', this.handleNetworkOffline)
+		unsubscribe('networkOnline', this.handleNetworkOnline)
 		document.removeEventListener('click', this.handleClickAfterFocusOut, { capture: true })
 
 		if (this.refreshTimer) {
@@ -968,6 +987,17 @@ export default {
 	},
 
 	methods: {
+		handleNetworkOffline() {
+			this.isNetworkOffline = true
+		},
+
+		handleNetworkOnline() {
+			this.isNetworkOffline = false
+			if (this.isCurrentTabLeader) {
+				this.fetchConversations()
+			}
+		},
+
 		loadMoreFollowedThreads() {
 			this.chatExtrasStore.fetchFollowedThreadsList(this.followedThreads.length)
 		},
@@ -1215,9 +1245,17 @@ export default {
 				 * ( if the current route is a conversation and once the conversations are received)
 				 */
 				EventBus.emit('conversations-received', {})
+				this.failedFetchAttempts = 0
 				this.isFetchingConversations = false
 			} catch (error) {
 				console.debug('Error while fetching conversations: ', error)
+				this.failedFetchAttempts++
+				this.isServerInMaintenance = error?.response?.status === 503
+				talkBroadcastChannel.postMessage({
+					message: 'fetch-conversations-failed',
+					failedAttempts: this.failedFetchAttempts,
+					isMaintenance: this.isServerInMaintenance,
+				})
 				this.isFetchingConversations = false
 			}
 		},

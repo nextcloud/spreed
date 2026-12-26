@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { subscribe, unsubscribe } from '@nextcloud/event-bus'
+import { emit, subscribe, unsubscribe } from '@nextcloud/event-bus'
 import { flushPromises, mount } from '@vue/test-utils'
 import { cloneDeep } from 'es-toolkit'
 import { createPinia, setActivePinia } from 'pinia'
@@ -222,6 +222,57 @@ describe('LeftSidebar.vue', () => {
 
 			// note: debounce was short-circuited so no delay needed
 			expect(fetchConversationsAction).toHaveBeenCalled()
+		})
+
+		describe('refresh status bar', () => {
+			const refreshConversations = async () => {
+				EventBus.emit('should-refresh-conversations', {})
+				await flushPromises()
+			}
+
+			test.each([
+				['unreachable', new Error('Network Error'), 'refresh-status--error', 'The server is not reachable.'],
+				['maintenance', { response: { status: 503 } }, 'refresh-status--warning', 'The server is in maintenance mode.'],
+			])('shows progress after one failed refresh and a message after two when %s', async (_, error, className, message) => {
+				fetchConversationsAction.mockRejectedValueOnce(error)
+				const wrapper = mountComponent()
+				await requestTabLeadership()
+				await flushPromises()
+
+				expect(wrapper.find('.refresh-status').classes()).toContain('refresh-status--retrying')
+
+				fetchConversationsAction.mockRejectedValueOnce(error)
+				await refreshConversations()
+
+				const statusBar = wrapper.find('.refresh-status')
+				expect(statusBar.classes()).toContain(className)
+				expect(statusBar.text()).toBe(message)
+
+				fetchConversationsAction.mockResolvedValueOnce({ headers: {} })
+				await refreshConversations()
+
+				expect(wrapper.find('.refresh-status').exists()).toBe(false)
+			})
+
+			test('shows offline bar while the network is offline and refreshes once back online', async () => {
+				const wrapper = mountComponent()
+				await requestTabLeadership()
+				await flushPromises()
+				fetchConversationsAction.mockClear()
+
+				emit('networkOffline', {})
+				await flushPromises()
+
+				const statusBar = wrapper.find('.refresh-status')
+				expect(statusBar.classes()).toContain('refresh-status--offline')
+				expect(statusBar.text()).toBe('You are offline.')
+
+				emit('networkOnline', { success: true })
+				await flushPromises()
+
+				expect(fetchConversationsAction).toHaveBeenCalledOnce()
+				expect(wrapper.find('.refresh-status').exists()).toBe(false)
+			})
 		})
 
 		describe('with conversation in several tag sections', () => {
