@@ -8,10 +8,9 @@ import { computed } from 'vue'
 import { useStore } from 'vuex'
 import { ATTENDEE, PARTICIPANT } from '../constants.ts'
 import { useParticipantActivityStore } from '../stores/participantActivity.ts'
+import { MODERATOR_TYPES } from '../utils/participants.ts'
 import { isDoNotDisturb } from '../utils/userStatus.ts'
 import { useGetToken } from './useGetToken.ts'
-
-const MODERATOR_TYPES = [PARTICIPANT.TYPE.OWNER, PARTICIPANT.TYPE.MODERATOR, PARTICIPANT.TYPE.GUEST_MODERATOR]
 
 /**
  * Handler for participants lists sorting
