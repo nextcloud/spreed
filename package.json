@@ -117,7 +117,7 @@
     "typescript": "^6.0.3",
     "vitest": "^4.1.11",
     "vue-loader": "^17.4.2",
-    "vue-tsc": "^3.4.1"
+    "vue-tsc": "^3.4.3"
   },
   "engines": {
     "node": "^24.0.0",
