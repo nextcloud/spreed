@@ -631,4 +631,39 @@ class RoomShareProviderTest extends TestCase {
 			$this->assertSame('/Talk/settings.xml', $share->getTarget());
 		}
 	}
+
+	public static function dataGetSharedWithByPathMembership(): array {
+		$tokens = array_map(static fn (int $i): string => 'token' . $i, range(0, IQueryBuilder::MAX_IN_PARAMETERS));
+
+		return [
+			'no conversation with attachments' => [[], []],
+			'more conversations than parameters allowed in one query' => [$tokens, [$tokens[0], end($tokens)]],
+		];
+	}
+
+	/**
+	 * @param list<string> $userRooms
+	 * @param list<string> $expectedRooms
+	 */
+	#[DataProvider('dataGetSharedWithByPathMembership')]
+	public function testGetSharedWithByPathMembership(array $userRooms, array $expectedRooms): void {
+		$this->manager->method('getRoomTokensWithAttachmentsForUser')
+			->with('alice')
+			->willReturn($userRooms);
+		$this->config->method('getAttachmentFolder')
+			->with('alice')
+			->willReturn('/Talk');
+
+		foreach (['othertoken', ...$expectedRooms] as $room) {
+			$this->createShare(
+				IShare::TYPE_ROOM,
+				$room,
+				fileSource: $this->createFile('files/' . $room . '.xml'),
+				target: RoomShareProvider::TALK_FOLDER_PLACEHOLDER . '/settings.xml',
+			);
+		}
+
+		$shares = iterator_to_array($this->provider->getSharedWithByPath('alice', IShare::TYPE_ROOM, '/Talk/settings.xml', false, -1, 0), false);
+		$this->assertEqualsCanonicalizing($expectedRooms, array_map(fn (IShare $share): string => $share->getSharedWith(), $shares));
+	}
 }
