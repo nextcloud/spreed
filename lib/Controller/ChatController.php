@@ -1419,16 +1419,19 @@ class ChatController extends AEnvironmentAwareOCSController {
 	 * @psalm-return T
 	 */
 	protected function loadSelfReactions(array $messages, array $commentIdToIndex): array {
+		// "No reactions" is an empty object in JSON responses, which empty() does not detect
+		$hasReactions = static fn (?array $message): bool => (array)($message['reactions'] ?? []) !== [];
+
 		// Get message ids with reactions
 		$messageIdsWithReactions = array_map(
 			static fn (array $message) => $message['id'],
-			array_filter($messages, static fn (array $message) => !empty($message['reactions']))
+			array_filter($messages, $hasReactions)
 		);
 
 		// Get parents with reactions
 		$parentsWithReactions = array_map(
 			static fn (array $message) => ['parent' => $message['parent']['id'], 'message' => $message['id']],
-			array_filter($messages, static fn (array $message) => !empty($message['parent']['reactions']))
+			array_filter($messages, static fn (array $message) => $hasReactions($message['parent'] ?? null))
 		);
 
 		// Create a map, so we can translate the parent's $messageId to the correct child entries
@@ -1441,6 +1444,9 @@ class ChatController extends AEnvironmentAwareOCSController {
 
 		// Unique list for the query
 		$idsWithReactions = array_unique(array_merge($messageIdsWithReactions, $parentIdsWithReactions));
+		if ($idsWithReactions === []) {
+			return $messages;
+		}
 		$reactionsById = $this->reactionManager->getReactionsByActorForMessages($this->participant, $idsWithReactions);
 
 		// Inject the reactions self into the $messages array
