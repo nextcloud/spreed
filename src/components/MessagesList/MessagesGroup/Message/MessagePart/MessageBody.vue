@@ -806,12 +806,13 @@ export default {
 
 				@include markdown;
 				// Let each paragraph pick its own direction, not the
-						// direction dir="auto" picked for the whole message
+				// direction dir="auto" picked for the whole message
 					p {
 						unicode-bidi: plaintext;
 						text-align: start;
+				}	
 			}
-
+	
 			:deep(.rich-text--wrapper p:has(.location)) {
 				overflow: hidden;
 			}
