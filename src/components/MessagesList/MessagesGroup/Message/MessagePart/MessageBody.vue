@@ -812,7 +812,7 @@ export default {
 						text-align: start;
 				}	
 			}
-	
+
 			:deep(.rich-text--wrapper p:has(.location)) {
 				overflow: hidden;
 			}
