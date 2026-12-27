@@ -10,6 +10,7 @@ OC.L10N.register(
     "Invalid image" : "Figurë e pavlefshme",
     "Unknown filetype" : "Lloj i panjohur skedari",
     "Description" : "Përshkrim",
+    "Meeting" : "Takim",
     "Location" : "Vendndodhje",
     "Dismiss notification" : "Hiq lajmërimin",
     "Accept" : "Prano",
