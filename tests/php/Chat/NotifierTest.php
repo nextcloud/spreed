@@ -26,6 +26,7 @@ use OCP\IGroupManager;
 use OCP\IUserManager;
 use OCP\Notification\IManager as INotificationManager;
 use OCP\Notification\INotification;
+use OCP\Server;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use Test\TestCase;
@@ -270,9 +271,63 @@ class NotifierTest extends TestCase {
 			->with('comment', $expectedMessageData)
 			->willReturnSelf();
 		$this->notificationManager->method('createNotification')->willReturn($notification);
-		$this->notificationManager->expects($this->once())->method('notify');
+		$this->notificationManager->expects($this->once())
+			->method(self::supportsNotifyUsers() ? 'notifyUsers' : 'notify');
 
 		$this->getNotifier()->notifyOtherParticipant($room, $comment, [], false, $threadId);
+	}
+
+	private static function supportsNotifyUsers(): bool {
+		return method_exists(INotificationManager::class, 'notifyUsers');
+	}
+
+	public static function dataNotifyOtherParticipant(): array {
+		return [
+			'default is mention' => [Participant::NOTIFY_MENTION, ['always' => false, 'important' => true, '1234' => false]],
+			'default is always' => [Participant::NOTIFY_ALWAYS, ['always' => false, 'important' => true, '1234' => false, 'default' => false, 'importantDefault' => true]],
+		];
+	}
+
+	#[DataProvider('dataNotifyOtherParticipant')]
+	public function testNotifyOtherParticipant(int $defaultLevel, array $expected): void {
+		$room = $this->getRoom();
+		$room->method('getToken')->willReturn('token');
+		$comment = $this->newComment('108', 'users', 'testUser', new \DateTime('@' . 1000000016), 'Message');
+		$this->appConfig->method('getAppValueInt')
+			->willReturn($defaultLevel);
+
+		$attendeeId = 0;
+		$getParticipant = static function (string $userId, bool $important = false) use ($room, &$attendeeId): Participant {
+			return new Participant(
+				$room,
+				Attendee::fromRow(['id' => ++$attendeeId, 'actor_type' => 'users', 'actor_id' => $userId, 'important' => $important]),
+				null,
+			);
+		};
+		$this->participantService->method('getParticipantsByNotificationLevel')
+			->willReturnMap([
+				[$room, Participant::NOTIFY_ALWAYS, [$getParticipant('always'), $getParticipant('testUser'), $getParticipant('important', true), $getParticipant('mentioned'), $getParticipant('1234')]],
+				[$room, Participant::NOTIFY_DEFAULT, [$getParticipant('default'), $getParticipant('importantDefault', true)]],
+			]);
+
+		$this->notificationManager->method('createNotification')
+			->willReturn(Server::get(INotificationManager::class)->createNotification());
+		$notified = [];
+		$this->notificationManager->method('notify')
+			->willReturnCallback(static function (INotification $notification) use (&$notified): void {
+				$notified[$notification->getUser()] = $notification->isPriorityNotification();
+			});
+		if (self::supportsNotifyUsers()) {
+			$this->notificationManager->expects($this->exactly(2))
+				->method('notifyUsers')
+				->willReturnCallback(static function (INotification $notification, array $userIds) use (&$notified): void {
+					$notified += array_fill_keys($userIds, $notification->isPriorityNotification());
+				});
+		}
+
+		$this->getNotifier()->notifyOtherParticipant($room, $comment, [['id' => 'mentioned', 'type' => 'users', 'reason' => 'direct']], false);
+
+		self::assertEquals($expected, $notified);
 	}
 
 	public function testRemovePendingNotificationsForRoom(): void {
