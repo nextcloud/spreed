@@ -191,6 +191,7 @@ OC.L10N.register(
     "You were mentioned" : "Mentáronte",
     "Write to conversation" : "Escribi na conversación",
     "Description" : "Descripción",
+    "Meeting" : "Reunión",
     "Talk" : "Charra",
     "Location" : "Llocalización",
     "Failed to upload call recording" : "Nun se pue xubir la grabación de la llamada",
