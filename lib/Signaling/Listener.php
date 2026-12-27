@@ -332,7 +332,7 @@ class Listener implements IEventListener {
 		// request in conversations with a large number of participants.
 		// However, note that a single message with the general permissions
 		// to be set on all participants can not be sent either, as the
-		// general permissions could be overriden by custom attendee
+		// general permissions could be overridden by custom attendee
 		// permissions in specific participants.
 		$participants = $this->participantService->getSessionsAndParticipantsForRoom($event->getRoom());
 		foreach ($participants as $participant) {

@@ -63,7 +63,7 @@ class ShareAPIController {
 			$result['share_with_avatar'] = $this->avatarService->getAvatarUrl($room);
 		} catch (ParticipantNotFoundException) {
 			// Removing the conversation token from the leaked data if not a participant.
-			// Adding some unique but reproducable part to the share_with here
+			// Adding some unique but reproducible part to the share_with here
 			// so the avatars for conversations are distinguishable
 			$result['share_with'] = 'private_conversation_' . substr(sha1($room->getName() . $room->getId()), 0, 6);
 			$result['share_with_link'] = '';

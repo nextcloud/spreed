@@ -1352,7 +1352,7 @@ class SystemMessage implements IEventListener {
 
 	protected function getGuestName(Room $room, string $actorType, string $actorId): string {
 		if ($actorId === Attendee::ACTOR_ID_CLI) {
-			// TRANSLATORS Actor name when a chat message was done by an administration person via the commmand line
+			// TRANSLATORS Actor name when a chat message was done by an administration person via the command line
 			return $this->l->t('Administration');
 		}
 		if ($actorId === Attendee::ACTOR_ID_SYSTEM) {

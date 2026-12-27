@@ -13,7 +13,7 @@ namespace OCA\Talk\Exceptions;
  *
  * This exception should be used for the code flow and not for logging
  *
- * This exception indicates a problem with the server, API, conenction or responses.
+ * This exception indicates a problem with the server, API, connection or responses.
  */
 class HostedSignalingServerAPIException extends \Exception {
 }

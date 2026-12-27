@@ -71,7 +71,7 @@ class ExpireObjectRooms extends TimedJob {
 			if ($objectType === Room::OBJECT_TYPE_EVENT) {
 				[, $endTime] = explode('#', $room->getObjectId());
 				// Event time is in the future, so don't even consider deleting
-				// or if there is a still ongoin video conference, don't delete it either
+				// or if there is a still ongoing video conference, don't delete it either
 				if ($endTime >= $minimumLastActivity || $room->getActiveSince() !== null) {
 					continue;
 				}
