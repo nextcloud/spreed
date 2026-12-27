@@ -1807,17 +1807,25 @@ class ParticipantService {
 
 	public function getLastCommonReadChatMessage(Room $room): int {
 		$query = $this->connection->getQueryBuilder();
-		$query->selectAlias($query->func()->min('last_read_message'), 'last_common_read_message')
-			->from('talk_attendees')
-			->where($query->expr()->in('actor_type', $query->createNamedParameter([Attendee::ACTOR_USERS, Attendee::ACTOR_MATRIX], IQueryBuilder::PARAM_STR_ARRAY)))
-			->andWhere($query->expr()->eq('room_id', $query->createNamedParameter($room->getId(), IQueryBuilder::PARAM_INT)))
-			->andWhere($query->expr()->eq('read_privacy', $query->createNamedParameter(Participant::PRIVACY_PUBLIC, IQueryBuilder::PARAM_INT)));
+		$query->from('talk_rooms')
+			->where($query->expr()->eq('id', $query->createNamedParameter($room->getId(), IQueryBuilder::PARAM_INT)));
+
+		foreach ([Attendee::ACTOR_USERS, Attendee::ACTOR_MATRIX] as $actorType) {
+			$subQuery = $this->connection->getQueryBuilder();
+			$subQuery->select($subQuery->func()->min('last_read_message'))
+				->from('talk_attendees')
+				->where($subQuery->expr()->eq('room_id', $query->createNamedParameter($room->getId(), IQueryBuilder::PARAM_INT)))
+				->andWhere($subQuery->expr()->eq('actor_type', $query->createNamedParameter($actorType)))
+				->andWhere($subQuery->expr()->eq('read_privacy', $query->createNamedParameter(Participant::PRIVACY_PUBLIC, IQueryBuilder::PARAM_INT)));
+			$query->selectAlias($query->createFunction('(' . $subQuery->getSQL() . ')'), 'last_read_' . $actorType);
+		}
 
 		$result = $query->executeQuery();
-		$row = $result->fetchAssociative();
+		$row = $result->fetchAssociative() ?: [];
 		$result->closeCursor();
 
-		return (int)($row['last_common_read_message'] ?? 0);
+		$lastReads = array_filter($row, static fn (mixed $lastRead): bool => $lastRead !== null);
+		return $lastReads === [] ? 0 : min(array_map(intval(...), $lastReads));
 	}
 
 	/**
@@ -1826,28 +1834,31 @@ class ParticipantService {
 	 * @psalm-return  array<int, int>
 	 */
 	public function getLastCommonReadChatMessageForMultipleRooms(array $roomIds): array {
-		$commonReads = array_fill_keys($roomIds, 0);
+		$commonReads = [];
 
 		$query = $this->connection->getQueryBuilder();
-		$query->select('room_id')
+		// Also grouping by the actor type allows databases to read the minimum directly from the index
+		$query->select('room_id', 'actor_type')
 			->selectAlias($query->func()->min('last_read_message'), 'last_common_read_message')
 			->from('talk_attendees')
 			->where($query->expr()->in('actor_type', $query->createNamedParameter([Attendee::ACTOR_USERS, Attendee::ACTOR_MATRIX], IQueryBuilder::PARAM_STR_ARRAY)))
 			->andWhere($query->expr()->in('room_id', $query->createParameter('roomIds')))
 			->andWhere($query->expr()->eq('read_privacy', $query->createNamedParameter(Participant::PRIVACY_PUBLIC, IQueryBuilder::PARAM_INT)))
-			->groupBy('room_id');
+			->groupBy('room_id', 'actor_type');
 
 		$chunks = array_chunk($roomIds, IQueryBuilder::MAX_IN_PARAMETERS);
 		foreach ($chunks as $chunk) {
 			$query->setParameter('roomIds', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
 			$result = $query->executeQuery();
 			while ($row = $result->fetchAssociative()) {
-				$commonReads[(int)$row['room_id']] = (int)$row['last_common_read_message'];
+				$roomId = (int)$row['room_id'];
+				$lastRead = (int)$row['last_common_read_message'];
+				$commonReads[$roomId] = min($lastRead, $commonReads[$roomId] ?? $lastRead);
 			}
 			$result->closeCursor();
 		}
 
-		return $commonReads;
+		return array_replace(array_fill_keys($roomIds, 0), $commonReads);
 	}
 
 	/**
