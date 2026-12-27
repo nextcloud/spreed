@@ -12,6 +12,7 @@ OC.L10N.register(
     "Invalid image" : "Nevalida bildo",
     "Unknown filetype" : "Nekonata dosiertipo",
     "Description" : "Priskribo",
+    "Meeting" : "Kunsido",
     "Talk" : "Paroli",
     "Location" : "Loko",
     "Dismiss notification" : "Forsendi sciigon",

@@ -8,6 +8,7 @@ OC.L10N.register(
     "Invalid image" : "Ongeldige beeld",
     "Unknown filetype" : "Onbekende lêertipe",
     "Description" : "Beskrywing",
+    "Meeting" : "Vergadering",
     "Accept" : "Aanvaar",
     "New message" : "Nuwe boodskap",
     "error" : "fout",

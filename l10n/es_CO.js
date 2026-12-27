@@ -22,6 +22,7 @@ OC.L10N.register(
     "Invalid image" : "Imagen inválida",
     "Unknown filetype" : "Tipo de archivo desconocido",
     "Description" : "Descripción",
+    "Meeting" : "Reunión",
     "Talk" : "Hablar",
     "Location" : "Ubicación",
     "Dismiss notification" : "Descartar notificación",
