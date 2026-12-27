@@ -358,11 +358,15 @@ class ParticipantService {
 		));
 	}
 
+	/**
+	 * Later updates of the same participant only write the read marker again when they change it
+	 */
 	public function updateLastReadMessage(Participant $participant, int $lastReadMessage): void {
 		$attendee = $participant->getAttendee();
 		$attendee->setLastReadMessage($lastReadMessage);
 		$attendee->setLastAttendeeActivity($this->timeFactory->getTime());
 		$this->attendeeMapper->update($attendee);
+		$attendee->resetUpdatedFields();
 	}
 
 	public function updateUnreadInfoForProxyParticipant(Participant $participant, int $unreadMessageCount, bool $hasMention, bool $hadDirectMention, int $lastReadMessageId): void {
@@ -2488,6 +2492,13 @@ class ParticipantService {
 			->setMaxResults(1);
 
 		return $this->getParticipantFromQuery($query, $room);
+	}
+
+	/**
+	 * Get the participant of a session when it was already loaded together with the room
+	 */
+	public function getLoadedParticipantBySession(Room $room, #[SensitiveParameter] string $sessionId): ?Participant {
+		return $this->sessionCache[$room->getId()][$sessionId] ?? null;
 	}
 
 	/**

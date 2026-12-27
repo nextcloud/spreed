@@ -193,4 +193,62 @@ class ParticipantServiceTest extends TestCase {
 
 		$this->service->updateAllPermissions($room, Attendee::PERMISSIONS_MODIFY_SET, 254);
 	}
+
+	private function loadTestParticipant(): Participant {
+		$room = $this->createMock(Room::class);
+		return new Participant($room, $this->attendeeMapper->findByActor(123456789, Attendee::ACTOR_USERS, 'test'), null);
+	}
+
+	private function insertTestAttendee(): void {
+		$attendee = new Attendee();
+		$attendee->setActorType(Attendee::ACTOR_USERS);
+		$attendee->setActorId('test');
+		$attendee->setRoomId(123456789);
+		$this->attendeeMapper->insert($attendee);
+	}
+
+	public function testReadMarkerOfOtherDeviceIsKept(): void {
+		$this->insertTestAttendee();
+		$participant = $this->loadTestParticipant();
+		$this->service->updateLastReadMessage($participant, 100);
+		$this->service->updateLastReadMessage($this->loadTestParticipant(), 200);
+
+		$this->service->updateNotificationLevel($participant, Participant::NOTIFY_NEVER);
+
+		$stored = $this->loadTestParticipant()->getAttendee();
+		self::assertSame(200, $stored->getLastReadMessage());
+		self::assertSame(Participant::NOTIFY_NEVER, $stored->getNotificationLevel());
+	}
+
+	public function testScheduledMessageErrorIsWrittenAgain(): void {
+		$this->insertTestAttendee();
+		$participant = $this->loadTestParticipant();
+		$this->service->setHasScheduledMessages($participant, Participant::ERROR_SCHEDULED_MESSAGE);
+		$this->service->setHasScheduledMessages($this->loadTestParticipant(), 1);
+
+		$this->service->setHasScheduledMessages($participant, Participant::ERROR_SCHEDULED_MESSAGE);
+
+		self::assertSame(Participant::ERROR_SCHEDULED_MESSAGE, $this->loadTestParticipant()->getHasScheduledMessages());
+	}
+
+	public function testGetLoadedParticipantBySession(): void {
+		$room = $this->createMock(Room::class);
+		$room->method('getId')->willReturn(123456789);
+		self::assertNull($this->service->getLoadedParticipantBySession($room, 'session'));
+
+		$attendee = new Attendee();
+		$attendee->setActorType(Attendee::ACTOR_USERS);
+		$attendee->setActorId('test');
+		$session = new Session();
+		$session->setSessionId('session');
+		$participant = new Participant($room, $attendee, $session);
+		$this->service->cacheParticipant($room, $participant);
+
+		self::assertSame($participant, $this->service->getLoadedParticipantBySession($room, 'session'));
+		self::assertNull($this->service->getLoadedParticipantBySession($room, 'other-session'));
+
+		$otherRoom = $this->createMock(Room::class);
+		$otherRoom->method('getId')->willReturn(987654321);
+		self::assertNull($this->service->getLoadedParticipantBySession($otherRoom, 'session'));
+	}
 }
