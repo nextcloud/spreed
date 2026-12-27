@@ -502,7 +502,7 @@ Get all (for moderators and in case of "free selection") or the assigned breakou
 
 | field                | type | Description                                                                                               |
 |----------------------|------|-----------------------------------------------------------------------------------------------------------|
-| `mentionPermissions` | int  | New mention permissions for the conversation (See [mention permssions](constants.md#mention-permissions)) |
+| `mentionPermissions` | int  | New mention permissions for the conversation (See [mention permissions](constants.md#mention-permissions)) |
 
 * Response:
 	- Status code:

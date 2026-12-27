@@ -275,7 +275,7 @@ class BotService {
 								 * However, if we fix the sending order and the "reaction"
 								 * message is relayed after the message, a client would add
 								 * the reaction again showing 2 reactions while there is only one.
-								 * So in case we change that, we need to rever this here.
+								 * So in case we change that, we need to revert this here.
 								 */
 								$reactions = $comment->getReactions();
 								$reactions[$reaction] = ($reactions[$reaction] ?? 0) + 1;

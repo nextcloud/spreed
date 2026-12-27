@@ -115,7 +115,7 @@ class InjectionMiddleware extends Middleware {
 				$this->getRoomByInvite($controller);
 				return;
 			} catch (RoomNotFoundException|ParticipantNotFoundException) {
-				// Falling back to bellow checks
+				// Falling back to below checks
 			}
 		}
 

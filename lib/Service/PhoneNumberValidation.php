@@ -28,7 +28,7 @@ class PhoneNumberValidation {
 	 */
 	public function validateNumber(string $phoneNumber): void {
 		if (
-			// Not an internation number
+			// Not an international number
 			!str_starts_with($phoneNumber, '0')
 			// And matches a local number or dial-through
 			&& preg_match('/^[0-9]{1,20}$/', $phoneNumber)

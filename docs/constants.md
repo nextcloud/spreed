@@ -46,7 +46,7 @@
 
 ### Breakout room modes
 * `0` Not configured
-* `1` Automatic - Attendees are unsorted and then distributed equaly over the rooms, so they all have the same participant count (+/- 1)
+* `1` Automatic - Attendees are unsorted and then distributed equally over the rooms, so they all have the same participant count (+/- 1)
 * `2` Manual - A map with attendee to room number specifies the participants
 * `3` Free - Each attendee picks their own breakout room
 

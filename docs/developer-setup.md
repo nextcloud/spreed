@@ -37,7 +37,7 @@ git clone https://github.com/juliushaertl/nextcloud-docker-dev
 cd nextcloud-docker-dev
 ```
 
-`bootstrap.sh` is used to setup the enviroment, it supports multiple parameters that may depend on your development focus:
+`bootstrap.sh` is used to setup the environment, it supports multiple parameters that may depend on your development focus:
 
 ```shell
 bootstrap.sh [--full-clone|--clone-no-blobs] [--clone-all-apps-filtered] [--] APPS

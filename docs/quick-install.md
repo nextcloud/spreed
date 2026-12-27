@@ -32,7 +32,7 @@ In general, the following installation methods are available
 * **Requirements:** Docker
 * **Link:** [github.com/nextcloud/all-in-one](https://github.com/nextcloud/all-in-one)
 
-Nextcloud All-in-One (AIO) is the official Nextcloud installation method. It provides easy deployment and maintanence with most features of Nextcloud already included.
+Nextcloud All-in-One (AIO) is the official Nextcloud installation method. It provides easy deployment and maintenance with most features of Nextcloud already included.
 
 For Nextcloud Talk this means that Nextcloud AIO already includes a ready to use High-performance backend and TURN server.
 
@@ -67,7 +67,7 @@ Similar to the approach above, we utilize the Nextcloud AIO container to get the
 Before installing the High performance backend, ensure you have:
 
 * A working Nextcloud installation.
-    * If you don't have a working Nextcloud installation yet, please checkout [Nextcloud All-in-One](https://github.com/nextcloud/all-in-one) or alteratively our [installation documentation](https://docs.nextcloud.com/server/latest/admin_manual/installation/index.html).
+    * If you don't have a working Nextcloud installation yet, please checkout [Nextcloud All-in-One](https://github.com/nextcloud/all-in-one) or alternatively our [installation documentation](https://docs.nextcloud.com/server/latest/admin_manual/installation/index.html).
 * Nextcloud Talk installed from the [Nextcloud app store](https://apps.nextcloud.com/apps/spreed).
     * If you need help installing Nextcloud Talk, please check out [our documentation on apps management](https://docs.nextcloud.com/server/latest/admin_manual/apps_management.html).
 * A correctly setup reverse proxy for your Nextcloud installation
@@ -106,7 +106,7 @@ Please make sure to replace the values accordingly.
 
 !!! note
 
-	While the talk container from Nextcloud AIO also contains a TURN server (and requires a TURN secret), this guide soley focuses on the HPB part.
+	While the talk container from Nextcloud AIO also contains a TURN server (and requires a TURN secret), this guide solely focuses on the HPB part.
 
 ### Step 2 - Start the docker container
 
