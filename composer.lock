@@ -350,12 +350,12 @@
             "source": {
                 "type": "git",
                 "url": "https://github.com/nextcloud-deps/ocp.git",
-                "reference": "468e33f88211b8befea444743b0b2de3decf7aa4"
+                "reference": "98ad9e01b6986d14f45eec44cdee380070441bd7"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/nextcloud-deps/ocp/zipball/468e33f88211b8befea444743b0b2de3decf7aa4",
-                "reference": "468e33f88211b8befea444743b0b2de3decf7aa4",
+                "url": "https://api.github.com/repos/nextcloud-deps/ocp/zipball/98ad9e01b6986d14f45eec44cdee380070441bd7",
+                "reference": "98ad9e01b6986d14f45eec44cdee380070441bd7",
                 "shasum": ""
             },
             "require": {
@@ -396,7 +396,8 @@
                 "issues": "https://github.com/nextcloud-deps/ocp/issues",
                 "source": "https://github.com/nextcloud-deps/ocp/tree/master"
             },
-            "time": "2026-12-22T12:44:34+00:00"
+            "time": "2026-12-25T03:47:02+00:00",
+            "published-time": "2026-12-25T03:47:08+00:00"
         },
         {
             "name": "psr/clock",
@@ -1042,5 +1043,5 @@
     "platform-overrides": {
         "php": "8.3"
     },
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.11.0"
 }
