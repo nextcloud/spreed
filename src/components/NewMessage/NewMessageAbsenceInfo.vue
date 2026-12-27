@@ -16,31 +16,33 @@
 				disableMenu
 				disableTooltip />
 		</template>
+		<template v-if="hasDetails" #actions>
+			<NcButton
+				variant="tertiary"
+				:title="toggleLabel"
+				:aria-label="toggleLabel"
+				@click="toggleCollapsed">
+				<template #icon>
+					<IconChevronUp class="icon" :class="{ 'icon--reverted': !collapsed }" :size="20" />
+				</template>
+			</NcButton>
+		</template>
 		<p class="absence-reminder__caption">{{ userAbsenceCaption }}</p>
-		<p v-if="userAbsencePeriod">{{ userAbsencePeriod }}</p>
-		<div v-if="userAbsence.replacementUserId" class="absence-reminder__replacement">
-			<!-- TRANSLATORS An acting person during the period of absence of the main contact -->
-			<p>{{ t('spreed', 'Replacement:') }}</p>
-			<NcUserBubble
-				:key="isDarkTheme ? 'dark' : 'light'"
-				class="absence-reminder__replacement__bubble"
-				:title="t('spreed', 'Open conversation')"
-				:displayName="userAbsence.replacementUserDisplayName"
-				:user="userAbsence.replacementUserId"
-				@click="openConversationWithReplacementUser" />
-		</div>
-		<NcButton
-			v-if="userAbsenceMessage && isTextMoreThanOneLine"
-			class="absence-reminder__button"
-			variant="tertiary"
-			:title="!collapsed ? t('spreed', 'Collapse') : t('spreed', 'Expand')"
-			:aria-label="!collapsed ? t('spreed', 'Collapse') : t('spreed', 'Expand')"
-			@click="toggleCollapsed">
-			<template #icon>
-				<IconChevronUp class="icon" :class="{ 'icon--reverted': !collapsed }" :size="20" />
-			</template>
-		</NcButton>
-		<p ref="absenceMessage" class="absence-reminder__message" :class="{ 'absence-reminder__message--collapsed': collapsed }">{{ userAbsenceMessage }}</p>
+		<template v-if="!collapsed">
+			<p v-if="userAbsencePeriod">{{ userAbsencePeriod }}</p>
+			<div v-if="userAbsence.replacementUserId" class="absence-reminder__replacement">
+				<!-- TRANSLATORS An acting person during the period of absence of the main contact -->
+				<p>{{ t('spreed', 'Replacement:') }}</p>
+				<NcUserBubble
+					:key="isDarkTheme ? 'dark' : 'light'"
+					class="absence-reminder__replacement__bubble"
+					:title="t('spreed', 'Open conversation')"
+					:displayName="userAbsence.replacementUserDisplayName"
+					:user="userAbsence.replacementUserId"
+					@click="openConversationWithReplacementUser" />
+			</div>
+			<p v-if="userAbsenceMessage" class="absence-reminder__message">{{ userAbsenceMessage }}</p>
+		</template>
 	</NcNoteCard>
 </template>
 
@@ -92,14 +94,26 @@ export default {
 	data() {
 		return {
 			collapsed: true,
-			isTextMoreThanOneLine: false,
-			resizeObserver: null,
 		}
 	},
 
 	computed: {
+		hasDetails() {
+			return !!(this.userAbsence.replacementUserId || this.userAbsenceMessage)
+		},
+
+		toggleLabel() {
+			return this.collapsed ? t('spreed', 'Expand') : t('spreed', 'Collapse')
+		},
+
 		userAbsenceCaption() {
-			return t('spreed', '{user} is out of office and might not respond.', { user: this.displayName }, undefined, {
+			if (this.collapsed && this.absenceDates) {
+				return t('spreed', '{user} is out of office: {startDate} - {endDate}', { user: this.displayName, ...this.absenceDates }, {
+					escape: false,
+					sanitize: false,
+				})
+			}
+			return t('spreed', '{user} is out of office and might not respond.', { user: this.displayName }, {
 				escape: false,
 				sanitize: false,
 			})
@@ -109,40 +123,33 @@ export default {
 			return this.userAbsence.message || this.userAbsence.shortMessage
 		},
 
-		userAbsencePeriod() {
+		absenceDates() {
 			if (!this.userAbsence.startDate || !this.userAbsence.endDate) {
-				return ''
+				return null
 			}
-			return t('spreed', 'Absence period: {startDate} - {endDate}', {
+			return {
 				startDate: formatDateTime(this.userAbsence.startDate * 1000, 'shortDate'),
 				endDate: formatDateTime(this.userAbsence.endDate * 1000, 'shortDate'),
-			})
+			}
+		},
+
+		userAbsencePeriod() {
+			return this.absenceDates
+				? t('spreed', 'Absence period: {startDate} - {endDate}', this.absenceDates)
+				: ''
 		},
 	},
 
-	mounted() {
-		this.setIsTextMoreThanOneLine()
-		this.resizeObserver = new ResizeObserver(this.setIsTextMoreThanOneLine)
-		this.resizeObserver.observe(this.$refs.absenceMessage)
-	},
-
-	beforeUnmount() {
-		if (this.resizeObserver) {
-			this.resizeObserver.disconnect()
-		}
+	watch: {
+		'userAbsence.userId': function() {
+			this.collapsed = true
+		},
 	},
 
 	methods: {
 		t,
 		toggleCollapsed() {
 			this.collapsed = !this.collapsed
-		},
-
-		setIsTextMoreThanOneLine() {
-			if (!this.collapsed) {
-				return
-			}
-			this.isTextMoreThanOneLine = this.$refs.absenceMessage?.scrollHeight > this.$refs.absenceMessage?.clientHeight
 		},
 
 		async openConversationWithReplacementUser() {
@@ -171,16 +178,13 @@ export default {
 @use '../../assets/variables.scss' as *;
 
 .absence-reminder {
-	position: relative;
-
 	// Override NcNoteCard styles
 	margin: 0 calc(var(--default-grid-baseline) * 4) calc(var(--default-grid-baseline) * 2) !important;
-	padding: calc(var(--default-grid-baseline) * 2) !important;
+	align-items: flex-start;
 
 	&__caption {
 		font-weight: bold;
 		margin-block: var(--default-grid-baseline);
-		margin-inline: 0 var(--default-clickable-area);
 	}
 
 	&__replacement {
@@ -192,31 +196,19 @@ export default {
 	}
 
 	&__message {
+		// Use the room below the toggle button
+		margin-inline-end: calc(-1 * var(--default-clickable-area) - var(--default-grid-baseline) * 2);
 		white-space: pre-line;
 		overflow-wrap: break-word;
 		max-height: 30vh;
 		overflow: auto;
-
-		&--collapsed {
-			text-overflow: ellipsis;
-			overflow: hidden;
-			display: -webkit-box;
-			-webkit-line-clamp: 1;
-			-webkit-box-orient: vertical;
-		}
 	}
 
-	&__button {
-		position: absolute !important;
-		top: 4px;
-		inset-inline-end: 20px;
+	.icon {
+		transition: $transition;
 
-		& .icon {
-			transition: $transition;
-
-			&--reverted {
-				transform: rotate(180deg);
-			}
+		&--reverted {
+			transform: rotate(180deg);
 		}
 	}
 }
