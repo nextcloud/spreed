@@ -278,6 +278,7 @@ OC.L10N.register(
     "Save changes" : "Save changes",
     "Saved!" : "Saqlangan!",
     "Enabled" : "Yoqilgan",
+    "Disabled" : "Disabled",
     "Name" : "Nomi",
     "Enable encryption" : "Shifrlashni yoqish",
     "Permissions" : "Ruxsatnomalar",
