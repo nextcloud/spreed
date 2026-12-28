@@ -151,6 +151,39 @@ describe('LiveTranscriptionRenderer.vue', () => {
 		expect(interjections()).toEqual([])
 	})
 
+	test('a final interjection takes the floor when the floor becomes idle', () => {
+		alice.say('done talking')
+		vi.advanceTimersByTime(500)
+		bob.say('my turn')
+
+		expect(floor()).toEqual(['alice: done talking'])
+		expect(interjections()).toEqual(['bob: my turn'])
+
+		vi.advanceTimersByTime(2500)
+		expect(floor()).toEqual(['alice: done talking', 'bob: my turn'])
+		expect(interjections()).toEqual([])
+
+		// The expired interjection timer does not remove the promoted block.
+		vi.advanceTimersByTime(1500)
+		expect(floor()).toEqual(['alice: done talking', 'bob: my turn'])
+		expect(interjections()).toEqual([])
+	})
+
+	test('an interjection older than the floor holder does not take the floor', () => {
+		alice.say('talking', false)
+		bob.say('mm-hmm')
+		vi.advanceTimersByTime(500)
+		alice.say('still talking')
+
+		vi.advanceTimersByTime(3100)
+		expect(floor()).toEqual(['alice: still talking'])
+		expect(interjections()).toEqual(['bob: mm-hmm'])
+
+		vi.advanceTimersByTime(500)
+		expect(floor()).toEqual(['alice: still talking'])
+		expect(interjections()).toEqual([])
+	})
+
 	test('each interjecting speaker gets their own block', () => {
 		alice.say('talking', false)
 		bob.say('mm-hmm')
