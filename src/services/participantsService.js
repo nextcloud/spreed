@@ -75,11 +75,17 @@ async function leaveConversation(token) {
 
 /**
  * Leaves the conversation specified with the token.
+ * The request has to outlive the page, which is only possible with 'keepalive' of fetch.
  *
  * @param {string} token The conversation token;
  */
 function leaveConversationSync(token) {
-	axios.delete(generateOcsUrl('apps/spreed/api/v4/room/{token}/participants/active', { token }))
+	axios.delete(generateOcsUrl('apps/spreed/api/v4/room/{token}/participants/active', { token }), {
+		adapter: 'fetch',
+		fetchOptions: { keepalive: true },
+		// FIXME: remove once the fetch wrapper in server keeps the headers of a Request object
+		env: { Request: null },
+	})
 }
 
 /**
