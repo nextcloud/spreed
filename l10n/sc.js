@@ -1039,6 +1039,7 @@ OC.L10N.register(
     "Start time (optional)" : "Ora de cumintzu (a sèberu)",
     "Choose a conversation to forward the selected message." : "Sèbera una resonada pro torrare a imbiare su messàgiu seletzionadu.",
     "Joining conversation …" : "Intrende in sa resonada",
+    "Send" : "Send",
     "Searching …" : "Chirchende …"
 },
 "nplurals=2; plural=(n != 1);");
