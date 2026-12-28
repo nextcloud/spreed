@@ -500,7 +500,7 @@ async function signalingLeaveConversation(token) {
 
 /**
  * Immediately kill the signaling connection synchronously
- * This should be called only in the unload handler
+ * This should be called only in the pagehide handler
  */
 function signalingKill() {
 	if (signaling) {
