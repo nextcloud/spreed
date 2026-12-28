@@ -14,6 +14,8 @@ use OCA\Talk\Chat\ChatManager;
 use OCA\Talk\Chat\CommentsManager;
 use OCA\Talk\Chat\ReactionManager;
 use OCA\Talk\Exceptions\ReactionAlreadyExistsException;
+use OCA\Talk\Exceptions\ReactionNotSupportedException;
+use OCA\Talk\Exceptions\ReactionOutOfContextException;
 use OCA\Talk\Matrix\Client\Client;
 use OCA\Talk\Matrix\Client\Crypto\Attachment;
 use OCA\Talk\Matrix\Client\Crypto\CryptoException;
@@ -44,6 +46,7 @@ use OCP\Comments\NotFoundException;
 use OCP\Files\File;
 use OCP\ICache;
 use OCP\ICacheFactory;
+use OCP\IEmojiHelper;
 use OCP\IUserManager;
 use OCP\Security\ISecureRandom;
 
@@ -70,6 +73,7 @@ class SendService {
 		private readonly IUserManager $userManager,
 		private readonly ISecureRandom $secureRandom,
 		private readonly ITimeFactory $timeFactory,
+		private readonly IEmojiHelper $emojiHelper,
 		ICacheFactory $cacheFactory,
 	) {
 		$this->readMarkerCache = $cacheFactory->createDistributed(CachePrefix::MATRIX_READ_MARKER);
@@ -164,6 +168,8 @@ class SendService {
 	/**
 	 * @throws SendException
 	 * @throws ReactionAlreadyExistsException
+	 * @throws ReactionNotSupportedException
+	 * @throws ReactionOutOfContextException
 	 * @throws NotFoundException
 	 */
 	public function addReaction(Room $room, Participant $participant, int $messageId, string $reaction): IComment {
@@ -171,6 +177,10 @@ class SendService {
 		$target = $this->eventMapMapper->findByCommentId((string)$matrixRoom->getId(), $messageId);
 		if ($target === null) {
 			throw new NotFoundException();
+		}
+		$this->reactionManager->getCommentToReact($room, (string)$messageId);
+		if (!$this->emojiHelper->isValidSingleEmoji($reaction)) {
+			throw new ReactionNotSupportedException();
 		}
 		try {
 			$this->commentsManager->getReactionComment($messageId, Attendee::ACTOR_USERS, $account->getUserId(), $reaction);
