@@ -132,6 +132,7 @@ export default {
 			// Not reactive: only read when transcripts arrive.
 			lastTranscriptTimes: markRaw(new Map<number, number>()),
 			interjectionExpirations: markRaw(new Map<number, ReturnType<typeof setTimeout>>()),
+			floorIdleTimeout: undefined as undefined | ReturnType<typeof setTimeout>,
 		}
 	},
 
@@ -183,6 +184,7 @@ export default {
 		})
 
 		this.interjectionExpirations.forEach((timeout) => clearTimeout(timeout))
+		clearTimeout(this.floorIdleTimeout)
 	},
 
 	methods: {
@@ -196,8 +198,8 @@ export default {
 		 *
 		 * New blocks go to the floor if it is free (nobody holds it, or its
 		 * holder has been silent for FLOOR_IDLE_TIME), and to the
-		 * interjections otherwise. An interjection that is still being spoken
-		 * takes the floor once the floor becomes free.
+		 * interjections otherwise. When the floor becomes idle, the most recent
+		 * interjection newer than the floor holder is promoted to the floor.
 		 *
 		 * @param model the CallParticipantModel for the participant
 		 *        that was transcribed.
@@ -245,6 +247,8 @@ export default {
 			if (this.interjectionBlocks.includes(block)) {
 				this.updateInterjection(block, now)
 			}
+
+			this.scheduleFloorIdleCheck()
 		},
 
 		/**
@@ -301,8 +305,7 @@ export default {
 			this.interjectionExpirations.delete(block.id)
 
 			if (this.isFloorFree(now)) {
-				this.interjectionBlocks.splice(this.interjectionBlocks.indexOf(block), 1)
-				this.floorBlocks.push(block)
+				this.promoteInterjection(block)
 
 				return
 			}
@@ -313,6 +316,77 @@ export default {
 			this.interjectionExpirations.set(block.id, setTimeout(() => {
 				this.removeInterjectionBlocks([block.id])
 			}, displayTime))
+		},
+
+		/**
+		 * Move the interjection to the floor and stop its expiration timer.
+		 *
+		 * @param block the interjection to promote.
+		 */
+		promoteInterjection(block: TranscriptBlockData) {
+			const index = this.interjectionBlocks.indexOf(block)
+			if (index === -1) {
+				return
+			}
+
+			clearTimeout(this.interjectionExpirations.get(block.id))
+			this.interjectionExpirations.delete(block.id)
+			this.interjectionBlocks.splice(index, 1)
+			this.floorBlocks.push(block)
+		},
+
+		/**
+		 * Schedule the check for the floor becoming idle after the floor
+		 * holder's last transcript.
+		 */
+		scheduleFloorIdleCheck() {
+			clearTimeout(this.floorIdleTimeout)
+			this.floorIdleTimeout = undefined
+
+			const floorHolderBlock = this.floorBlocks.at(-1)
+			const floorHolderTime = floorHolderBlock && this.lastTranscriptTimes.get(floorHolderBlock.id)
+			if (floorHolderTime === undefined) {
+				return
+			}
+
+			this.floorIdleTimeout = setTimeout(() => {
+				this.floorIdleTimeout = undefined
+				this.handleFloorIdle()
+			}, Math.max(0, floorHolderTime + FLOOR_IDLE_TIME - Date.now()))
+		},
+
+		/**
+		 * Promote the most recent interjection that is newer than the idle
+		 * floor holder. Interjections older than the floor holder do not take
+		 * the floor.
+		 */
+		handleFloorIdle() {
+			const now = Date.now()
+			if (!this.isFloorFree(now)) {
+				return
+			}
+
+			const floorHolderBlock = this.floorBlocks.at(-1)
+			if (!floorHolderBlock) {
+				return
+			}
+
+			const floorHolderTime = this.lastTranscriptTimes.get(floorHolderBlock.id) ?? 0
+			let newestInterjection: TranscriptBlockData | undefined
+			let newestInterjectionTime = floorHolderTime
+
+			for (const block of this.interjectionBlocks) {
+				const blockTime = this.lastTranscriptTimes.get(block.id) ?? 0
+				if (blockTime > newestInterjectionTime) {
+					newestInterjection = block
+					newestInterjectionTime = blockTime
+				}
+			}
+
+			if (newestInterjection) {
+				this.promoteInterjection(newestInterjection)
+				this.scheduleFloorIdleCheck()
+			}
 		},
 
 		/**
