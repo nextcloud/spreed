@@ -601,6 +601,10 @@ class SystemMessage implements IEventListener {
 					$parsedMessage = $this->l->t('You shared a file which is no longer available');
 				}
 				$parsedMessage = '*' . $parsedMessage . '*';
+				if (isset($parameters['name'])) {
+					// Attachment from Matrix that was not downloaded yet
+					$parsedMessage = $parameters['name'];
+				}
 
 				$metaData = $parameters['metaData'] ?? [];
 				if (isset($metaData['caption']) && $metaData['caption'] !== '') {

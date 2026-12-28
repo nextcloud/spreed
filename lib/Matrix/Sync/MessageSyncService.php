@@ -106,6 +106,7 @@ class MessageSyncService {
 				$eventMap->setMegolmIndex($event->megolmIndex);
 				$eventMap->setMegolmSenderKey($event->megolmSenderKey);
 				$eventMap->setAuthenticated($event->authenticated);
+				$eventMap->setMediaKeys($this->getMediaKeys($event));
 			}
 			if (!$this->eventMapMapper->insertIfNew($eventMap)) {
 				continue;
@@ -165,9 +166,9 @@ class MessageSyncService {
 			$replyTo = $this->getComment($this->getEventMap($matrixRoom, $parentEventId));
 		}
 
-		$sharedObject = $this->getSharedObject($room, $matrixRoom, $event);
+		$sharedObject = $this->getSharedObject($room, $matrixRoom, $event, !$silent);
 		// Only decrypted messages, plaintext and placeholders can't be authenticated
-		$metaData = $event->megolmSession !== null ? [Message::METADATA_MATRIX_AUTHENTICATED => $event->authenticated] : [];
+		$metaData = $event->megolmSession !== null ? [Message::METADATA_MATRIX_AUTHENTICATED => $this->isAuthenticated($event)] : [];
 
 		if ($sharedObject !== null) {
 			return $this->chatManager->addSystemMessage(
@@ -259,6 +260,7 @@ class MessageSyncService {
 		$eventMap->setMegolmSenderKey($event->megolmSenderKey);
 		$eventMap->setAuthenticated($event->authenticated);
 		$eventMap->setCiphertext(null);
+		$eventMap->setMediaKeys($this->getMediaKeys($event));
 		$this->eventMapMapper->update($eventMap);
 
 		if ($eventMap->getCommentId() === null) {
@@ -276,12 +278,12 @@ class MessageSyncService {
 			return;
 		}
 
-		$sharedObject = $this->getSharedObject($room, $matrixRoom, $event);
+		$sharedObject = $this->getSharedObject($room, $matrixRoom, $event, false);
 		if ($sharedObject !== null) {
 			$comment->setVerb(ChatManager::VERB_OBJECT_SHARED);
 			$comment->setMessage($sharedObject);
 			// Replaces the status of an edit that was decrypted first, its text is replaced as well
-			$comment->setMetaData(array_merge($comment->getMetaData() ?? [], [Message::METADATA_MATRIX_AUTHENTICATED => $event->authenticated]));
+			$comment->setMetaData(array_merge($comment->getMetaData() ?? [], [Message::METADATA_MATRIX_AUTHENTICATED => $this->isAuthenticated($event)]));
 			$this->commentsManager->save($comment);
 			$data = json_decode($sharedObject, true, flags: JSON_THROW_ON_ERROR);
 			$this->attachmentService->createAttachmentEntry($room, $comment, $data['message'], $data['parameters']);
@@ -371,12 +373,13 @@ class MessageSyncService {
 	/**
 	 * Locations become a location object. Attachments are saved decrypted in the
 	 * attachment folder of the linked user and shared like a file uploaded in
-	 * Talk, attachments that could not be saved are shown like a shared file
-	 * that is no longer available.
+	 * Talk. Without a file the message has its name instead.
 	 *
+	 * @param bool $download Whether to save an attachment now
 	 * @return string|null The system message about the shared object, null for other events
+	 * @throws \JsonException
 	 */
-	protected function getSharedObject(Room $room, MatrixRoom $matrixRoom, Event $event): ?string {
+	protected function getSharedObject(Room $room, MatrixRoom $matrixRoom, Event $event, bool $download): ?string {
 		$msgtype = $event->type === 'm.sticker' ? 'm.image' : ($event->content['msgtype'] ?? null);
 		$body = mb_trim($event->getBody());
 
@@ -395,19 +398,9 @@ class MessageSyncService {
 			return json_encode(['message' => 'object_shared', 'parameters' => ['objectType' => $object['type'], 'objectId' => $object['id'], 'metaData' => $object]], JSON_THROW_ON_ERROR);
 		}
 
-		// Attachments of encrypted rooms are encrypted with their own key
-		$file = is_array($event->content['file'] ?? null) ? $event->content['file'] : null;
-		$mxc = $file !== null ? ($file['url'] ?? null) : ($event->content['url'] ?? null);
-		if (!in_array($msgtype, ['m.image', 'm.file', 'm.video', 'm.audio'], true) || !is_string($mxc) || !str_starts_with($mxc, 'mxc://')) {
+		$media = $this->getMedia($event);
+		if ($media === null) {
 			return null;
-		}
-		$keys = null;
-		if ($file !== null) {
-			try {
-				$keys = Attachment::getKeys($file);
-			} catch (CryptoException) {
-				return null;
-			}
 		}
 
 		$fileName = is_string($event->content['filename'] ?? null) ? mb_trim($event->content['filename']) : '';
@@ -415,17 +408,49 @@ class MessageSyncService {
 		$name = $fileName !== '' ? $fileName : $body;
 		$name = $name !== '' ? mb_substr($name, 0, 127) : $this->l->t('Attachment');
 
-		$node = $this->mediaService->store($room, $matrixRoom, $mxc, $keys, $name);
+		$metaData = $caption !== '' ? ['caption' => mb_substr($caption, 0, ChatManager::MAX_CHAT_LENGTH)] : [];
+		$node = $download ? $this->mediaService->store($room, $matrixRoom, $media['mxc'], $media['keys'], $name) : null;
 		if (!$node instanceof File) {
-			// Without a file the message is shown as a shared file that is no longer available
-			return json_encode(['message' => 'file_shared', 'parameters' => ['metaData' => []]], JSON_THROW_ON_ERROR);
+			return json_encode(['message' => 'file_shared', 'parameters' => ['name' => $name, 'metaData' => $metaData]], JSON_THROW_ON_ERROR);
 		}
 
-		$metaData = ['mimeType' => $node->getMimeType()];
-		if ($caption !== '') {
-			$metaData['caption'] = mb_substr($caption, 0, ChatManager::MAX_CHAT_LENGTH);
-		}
+		$metaData = ['mimeType' => $node->getMimeType(), ...$metaData];
 		return json_encode(['message' => 'file_shared', 'parameters' => ['fileId' => (string)$node->getId(), 'metaData' => $metaData]], JSON_THROW_ON_ERROR);
+	}
+
+	/**
+	 * @return array{mxc: string, keys: array{key: string, iv: string, sha256: string}|null}|null Content URI and keys of the attachment, null when there is none
+	 */
+	protected function getMedia(Event $event): ?array {
+		$msgtype = $event->type === 'm.sticker' ? 'm.image' : ($event->content['msgtype'] ?? null);
+		// Attachments of encrypted rooms are encrypted with their own key
+		$file = is_array($event->content['file'] ?? null) ? $event->content['file'] : null;
+		$mxc = $file !== null ? ($file['url'] ?? null) : ($event->content['url'] ?? null);
+		if (!in_array($msgtype, ['m.image', 'm.file', 'm.video', 'm.audio'], true) || !is_string($mxc) || !str_starts_with($mxc, 'mxc://')) {
+			return null;
+		}
+		try {
+			return ['mxc' => $mxc, 'keys' => $file !== null ? Attachment::getKeys($file) : null];
+		} catch (CryptoException) {
+			return null;
+		}
+	}
+
+	/**
+	 * The homeserver can replace a file that is not encrypted itself, also when the message is
+	 */
+	protected function isAuthenticated(Event $event): bool {
+		$media = $this->getMedia($event);
+		return $event->authenticated && ($media === null || $media['keys'] !== null);
+	}
+
+	/**
+	 * What is needed to download the attachment later on
+	 */
+	protected function getMediaKeys(Event $event): ?string {
+		// Edits only change the caption
+		$media = $event->getRelationType() !== 'm.replace' ? $this->getMedia($event) : null;
+		return $media !== null ? $this->mediaService->encryptKeys($media['mxc'], $media['keys']) : null;
 	}
 
 	/**
@@ -614,9 +639,10 @@ class MessageSyncService {
 		if (!$matrixRoom->canRedact($event->sender, $target->getSender())) {
 			return null;
 		}
-		if ($target->getCiphertext() !== null) {
-			// A key that arrives later must not bring the deleted message back
+		if ($target->getCiphertext() !== null || $target->getMediaKeys() !== null) {
+			// A key that arrives later must not bring the deleted message back, neither its attachment
 			$target->setCiphertext(null);
+			$target->setMediaKeys(null);
 			$this->eventMapMapper->update($target);
 		}
 		$comment = $this->getComment($target);

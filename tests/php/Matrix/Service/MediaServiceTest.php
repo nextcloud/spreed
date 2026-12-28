@@ -57,6 +57,7 @@ class MediaServiceTest extends TestCase {
 		$clientFactory = $this->createMock(ClientFactory::class);
 		$clientFactory->method('forHomeserver')->willReturn($this->client);
 		$crypto = $this->createMock(ICrypto::class);
+		$crypto->method('encrypt')->willReturnCallback(static fn (string $plaintext): string => 'encrypted-' . $plaintext);
 		$crypto->method('decrypt')->willReturn('token');
 
 		$this->folder = $this->createMock(Folder::class);
@@ -143,6 +144,11 @@ class MediaServiceTest extends TestCase {
 			});
 
 		$this->service->store($this->room, $this->matrixRoom, 'mxc://example.org/abc', Attachment::getKeys($encrypted['file']), 'secret.txt');
+	}
+
+	public function testEncryptKeys(): void {
+		self::assertSame('encrypted-{"mxc":"mxc:\/\/example.org\/abc","keys":{"key":"a2V5","iv":"aXY=","sha256":"aGFzaA=="}}', $this->service->encryptKeys('mxc://example.org/abc', ['key' => 'key', 'iv' => 'iv', 'sha256' => 'hash']));
+		self::assertSame('encrypted-{"mxc":"mxc:\/\/example.org\/abc","keys":null}', $this->service->encryptKeys('mxc://example.org/abc', null));
 	}
 
 	public function testStoresInAttachmentFolderWithoutConversationSubfolders(): void {

@@ -93,6 +93,7 @@ class MessageSyncServiceTest extends TestCase {
 		$l = $this->createMock(IL10N::class);
 		$l->method('t')->willReturnArgument(0);
 		$this->mediaService = $this->createMock(MediaService::class);
+		$this->mediaService->method('encryptKeys')->willReturnCallback(static fn (string $mxc, ?array $keys): string => $mxc . '|' . implode('|', $keys ?? []));
 		$this->attachmentService = $this->createMock(AttachmentService::class);
 
 		$this->room = $this->createMock(Room::class);
@@ -471,6 +472,44 @@ class MessageSyncServiceTest extends TestCase {
 		$this->apply([$event]);
 	}
 
+	public static function dataAuthenticityOfAttachment(): array {
+		$file = [
+			'url' => 'mxc://example.org/encrypted',
+			'v' => 'v2',
+			'key' => ['kty' => 'oct', 'alg' => 'A256CTR', 'k' => rtrim(strtr(base64_encode(str_repeat('k', 32)), '+/', '-_'), '='), 'ext' => true],
+			'iv' => rtrim(base64_encode(str_repeat('i', 16)), '='),
+			'hashes' => ['sha256' => rtrim(base64_encode(str_repeat('h', 32)), '=')],
+		];
+		return [
+			'encrypted file' => [['file' => $file], true, true],
+			'encrypted file, forwarded or backed up key' => [['file' => $file], false, false],
+			'file is not encrypted' => [['url' => 'mxc://example.org/cat'], true, false],
+		];
+	}
+
+	#[DataProvider('dataAuthenticityOfAttachment')]
+	public function testAuthenticityOfAttachment(array $media, bool $authenticated, bool $expected): void {
+		$this->chatManager->expects(self::once())
+			->method('addSystemMessage')
+			->willReturnCallback(function (mixed ...$arguments) use ($expected): IComment {
+				self::assertSame([Message::METADATA_MATRIX_AUTHENTICATED => $expected], $arguments[12]);
+				return $this->comment(11, ChatManager::VERB_OBJECT_SHARED);
+			});
+		$event = self::event('$image', 'm.room.encrypted', [])->withDecryptedContent('m.room.message', ['msgtype' => 'm.image', 'body' => 'cat.jpg', ...$media], 'session', 7, 'senderkey', $authenticated);
+
+		$this->apply([$event], true);
+	}
+
+	#[DataProvider('dataAuthenticityOfAttachment')]
+	public function testAuthenticityOfAttachmentDecryptedLater(array $media, bool $authenticated, bool $expected): void {
+		$placeholder = $this->comment(11);
+		$this->mapped('$image', 11);
+		$placeholder->expects(self::once())->method('setMetaData')->with([Message::METADATA_MATRIX_AUTHENTICATED => $expected]);
+		$event = self::event('$image', 'm.room.encrypted', [])->withDecryptedContent('m.room.message', ['msgtype' => 'm.image', 'body' => 'cat.jpg', ...$media], 'session', 7, 'senderkey', $authenticated);
+
+		$this->service->applyDecrypted($this->room, $this->matrixRoom, $this->eventMaps['$image'], $event, [], []);
+	}
+
 	public function testDecryptedMessage(): void {
 		$this->chatManager->expects(self::once())->method('sendMessage')->willReturn($this->comment(11));
 		$event = self::event('$secret', 'm.room.encrypted', [])->withDecryptedContent('m.room.message', ['msgtype' => 'm.text', 'body' => 'Secret'], 'session', 7, 'senderkey', true);
@@ -572,15 +611,16 @@ class MessageSyncServiceTest extends TestCase {
 		$placeholder = $this->comment(11);
 		$this->mapped('$secret', 11);
 		$placeholder->expects(self::once())->method('setVerb')->with(ChatManager::VERB_OBJECT_SHARED);
-		$message = ['message' => 'file_shared', 'parameters' => ['fileId' => '42', 'metaData' => ['mimeType' => 'image/jpeg']]];
+		$message = ['message' => 'file_shared', 'parameters' => ['name' => 'cat.jpg', 'metaData' => []]];
 		$placeholder->expects(self::once())->method('setMessage')->with(json_encode($message));
 		$this->commentsManager->expects(self::once())->method('save')->with($placeholder);
-		$this->mediaService->method('store')->willReturn($this->storedFile(42, 'image/jpeg'));
+		$this->mediaService->expects(self::never())->method('store');
 		$this->attachmentService->expects(self::once())->method('createAttachmentEntry')->with($this->room, $placeholder, 'file_shared', $message['parameters']);
 		$this->chatManager->expects(self::never())->method('editMessage');
 		$event = self::event('$secret', 'm.room.encrypted', [])->withDecryptedContent('m.room.message', ['msgtype' => 'm.image', 'body' => 'cat.jpg', 'url' => 'mxc://example.org/abc'], 'session', 7, 'senderkey', true);
 
 		$this->service->applyDecrypted($this->room, $this->matrixRoom, $this->eventMaps['$secret'], $event, [], []);
+		self::assertSame('mxc://example.org/abc|', $this->eventMaps['$secret']->getMediaKeys());
 	}
 
 	public function testAlreadyMirroredAndIgnoredEvents(): void {
@@ -709,7 +749,6 @@ class MessageSyncServiceTest extends TestCase {
 		$placeholder = $this->comment(11);
 		$placeholder->method('getMetaData')->willReturn([Message::METADATA_LAST_EDITED_TIME => 1791460801, Message::METADATA_MATRIX_AUTHENTICATED => true]);
 		$this->mapped('$image', 11);
-		$this->mediaService->method('store')->willReturn($this->storedFile(42, 'image/jpeg'));
 		$placeholder->expects(self::once())
 			->method('setMetaData')
 			->with([Message::METADATA_LAST_EDITED_TIME => 1791460801, Message::METADATA_MATRIX_AUTHENTICATED => false]);
@@ -1127,12 +1166,13 @@ class MessageSyncServiceTest extends TestCase {
 			->method('addSystemMessage')
 			->willReturnCallback(function (Room $room, ?Participant $participant, string $actorType, string $actorId, string $message, \DateTime $creationDateTime, bool $sendNotifications): IComment {
 				self::assertSame(Attendee::ACTOR_MATRIX, $actorType);
-				self::assertFalse($sendNotifications);
+				self::assertTrue($sendNotifications);
 				self::assertSame(['message' => 'file_shared', 'parameters' => ['fileId' => '42', 'metaData' => ['mimeType' => 'image/jpeg']]], json_decode($message, true));
 				return $this->comment(11, ChatManager::VERB_OBJECT_SHARED);
 			});
 
-		self::assertSame(1, $this->apply([self::event('$image', 'm.room.message', ['msgtype' => 'm.image', 'body' => 'cat.jpg', 'url' => 'mxc://example.org/abc'])], true));
+		self::assertSame(1, $this->apply([self::event('$image', 'm.room.message', ['msgtype' => 'm.image', 'body' => 'cat.jpg', 'url' => 'mxc://example.org/abc'])]));
+		self::assertSame('mxc://example.org/abc|', $this->eventMaps['$image']->getMediaKeys());
 	}
 
 	public function testEncryptedAttachment(): void {
@@ -1155,6 +1195,7 @@ class MessageSyncServiceTest extends TestCase {
 			});
 
 		$this->apply([self::event('$image', 'm.room.message', ['msgtype' => 'm.image', 'body' => 'cat.jpg', 'info' => ['mimetype' => 'image/jpeg'], 'file' => $file])]);
+		self::assertSame('mxc://example.org/encrypted|' . str_repeat('k', 32) . '|' . str_repeat('i', 16) . '|' . str_repeat('h', 32), $this->eventMaps['$image']->getMediaKeys());
 	}
 
 	public function testUnsupportedEncryptedAttachmentIsText(): void {
@@ -1186,11 +1227,51 @@ class MessageSyncServiceTest extends TestCase {
 		$this->chatManager->expects(self::once())
 			->method('addSystemMessage')
 			->willReturnCallback(function (Room $room, ?Participant $participant, string $actorType, string $actorId, string $message): IComment {
-				self::assertSame(['message' => 'file_shared', 'parameters' => ['metaData' => []]], json_decode($message, true));
+				self::assertSame(['message' => 'file_shared', 'parameters' => ['name' => 'report.pdf', 'metaData' => []]], json_decode($message, true));
 				return $this->comment(11, ChatManager::VERB_OBJECT_SHARED);
 			});
 
 		$this->apply([self::event('$file', 'm.room.message', ['msgtype' => 'm.file', 'body' => 'report.pdf', 'url' => 'mxc://example.org/abc'])]);
+	}
+
+	public function testAttachmentInHistoryIsNotDownloaded(): void {
+		$this->mediaService->expects(self::never())->method('store');
+		$this->chatManager->expects(self::once())
+			->method('addSystemMessage')
+			->willReturnCallback(function (Room $room, ?Participant $participant, string $actorType, string $actorId, string $message): IComment {
+				self::assertSame(['message' => 'file_shared', 'parameters' => ['name' => 'report.pdf', 'metaData' => ['caption' => 'The report']]], json_decode($message, true));
+				return $this->comment(11, ChatManager::VERB_OBJECT_SHARED);
+			});
+
+		$this->apply([self::event('$file', 'm.room.message', ['msgtype' => 'm.file', 'body' => 'The report', 'filename' => 'report.pdf', 'url' => 'mxc://example.org/abc'])], true);
+		self::assertSame('mxc://example.org/abc|', $this->eventMaps['$file']->getMediaKeys());
+	}
+
+	public function testTextAndEditHaveNoMediaKeys(): void {
+		$this->chatManager->method('sendMessage')->willReturn($this->comment(12));
+
+		$this->apply([
+			self::event('$text', 'm.room.message', ['msgtype' => 'm.text', 'body' => 'Hello', 'url' => 'mxc://example.org/abc']),
+			self::event('$edit', 'm.room.message', [
+				'msgtype' => 'm.image',
+				'body' => 'cat.jpg',
+				'url' => 'mxc://example.org/other',
+				'm.new_content' => ['msgtype' => 'm.image', 'body' => 'cat.jpg', 'url' => 'mxc://example.org/other'],
+				'm.relates_to' => ['rel_type' => 'm.replace', 'event_id' => '$unknown'],
+			]),
+		]);
+		self::assertNull($this->eventMaps['$text']->getMediaKeys());
+		self::assertNull($this->eventMaps['$edit']->getMediaKeys());
+	}
+
+	public function testRedactionRemovesMediaKeys(): void {
+		$this->comment(11, ChatManager::VERB_OBJECT_SHARED);
+		$this->mapped('$image', 11);
+		$this->eventMaps['$image']->setMediaKeys('keys');
+		$this->chatManager->expects(self::once())->method('deleteMessage')->willReturn($this->comment(12, ChatManager::VERB_SYSTEM));
+
+		$this->apply([self::event('$redaction', 'm.room.redaction', [], '@bob:example.org', '$image')]);
+		self::assertNull($this->eventMaps['$image']->getMediaKeys());
 	}
 
 	/**

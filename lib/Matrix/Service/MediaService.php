@@ -13,6 +13,7 @@ use OCA\Talk\Matrix\Client\Crypto\Attachment;
 use OCA\Talk\Matrix\ClientFactory;
 use OCA\Talk\Matrix\Model\Account;
 use OCA\Talk\Matrix\Model\AccountMapper;
+use OCA\Talk\Matrix\Model\EventMap;
 use OCA\Talk\Matrix\Model\HomeserverMapper;
 use OCA\Talk\Matrix\Model\MatrixRoom;
 use OCA\Talk\Room;
@@ -81,6 +82,17 @@ class MediaService {
 			$this->logger->warning('Matrix attachment ' . $mxc . ' could not be saved', ['exception' => $e]);
 		}
 		return null;
+	}
+
+	/**
+	 * @param array{key: string, iv: string, sha256: string}|null $keys Keys of an encrypted attachment
+	 * @return string For {@see EventMap::$mediaKeys}
+	 */
+	public function encryptKeys(string $mxc, #[\SensitiveParameter] ?array $keys): string {
+		return $this->crypto->encrypt(json_encode([
+			'mxc' => $mxc,
+			'keys' => $keys !== null ? array_map('base64_encode', $keys) : null,
+		], JSON_THROW_ON_ERROR));
 	}
 
 	/**
