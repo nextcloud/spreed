@@ -101,12 +101,6 @@ export default {
 		}
 	},
 
-	computed: {
-		participants() {
-			return this.$store.getters.participantsList(this.token)
-		},
-	},
-
 	watch: {
 		callParticipantModels: {
 			handler(models) {
@@ -209,7 +203,7 @@ export default {
 				return name
 			}
 
-			const participant = this.participants.find((participant) => participant.sessionIds.includes(nextcloudSessionId))
+			const participant = this.$store.getters.getParticipantBySessionId(this.token, nextcloudSessionId)
 			if (participant?.displayName) {
 				return participant.displayName
 			}
