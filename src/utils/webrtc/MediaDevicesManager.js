@@ -75,6 +75,8 @@ export default function MediaDevicesManager() {
 
 	this.attributes = reactive({
 		devices: [],
+		// Whether the devices were requested at least once (successfully or not)
+		devicesEnumerated: false,
 
 		audioInputId: undefined,
 		audioOutputId: undefined,
@@ -283,10 +285,12 @@ MediaDevicesManager.prototype = {
 				this._trigger('change:videoInputId', [this.attributes.videoInputId])
 			}
 
+			this.attributes.devicesEnumerated = true
 			this._pendingEnumerateDevicesPromise = null
-		}).catch(function(error) {
+		}).catch((error) => {
 			console.error('Could not update known media devices: ' + error.name + ': ' + error.message)
 
+			this.attributes.devicesEnumerated = true
 			this._pendingEnumerateDevicesPromise = null
 		})
 	},

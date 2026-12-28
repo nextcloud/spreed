@@ -13,7 +13,7 @@ type Status = DeviceStatus | 'prompt'
 type StreamError = { name: string, message?: string }
 
 const {
-	devices,
+	devicesEnumerated,
 	audioInputId,
 	videoInputId,
 	audioStream,
@@ -37,8 +37,8 @@ onBeforeUnmount(() => {
 	})
 })
 
-const audioStatus = computed(() => getDeviceStatus('audioinput', audioInputId.value, audioStream.value, audioStreamError.value, audioStreamPending.value))
-const videoStatus = computed(() => getDeviceStatus('videoinput', videoInputId.value, videoStream.value, videoStreamError.value, videoStreamPending.value))
+const audioStatus = computed(() => getDeviceStatus(audioInputId.value, audioStream.value, audioStreamError.value, audioStreamPending.value))
+const videoStatus = computed(() => getDeviceStatus(videoInputId.value, videoStream.value, videoStreamError.value, videoStreamPending.value))
 
 const isMicrophonePrompt = computed(() => audioStatus.value === 'pending' && microphonePermission.value === 'prompt')
 const isCameraPrompt = computed(() => videoStatus.value === 'pending' && cameraPermission.value === 'prompt')
@@ -109,13 +109,12 @@ async function queryPermission(name: string, state: typeof microphonePermission)
 /**
  * Get the status of a single input device
  *
- * @param kind device kind
  * @param inputId selected device id (null - disabled, undefined - not selected yet)
  * @param stream current stream
  * @param error error of the last getUserMedia call
  * @param pending whether getUserMedia is in progress
  */
-function getDeviceStatus(kind: 'audioinput' | 'videoinput', inputId: string | null | undefined, stream: MediaStream | null, error: StreamError | null, pending: boolean): DeviceStatus {
+function getDeviceStatus(inputId: string | null | undefined, stream: MediaStream | null, error: StreamError | null, pending: boolean): DeviceStatus {
 	if (inputId === null) {
 		return 'off'
 	}
@@ -128,7 +127,7 @@ function getDeviceStatus(kind: 'audioinput' | 'videoinput', inputId: string | nu
 	if (stream) {
 		return 'ok'
 	}
-	if (inputId === undefined && devices.value.length && !devices.value.some((device: MediaDeviceInfo) => device.kind === kind)) {
+	if (inputId === undefined && devicesEnumerated.value) {
 		return 'off'
 	}
 	return 'pending'

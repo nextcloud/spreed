@@ -55,6 +55,10 @@ export const useDevices = createSharedComposable(function() {
 		return mediaDevicesManager.attributes.devices
 	})
 
+	const devicesEnumerated = computed(() => {
+		return mediaDevicesManager.attributes.devicesEnumerated
+	})
+
 	const audioInputId = computed({
 		get() {
 			return mediaDevicesManager.attributes.audioInputId
@@ -586,6 +590,7 @@ export const useDevices = createSharedComposable(function() {
 		videoStream,
 		videoStreamError,
 		// MediaSettings only
+		devicesEnumerated,
 		audioStreamPending,
 		videoStreamPending,
 		updatePreferences,
