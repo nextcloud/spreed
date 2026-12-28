@@ -562,7 +562,7 @@ class Listener implements IEventListener {
 		$messageType = $messageDecoded['message'] ?? '';
 
 		if ($event->shouldSkipLastActivityUpdate() === true
-			&& !in_array($messageType, ['message_deleted', 'message_edited', 'thread_created', 'thread_renamed'], true)
+			&& !in_array($messageType, ['message_deleted', 'message_edited', 'text_reaction', 'thread_created', 'thread_renamed'], true)
 		) {
 			return;
 		}

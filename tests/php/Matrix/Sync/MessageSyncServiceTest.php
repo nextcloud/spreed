@@ -32,6 +32,7 @@ use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Comments\IComment;
 use OCP\Comments\NotFoundException;
 use OCP\Files\File;
+use OCP\IEmojiHelper;
 use OCP\IL10N;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -87,6 +88,8 @@ class MessageSyncServiceTest extends TestCase {
 		$this->cryptoService = $this->createMock(CryptoService::class);
 		$timeFactory = $this->createMock(ITimeFactory::class);
 		$timeFactory->method('getDateTime')->willReturnCallback(static fn (string $time): \DateTime => new \DateTime($time));
+		$emojiHelper = $this->createMock(IEmojiHelper::class);
+		$emojiHelper->method('isValidSingleEmoji')->willReturnCallback(static fn (string $emoji): bool => in_array($emoji, ['👍', '🎉'], true));
 		$l = $this->createMock(IL10N::class);
 		$l->method('t')->willReturnArgument(0);
 		$this->mediaService = $this->createMock(MediaService::class);
@@ -106,6 +109,7 @@ class MessageSyncServiceTest extends TestCase {
 			$eventMapMapper,
 			$this->cryptoService,
 			$timeFactory,
+			$emojiHelper,
 			$l,
 			$this->createMock(LoggerInterface::class),
 		);
@@ -842,6 +846,118 @@ class MessageSyncServiceTest extends TestCase {
 			'm.relates_to' => ['rel_type' => 'm.annotation', 'event_id' => '$original', 'key' => '👍'],
 		])]));
 		self::assertSame(12, $this->eventMaps['$reaction']->getCommentId());
+	}
+
+	private static function reaction(string $key, string $eventId = '$reaction'): Event {
+		return self::event($eventId, 'm.reaction', ['m.relates_to' => ['rel_type' => 'm.annotation', 'event_id' => '$original', 'key' => $key]]);
+	}
+
+	public static function dataTextReaction(): array {
+		return [
+			'text' => ['agreed', 'agreed'],
+			'several emojis' => ['👍👍', '👍👍'],
+			'line breaks' => [" yes\n\n please ", 'yes please'],
+			'too long' => [str_repeat('ä', 300), str_repeat('ä', 255)],
+		];
+	}
+
+	#[DataProvider('dataTextReaction')]
+	public function testTextReactionIsSystemMessage(string $key, string $expected): void {
+		$original = $this->comment(11);
+		$this->mapped('$original', 11);
+		$this->reactionManager->expects(self::never())->method('addReactionMessage');
+		$this->chatManager->expects(self::once())
+			->method('addSystemMessage')
+			->willReturnCallback(function (Room $room, ?Participant $participant, string $actorType, string $actorId, string $message, \DateTime $creationDateTime, bool $sendNotifications, ?string $referenceId, ?IComment $replyTo, bool $shouldSkipLastMessageUpdate, bool $silent, int $threadId, array $extraMetaData) use ($original, $expected): IComment {
+				self::assertSame(Attendee::ACTOR_MATRIX, $actorType);
+				self::assertSame('@bob:example.org', $actorId);
+				self::assertSame(['message' => 'text_reaction', 'parameters' => ['reaction' => $expected]], json_decode($message, true));
+				self::assertFalse($sendNotifications);
+				self::assertSame($original, $replyTo);
+				self::assertTrue($shouldSkipLastMessageUpdate);
+				self::assertSame([], $extraMetaData);
+				return $this->comment(12, ChatManager::VERB_SYSTEM);
+			});
+
+		self::assertSame(0, $this->apply([self::reaction($key)]));
+		self::assertSame(12, $this->eventMaps['$reaction']->getCommentId());
+	}
+
+	public static function dataIgnoredTextReaction(): array {
+		return [
+			'empty' => [" \n", ChatManager::VERB_MESSAGE],
+			'custom emoji' => ['mxc://example.org/party', ChatManager::VERB_MESSAGE],
+			'deleted message' => ['agreed', ChatManager::VERB_MESSAGE_DELETED],
+			'other reaction' => ['agreed', ChatManager::VERB_SYSTEM],
+		];
+	}
+
+	#[DataProvider('dataIgnoredTextReaction')]
+	public function testTextReactionIsIgnored(string $key, string $verb): void {
+		$this->comment(11, $verb);
+		$this->mapped('$original', 11);
+		$this->chatManager->expects(self::never())->method('addSystemMessage');
+
+		self::assertSame(0, $this->apply([self::reaction($key)]));
+	}
+
+	#[DataProvider('dataDecryptedMessageIsMarked')]
+	public function testDecryptedTextReactionIsMarked(bool $authenticated): void {
+		$this->comment(11);
+		$this->mapped('$original', 11);
+		$this->chatManager->expects(self::once())
+			->method('addSystemMessage')
+			->willReturnCallback(function (mixed ...$arguments) use ($authenticated): IComment {
+				self::assertSame([Message::METADATA_MATRIX_AUTHENTICATED => $authenticated], $arguments[12]);
+				return $this->comment(12, ChatManager::VERB_SYSTEM);
+			});
+		$relation = ['m.relates_to' => ['rel_type' => 'm.annotation', 'event_id' => '$original', 'key' => 'agreed']];
+
+		$this->apply([self::event('$reaction', 'm.room.encrypted', $relation)->withDecryptedContent('m.reaction', $relation, 'session', 7, 'senderkey', $authenticated)]);
+	}
+
+	#[DataProvider('dataPostedAt')]
+	public function testTimeOfTextReaction(int $historyState, bool $likeEvent): void {
+		$this->matrixRoom->setHistoryState($historyState);
+		$this->comment(11);
+		$this->mapped('$original', 11);
+		$this->chatManager->expects(self::once())
+			->method('addSystemMessage')
+			->willReturnCallback(function (mixed ...$arguments) use ($likeEvent): IComment {
+				self::assertSame($likeEvent, $arguments[5]->getTimestamp() === 1791460800);
+				return $this->comment(12, ChatManager::VERB_SYSTEM);
+			});
+
+		$this->apply([self::reaction('agreed')]);
+	}
+
+	public function testRedactionOfTextReaction(): void {
+		$comment = $this->comment(12, ChatManager::VERB_SYSTEM, message: '{"message":"text_reaction","parameters":{"reaction":"agreed"}}', parentId: 11);
+		$this->mapped('$reaction', 12, '@bob:example.org', 'm.reaction');
+		$comment->expects(self::once())->method('setVerb')->with(ChatManager::VERB_REACTION_DELETED);
+		$comment->expects(self::once())->method('setMessage')->with(self::logicalNot(self::stringContains('agreed')));
+		$this->commentsManager->expects(self::once())->method('save')->with($comment);
+		$this->chatManager->expects(self::never())->method('deleteMessage');
+		$this->chatManager->expects(self::once())
+			->method('addSystemMessage')
+			->willReturnCallback(function (mixed ...$arguments) use ($comment): IComment {
+				self::assertSame(['message' => 'message_deleted', 'parameters' => ['message' => '12']], json_decode($arguments[4], true));
+				self::assertFalse($arguments[6]);
+				self::assertSame($comment, $arguments[8]);
+				self::assertTrue($arguments[9]);
+				return $this->comment(13, ChatManager::VERB_SYSTEM);
+			});
+
+		$this->apply([self::event('$redaction', 'm.room.redaction', [], '@bob:example.org', '$reaction')]);
+	}
+
+	public function testRedactionOfOtherSystemMessageIsIgnored(): void {
+		$this->comment(12, ChatManager::VERB_SYSTEM, message: '{"message":"user_added","parameters":{"user":"alice"}}');
+		$this->mapped('$event', 12);
+		$this->commentsManager->expects(self::never())->method('save');
+		$this->chatManager->expects(self::never())->method('addSystemMessage');
+
+		$this->apply([self::event('$redaction', 'm.room.redaction', [], '@bob:example.org', '$event')]);
 	}
 
 	public function testRedactionOfMessage(): void {

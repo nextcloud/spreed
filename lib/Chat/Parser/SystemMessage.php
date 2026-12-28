@@ -695,6 +695,14 @@ class SystemMessage implements IEventListener {
 			if ($currentUserIsActor) {
 				$parsedMessage = $this->l->t('You deleted a reaction');
 			}
+		} elseif ($message === 'text_reaction') {
+			$parsedParameters['user'] = $parsedParameters['actor'];
+			$parsedParameters['reaction'] = [
+				'type' => 'highlight',
+				'id' => $parameters['reaction'],
+				'name' => $parameters['reaction'],
+			];
+			$parsedMessage = $this->l->t('{user} reacted with {reaction}');
 		} elseif ($message === 'message_expiration_enabled') {
 			$weeks = $parameters['seconds'] >= (86400 * 7) ? (int)round($parameters['seconds'] / (86400 * 7)) : 0;
 			$days = $parameters['seconds'] >= 86400 ? (int)round($parameters['seconds'] / 86400) : 0;

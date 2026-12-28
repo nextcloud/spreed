@@ -557,6 +557,7 @@ See [OCP\RichObjectStrings\Definitions](https://github.com/nextcloud/server/blob
 * `reaction` - {reaction}
 * `reaction_deleted` - Reaction deleted by author (replacement of `reaction` after the action has been performed)
 * `reaction_revoked` - {actor} deleted a reaction (the action that will replace `reaction` with a `reaction_deleted` message)
+* `text_reaction` - {user} reacted with {reaction} (reaction of a Matrix user that is not a single emoji, `parent` is the message it belongs to)
 * Creating a poll is an `object_shared` with a poll object
 * `poll_voted` - Someone voted on the poll {poll}
 * `poll_closed` - {actor} closed the poll {poll}

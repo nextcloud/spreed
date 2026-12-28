@@ -37,6 +37,7 @@ use OCP\Comments\IComment;
 use OCP\Comments\NotFoundException;
 use OCP\DB\Exception;
 use OCP\Files\File;
+use OCP\IEmojiHelper;
 use OCP\IL10N;
 use Psr\Log\LoggerInterface;
 
@@ -47,6 +48,7 @@ use Psr\Log\LoggerInterface;
 class MessageSyncService {
 	/** Matrix user IDs the mention parser of the server accepts in `@"matrix/…"` (see `\OC\Comments\Comment::getMentions()`) */
 	private const MENTIONABLE_MATRIX_ID = '/^@[a-z0-9_\-.=\/+]+:[a-z0-9\-.:\[\]]+$/i';
+	private const MAX_TEXT_REACTION_LENGTH = 255;
 
 	public function __construct(
 		private readonly ChatManager $chatManager,
@@ -59,6 +61,7 @@ class MessageSyncService {
 		private readonly EventMapMapper $eventMapMapper,
 		private readonly CryptoService $cryptoService,
 		private readonly ITimeFactory $timeFactory,
+		private readonly IEmojiHelper $emojiHelper,
 		private readonly IL10N $l,
 		private readonly LoggerInterface $logger,
 	) {
@@ -495,6 +498,16 @@ class MessageSyncService {
 		if ($reaction === '' || ($relation['rel_type'] ?? null) !== 'm.annotation' || $target?->getCommentId() === null) {
 			return null;
 		}
+		if (!$this->emojiHelper->isValidSingleEmoji($reaction)) {
+			return $this->postTextReaction(
+				$room,
+				$matrixRoom,
+				$event,
+				$target,
+				$reaction,
+				$actorType,
+				$actorId);
+		}
 
 		try {
 			$comment = $this->reactionManager->addReactionMessage(
@@ -514,6 +527,80 @@ class MessageSyncService {
 			return null;
 		}
 		return $this->dateLikeEvent($matrixRoom, $event, $comment);
+	}
+
+	/**
+	 * Matrix allows any text as reaction, Talk only a single emoji. Other reactions
+	 * become a system message that quotes the message. Like an emoji reaction it is
+	 * not unread and does not become the last message of the conversation.
+	 * @throws \JsonException
+	 */
+	protected function postTextReaction(Room $room, MatrixRoom $matrixRoom, Event $event, EventMap $target, string $reaction, string $actorType, string $actorId): ?IComment {
+		$reaction = mb_substr(mb_trim((string)preg_replace('/\s+/u', ' ', $reaction)), 0, self::MAX_TEXT_REACTION_LENGTH);
+		$parent = $this->getComment($target);
+		// Custom emojis are the address of an image, that is no text to show
+		if ($reaction === '' || str_starts_with($reaction, 'mxc://')
+			|| !in_array($parent?->getVerb(), [ChatManager::VERB_MESSAGE, ChatManager::VERB_OBJECT_SHARED], true)) {
+			return null;
+		}
+
+		return $this->chatManager->addSystemMessage(
+			$room,
+			null,
+			$actorType,
+			$actorId,
+			json_encode(['message' => 'text_reaction', 'parameters' => ['reaction' => $reaction]], JSON_THROW_ON_ERROR),
+			$this->getReactionTime($matrixRoom, $event),
+			false,
+			replyTo: $parent,
+			shouldSkipLastMessageUpdate: true,
+			extraMetaData: $event->megolmSession !== null ? [Message::METADATA_MATRIX_AUTHENTICATED => $event->authenticated] : [],
+		);
+
+	}
+
+	/**
+	 * @throws NotFoundException
+	 * @throws \DateMalformedIntervalStringException
+	 * @throws Exception
+	 * @throws \JsonException
+	 */
+	protected function removeTextReaction(Room $room, MatrixRoom $matrixRoom, Event $event, IComment $comment, string $actorType, string $actorId): void {
+		$time = $this->getReactionTime($matrixRoom, $event);
+		$comment->setVerb(ChatManager::VERB_REACTION_DELETED);
+		$comment->setMessage(json_encode([
+			'deleted_by_type' => $actorType,
+			'deleted_by_id' => $actorId,
+			'deleted_on' => $time->getTimestamp(),
+		], JSON_THROW_ON_ERROR));
+		$this->commentsManager->save($comment);
+		$this->chatManager->addSystemMessage(
+			$room,
+			null,
+			$actorType,
+			$actorId,
+			json_encode(['message' => 'message_deleted', 'parameters' => ['message' => $comment->getId()]], JSON_THROW_ON_ERROR),
+			$time,
+			false,
+			replyTo: $comment,
+			shouldSkipLastMessageUpdate: true,
+		);
+	}
+
+	/**
+	 * @throws \JsonException
+	 */
+	protected function isTextReaction(IComment $comment): bool {
+		if ($comment->getVerb() !== ChatManager::VERB_SYSTEM) {
+			return false;
+		}
+		$message = json_decode($comment->getMessage(), true, 512, JSON_THROW_ON_ERROR);
+		return ($message['message'] ?? null) === 'text_reaction';
+	}
+
+	/** Same rule as in {@see self::dateLikeEvent()} */
+	protected function getReactionTime(MatrixRoom $matrixRoom, Event $event): \DateTime {
+		return $matrixRoom->getHistoryState() === MatrixRoom::HISTORY_COMPLETE ? $this->timeFactory->getDateTime() : $this->getDateTime($event);
 	}
 
 	/**
@@ -549,6 +636,11 @@ class MessageSyncService {
 				$actorId,
 				$matrixRoom->getHistoryState() === MatrixRoom::HISTORY_COMPLETE ? null : $this->getDateTime($event),
 			);
+			return null;
+		}
+
+		if ($this->isTextReaction($comment)) {
+			$this->removeTextReaction($room, $matrixRoom, $event, $comment, $actorType, $actorId);
 			return null;
 		}
 

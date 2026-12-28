@@ -445,6 +445,27 @@ class ListenerTest extends TestCase {
 		$this->listener->handle($event);
 	}
 
+	public static function dataSystemMessageSentEventWithoutActivity(): array {
+		return [
+			'reaction' => ['text_reaction', 1],
+			'other' => ['user_added', 0],
+		];
+	}
+
+	#[DataProvider('dataSystemMessageSentEventWithoutActivity')]
+	public function testSystemMessageSentEventWithoutActivity(string $systemMessage, int $refreshes): void {
+		$room = $this->createMock(Room::class);
+		$room->method('getLobbyState')->willReturn(Webinary::LOBBY_NONE);
+		$comment = $this->createMock(IComment::class);
+		$comment->method('getMessage')->willReturn(json_encode(['message' => $systemMessage, 'parameters' => []]));
+
+		$this->backendNotifier->expects($this->exactly($refreshes))
+			->method('sendRoomMessage')
+			->with($room, ['type' => 'chat', 'chat' => ['refresh' => true]]);
+
+		$this->listener->handle(new SystemMessageSentEvent($room, $comment, skipLastActivityUpdate: true));
+	}
+
 	public static function dataReactionSentEventWithLobby(): array {
 		return [
 			[ReactionAddedEvent::class],
