@@ -15,6 +15,7 @@ use OCA\Talk\Matrix\Client\Discovery;
 use OCA\Talk\Matrix\Client\Transport;
 use OCA\Talk\Matrix\Model\Homeserver;
 use OCP\Http\Client\IClientService;
+use OCP\IConfig;
 
 /**
  * Builds library clients on top of Nextcloud's HTTP client.
@@ -22,6 +23,7 @@ use OCP\Http\Client\IClientService;
 class ClientFactory {
 	public function __construct(
 		private readonly IClientService $clientService,
+		private readonly IConfig $serverConfig,
 	) {
 	}
 
@@ -31,7 +33,8 @@ class ClientFactory {
 
 	public function forHomeserver(Homeserver $homeserver, #[\SensitiveParameter] ?string $accessToken = null, int $timeout = 30, bool $buffer = false): Client {
 		$factory = new HttpFactory();
-		$transport = new Transport($homeserver->getBaseUrl(), new HttpClient($this->clientService, $timeout, $buffer), $factory, $factory);
+		$localUrl = $this->serverConfig->getSystemValueBool('allow_local_remote_servers') ? $homeserver->getBaseUrl() : null;
+		$transport = new Transport($homeserver->getBaseUrl(), new HttpClient($this->clientService, $timeout, $buffer, $localUrl), $factory, $factory);
 		return (new Client($transport))->withAccessToken($accessToken);
 	}
 }

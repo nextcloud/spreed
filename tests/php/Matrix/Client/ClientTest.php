@@ -16,6 +16,7 @@ use OCA\Talk\Matrix\Client\Exception\RateLimitedException;
 use OCA\Talk\Matrix\Client\Model\Event;
 use OCA\Talk\Matrix\Client\Transport;
 use OCA\Talk\Matrix\Client\Util\Canonical;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -32,6 +33,8 @@ class ClientTest extends TestCase {
 	private array $methods = [];
 	/** @var list<string> */
 	private array $bodies = [];
+	/** @var list<string> URL and access token */
+	private array $requests = [];
 	private Transport $transport;
 	private Client $client;
 
@@ -57,6 +60,7 @@ class ClientTest extends TestCase {
 		$this->queries[] = $request->getUri()->getQuery();
 		$this->methods[] = $request->getMethod();
 		$this->bodies[] = (string)$request->getBody();
+		$this->requests[] = trim($request->getUri() . ' ' . $request->getHeaderLine('Authorization'));
 		return array_shift($this->responses) ?? new Response(404);
 	}
 
@@ -374,9 +378,67 @@ class ClientTest extends TestCase {
 		self::assertCount(1, $this->paths);
 	}
 
-	public function testDownloadInvalidContentUri(): void {
+	public function testDownloadFollowsRedirects(): void {
+		$this->responses[] = new Response(307, ['Location' => '/media/abc']);
+		$this->responses[] = new Response(308, ['Location' => 'https://cdn.example.com/abc?signature=1']);
+		$this->responses[] = new Response(200, ['Content-Type' => 'image/png'], 'png');
+
+		self::assertSame('png', (string)$this->client->withAccessToken('syt')->downloadMedia('mxc://example.org/abc')->getBody());
+		self::assertSame([
+			'https://matrix.example.org/_matrix/client/v1/media/download/example.org/abc Bearer syt',
+			'https://matrix.example.org/media/abc Bearer syt',
+			'https://cdn.example.com/abc?signature=1',
+		], $this->requests);
+	}
+
+	public static function dataRefusedRedirect(): array {
+		return [
+			'other protocol' => ['file:///etc/passwd', 1],
+			'invalid' => ['https://', 1],
+			'endless' => ['https://matrix.example.org/abc', 6],
+		];
+	}
+
+	#[DataProvider('dataRefusedRedirect')]
+	public function testDownloadRefusesRedirect(string $location, int $requests): void {
+		$this->responses = array_fill(0, 10, new Response(307, ['Location' => $location]));
+
+		try {
+			$this->client->downloadMedia('mxc://example.org/abc');
+			self::fail('Expected exception');
+		} catch (MatrixException $e) {
+			self::assertSame(307, $e->getHttpStatus());
+		}
+		self::assertCount($requests, $this->requests);
+	}
+
+	public function testOtherRequestsAreNotRedirected(): void {
+		$this->responses[] = new Response(307, ['Location' => 'https://matrix.example.org/other'], '{}');
+
+		try {
+			$this->transport->get('/_matrix/client/v3/account/whoami');
+			self::fail('Expected exception');
+		} catch (MatrixException $e) {
+			self::assertSame(307, $e->getHttpStatus());
+		}
+		self::assertCount(1, $this->requests);
+	}
+
+	public static function dataInvalidContentUri(): array {
+		return [
+			['mxc://example.org/../../admin'],
+			['mxc://../config'],
+			['mxc://./config'],
+			['mxc://user@example.org/abc'],
+			['mxc://example.org?query/abc'],
+			["mxc://example.org/abc\n"],
+		];
+	}
+
+	#[DataProvider('dataInvalidContentUri')]
+	public function testDownloadInvalidContentUri(string $mxc): void {
 		$this->expectException(\InvalidArgumentException::class);
-		$this->client->downloadMedia('mxc://example.org/../../admin');
+		$this->client->downloadMedia($mxc);
 	}
 
 	public function testRateLimitedLogin(): void {

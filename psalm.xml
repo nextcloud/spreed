@@ -101,6 +101,8 @@
 		<file name="tests/stubs/GuzzleHttp_Psr7_HttpFactory.php" />
 		<file name="tests/stubs/GuzzleHttp_Psr7_Response.php" />
 		<file name="tests/stubs/GuzzleHttp_Psr7_Stream.php" />
+		<file name="tests/stubs/GuzzleHttp_Psr7_Uri.php" />
+		<file name="tests/stubs/GuzzleHttp_Psr7_UriResolver.php" />
 	</stubs>
 	<plugins>
 		<pluginClass class="Nextcloud\Psalm\Plugin"/>

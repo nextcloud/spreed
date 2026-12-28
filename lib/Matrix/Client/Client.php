@@ -658,7 +658,8 @@ class Client {
 	 * @throws \InvalidArgumentException when the content URI is invalid
 	 */
 	protected function getMediaPath(string $mxc): string {
-		if (!preg_match('~^mxc://([A-Za-z0-9.\-:\[\]]+)/([A-Za-z0-9_\-]+)$~', $mxc, $matches)) {
+		// Only dots as server name would lead to another path on the homeserver
+		if (!preg_match('~^mxc://(?!\.+/)([A-Za-z0-9.\-:\[\]]+)/([A-Za-z0-9_\-]+)$~D', $mxc, $matches)) {
 			throw new \InvalidArgumentException('Invalid content URI');
 		}
 		return rawurlencode($matches[1]) . '/' . rawurlencode($matches[2]);
