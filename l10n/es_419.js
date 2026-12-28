@@ -39,6 +39,7 @@ OC.L10N.register(
     "Save changes" : "Guardar Cambios",
     "Saved!" : "¡Guardado!",
     "Limit to groups" : "Limitar a grupos",
+    "Disabled" : "Disabled",
     "Name" : "Nombre",
     "Enable encryption" : "Habilitar encripción",
     "Permissions" : "Permisos",

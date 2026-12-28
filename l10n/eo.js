@@ -351,6 +351,7 @@ OC.L10N.register(
     "Settings" : "Agordoj",
     "Submit" : "Sendi",
     "Others" : "Aliaj",
+    "Participants" : "Participants",
     "Details" : "Detaloj",
     "Search in {name}" : "Serĉi en 1{name}",
     "Save name" : "Konservi nomon",

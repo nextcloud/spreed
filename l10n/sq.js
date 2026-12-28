@@ -260,6 +260,7 @@ OC.L10N.register(
     "Answers" : "Përgjigjet",
     "Settings" : "Rregullimet",
     "Submit" : "Dërgo",
+    "Participants" : "Participants",
     "Details" : "Detajet",
     "Search in {name}" : "Kërkoni në {name}",
     "Save name" : "Ruaj emrin",
