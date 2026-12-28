@@ -33,6 +33,10 @@ final class Event {
 		public readonly bool $authenticated = false,
 		/** Canonical JSON of the content as sent, for hashes over it to guarantee signature validation */
 		public readonly ?string $canonicalContent = null,
+		/** @var ?array<string, mixed> Content of the state event this one replaced, null when there was none or the homeserver does not tell */
+		public readonly ?array $prevContent = null,
+		/** Whether the content was removed by a redaction */
+		public readonly bool $redacted = false,
 	) {
 	}
 
@@ -65,6 +69,8 @@ final class Event {
 			// Since room version 11 the redacted event is in the content instead of the top level
 			is_string($raw['redacts'] ?? null) ? $raw['redacts'] : (is_string($raw['content']['redacts'] ?? null) ? $raw['content']['redacts'] : null),
 			canonicalContent: $canonicalContent,
+			prevContent: is_array($raw['unsigned']['prev_content'] ?? null) ? $raw['unsigned']['prev_content'] : null,
+			redacted: isset($raw['unsigned']['redacted_because']),
 		);
 	}
 
@@ -86,6 +92,12 @@ final class Event {
 		}
 		if ($this->redacts !== null) {
 			$raw['redacts'] = $this->redacts;
+		}
+		if ($this->prevContent !== null) {
+			$raw['unsigned']['prev_content'] = $this->prevContent;
+		}
+		if ($this->redacted) {
+			$raw['unsigned']['redacted_because'] = [];
 		}
 		return $raw;
 	}

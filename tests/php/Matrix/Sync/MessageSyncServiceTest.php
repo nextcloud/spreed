@@ -970,6 +970,99 @@ class MessageSyncServiceTest extends TestCase {
 		$this->apply([self::reaction('agreed')]);
 	}
 
+	private static function stateEvent(string $type, array $content, ?array $previous, string $stateKey = '', string $sender = '@bob:example.org'): Event {
+		return new Event('$state', $type, $sender, $content, $stateKey, 1791460800000, prevContent: $previous);
+	}
+
+	#[DataProvider('dataPostedAt')]
+	public function testRoomChangeIsPosted(int $historyState, bool $likeEvent): void {
+		$this->matrixRoom->setHistoryState($historyState);
+		$this->chatManager->expects(self::once())
+			->method('addSystemMessage')
+			->willReturnCallback(function (mixed ...$arguments) use ($likeEvent): IComment {
+				self::assertSame([Attendee::ACTOR_MATRIX, '@bob:example.org'], [$arguments[2], $arguments[3]]);
+				self::assertSame(['message' => 'conversation_renamed', 'parameters' => ['newName' => 'New', 'oldName' => 'Old']], json_decode($arguments[4], true));
+				self::assertSame($likeEvent, $arguments[5]->getTimestamp() === 1791460800);
+				self::assertFalse($arguments[6], 'Nobody is notified');
+				self::assertTrue($arguments[9], 'It is not the last message');
+				return $this->comment(12, ChatManager::VERB_SYSTEM);
+			});
+
+		$event = self::stateEvent('m.room.name', ['name' => 'New'], ['name' => 'Old']);
+		self::assertSame(0, $this->apply([$event]), 'It is no new message');
+		self::assertSame(12, $this->eventMaps['$state']->getCommentId());
+		$this->apply([$event]);
+	}
+
+	public function testRoomChangeOfLinkedAccount(): void {
+		$this->chatManager->expects(self::once())
+			->method('addSystemMessage')
+			->willReturnCallback(function (mixed ...$arguments): IComment {
+				self::assertSame([Attendee::ACTOR_USERS, 'alice'], [$arguments[2], $arguments[3]]);
+				self::assertSame(['message' => 'user_added', 'parameters' => ['user' => 'alice', 'type' => 'users']], json_decode($arguments[4], true));
+				return $this->comment(12, ChatManager::VERB_SYSTEM);
+			});
+
+		$this->apply([self::stateEvent('m.room.member', ['membership' => 'join'], ['membership' => 'invite'], '@alice:example.org', '@alice:example.org')]);
+	}
+
+	public static function dataPinnedMessageIsQuoted(): array {
+		return [
+			'message' => [ChatManager::VERB_MESSAGE, true],
+			'system message' => [ChatManager::VERB_SYSTEM, false],
+		];
+	}
+
+	#[DataProvider('dataPinnedMessageIsQuoted')]
+	public function testPinnedMessageIsQuoted(string $verb, bool $quoted): void {
+		$pinned = $this->comment(11, $verb);
+		$this->mapped('$pinned', 11, '@bob:example.org');
+		$this->chatManager->expects(self::once())
+			->method('addSystemMessage')
+			->willReturnCallback(function (mixed ...$arguments) use ($pinned, $quoted): IComment {
+				self::assertSame(['message' => 'matrix_message_pinned', 'parameters' => []], json_decode($arguments[4], true));
+				self::assertSame($quoted ? $pinned : null, $arguments[8]);
+				return $this->comment(12, ChatManager::VERB_SYSTEM);
+			});
+
+		$this->apply([self::stateEvent('m.room.pinned_events', ['pinned' => ['$pinned']], null)]);
+	}
+
+	public function testRoomChangeNeverHasAnAttachment(): void {
+		$this->chatManager->method('addSystemMessage')->willReturn($this->comment(12, ChatManager::VERB_SYSTEM));
+
+		$this->apply([self::stateEvent('m.room.avatar', ['msgtype' => 'm.image', 'url' => 'mxc://example.org/avatar'], null)]);
+		self::assertNull($this->eventMaps['$state']->getMediaKeys());
+	}
+
+	public function testRoomChangeWithoutMessageIsNotStored(): void {
+		$this->chatManager->expects(self::never())->method('addSystemMessage');
+
+		$this->apply([self::stateEvent('m.room.member', ['membership' => 'join', 'displayname' => 'Bob'], ['membership' => 'join', 'displayname' => 'Bob'], '@bob:example.org')]);
+		self::assertSame([], $this->eventMaps);
+	}
+
+	public static function dataRedactionOfRoomChange(): array {
+		return [
+			'renamed' => ['m.room.name', true],
+			'joined' => ['m.room.member', true],
+			'roles' => ['m.room.power_levels', false],
+			'encryption turned on' => ['m.room.encryption', false],
+		];
+	}
+
+	#[DataProvider('dataRedactionOfRoomChange')]
+	public function testRedactionOfRoomChange(string $type, bool $removed): void {
+		$comment = $this->comment(12, ChatManager::VERB_SYSTEM, message: '{"message":"conversation_renamed","parameters":{"newName":"New","oldName":"Old"}}');
+		$this->mapped('$state', 12, '@bob:example.org', $type);
+		$comment->expects($removed ? self::once() : self::never())->method('setMessage')->with(self::logicalNot(self::stringContains('New')));
+		$this->chatManager->expects($removed ? self::once() : self::never())
+			->method('addSystemMessage')
+			->willReturn($this->comment(13, ChatManager::VERB_SYSTEM));
+
+		$this->apply([self::event('$redaction', 'm.room.redaction', [], '@bob:example.org', '$state')]);
+	}
+
 	public function testRedactionOfTextReaction(): void {
 		$comment = $this->comment(12, ChatManager::VERB_SYSTEM, message: '{"message":"text_reaction","parameters":{"reaction":"agreed"}}', parentId: 11);
 		$this->mapped('$reaction', 12, '@bob:example.org', 'm.reaction');

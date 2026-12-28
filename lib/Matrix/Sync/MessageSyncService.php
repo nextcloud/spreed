@@ -79,7 +79,12 @@ class MessageSyncService {
 	public function apply(Room $room, MatrixRoom $matrixRoom, array $timeline, array $members, array $accounts, bool $silent, bool $skipFailingEvents = false): int {
 		$messages = 0;
 		foreach ($timeline as $event) {
-			if (!in_array($event->type, ['m.room.message', 'm.sticker', 'm.room.encrypted', 'm.reaction', 'm.room.redaction'], true)) {
+			$isStateChange = $event->isState() && in_array($event->type, RoomStateMessages::EVENT_TYPES, true);
+			if (!$isStateChange && !in_array($event->type, ['m.room.message', 'm.sticker', 'm.room.encrypted', 'm.reaction', 'm.room.redaction'], true)) {
+				continue;
+			}
+			$stateMessages = $isStateChange ? RoomStateMessages::fromEvent($event, $matrixRoom, $accounts) : [];
+			if ($isStateChange && $stateMessages === []) {
 				continue;
 			}
 
@@ -106,7 +111,7 @@ class MessageSyncService {
 				$eventMap->setMegolmIndex($event->megolmIndex);
 				$eventMap->setMegolmSenderKey($event->megolmSenderKey);
 				$eventMap->setAuthenticated($event->authenticated);
-				$eventMap->setMediaKeys($this->getMediaKeys($event));
+				$eventMap->setMediaKeys($isStateChange ? null : $this->getMediaKeys($event));
 			}
 			if (!$this->eventMapMapper->insertIfNew($eventMap)) {
 				continue;
@@ -126,6 +131,7 @@ class MessageSyncService {
 				: [Attendee::ACTOR_MATRIX, $event->sender];
 			try {
 				$comment = match (true) {
+					$isStateChange => $this->postStateMessages($room, $matrixRoom, $event, $stateMessages, $actorType, $actorId),
 					$event->type === 'm.reaction' => $this->applyReaction($room, $matrixRoom, $event, $members, $actorType, $actorId),
 					$event->type === 'm.room.redaction' => $this->applyRedaction($room, $matrixRoom, $event, $members, $actorType, $actorId),
 					$event->getRelationType() === 'm.replace' => $this->applyEdit($room, $matrixRoom, $event, $actorType, $actorId),
@@ -566,7 +572,7 @@ class MessageSyncService {
 		$parent = $this->getComment($target);
 		// Custom emojis are the address of an image, that is no text to show
 		if ($reaction === '' || str_starts_with($reaction, 'mxc://')
-			|| !in_array($parent?->getVerb(), [ChatManager::VERB_MESSAGE, ChatManager::VERB_OBJECT_SHARED], true)) {
+			|| $parent === null || !$this->isMessage($parent)) {
 			return null;
 		}
 
@@ -587,12 +593,42 @@ class MessageSyncService {
 	}
 
 	/**
+	 * Joins and other changes of the room are not unread and do not become the
+	 * last message of the conversation, public rooms have many of them.
+	 *
+	 * @param non-empty-list<array{message: string, parameters: array<string, string>, quote?: string}> $messages
+	 * @return IComment The last of the messages
+	 * @throws \JsonException
+	 */
+	protected function postStateMessages(Room $room, MatrixRoom $matrixRoom, Event $event, array $messages, string $actorType, string $actorId): IComment {
+		$time = $this->getReactionTime($matrixRoom, $event);
+		foreach ($messages as $message) {
+			$quote = $this->getComment($this->getEventMap($matrixRoom, $message['quote'] ?? null));
+			unset($message['quote']);
+			$comment = $this->chatManager->addSystemMessage(
+				$room,
+				null,
+				$actorType,
+				$actorId,
+				json_encode($message, JSON_THROW_ON_ERROR),
+				$time,
+				false,
+				replyTo: $quote !== null && $this->isMessage($quote) ? $quote : null,
+				shouldSkipLastMessageUpdate: true,
+			);
+		}
+		return $comment;
+	}
+
+	/**
+	 * Hide a system message of a removed Matrix event, also in open chats
+	 *
 	 * @throws NotFoundException
 	 * @throws \DateMalformedIntervalStringException
 	 * @throws Exception
 	 * @throws \JsonException
 	 */
-	protected function removeTextReaction(Room $room, MatrixRoom $matrixRoom, Event $event, IComment $comment, string $actorType, string $actorId): void {
+	protected function removeSystemMessage(Room $room, MatrixRoom $matrixRoom, Event $event, IComment $comment, string $actorType, string $actorId): void {
 		$time = $this->getReactionTime($matrixRoom, $event);
 		$comment->setVerb(ChatManager::VERB_REACTION_DELETED);
 		$comment->setMessage(json_encode([
@@ -667,12 +703,13 @@ class MessageSyncService {
 			return null;
 		}
 
-		if ($this->isTextReaction($comment)) {
-			$this->removeTextReaction($room, $matrixRoom, $event, $comment, $actorType, $actorId);
+		// The other changes of the room contain no text of a user, they stay
+		if ($this->isTextReaction($comment) || in_array($target->getEventType(), RoomStateMessages::EVENT_TYPES_WITH_TEXT, true)) {
+			$this->removeSystemMessage($room, $matrixRoom, $event, $comment, $actorType, $actorId);
 			return null;
 		}
 
-		if (!in_array($comment->getVerb(), [ChatManager::VERB_MESSAGE, ChatManager::VERB_OBJECT_SHARED], true)) {
+		if (!$this->isMessage($comment)) {
 			return null;
 		}
 		$systemMessage = $this->chatManager->deleteMessage($room, $comment, $this->getActor($room, $actorType, $actorId), $this->getDateTime($event));
@@ -772,6 +809,10 @@ class MessageSyncService {
 		} catch (NotFoundException) {
 			return null;
 		}
+	}
+
+	protected function isMessage(IComment $comment): bool {
+		return in_array($comment->getVerb(), [ChatManager::VERB_MESSAGE, ChatManager::VERB_OBJECT_SHARED], true);
 	}
 
 	protected function getParticipant(Room $room, string $actorType, string $actorId): ?Participant {

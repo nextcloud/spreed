@@ -900,8 +900,7 @@ class RoomSyncService {
 		$historyEvents = $this->historyEventMapper->getByEventIds((string)$matrixRoom->getId(), array_keys($redactedBy));
 		foreach ($historyEvents as $historyEvent) {
 			$event = Event::fromArray((array)json_decode($historyEvent->getEvent(), true, 512, JSON_THROW_ON_ERROR));
-			// Redacted state keeps parts of its content, the import does not show it
-			if ($event->isState() || $event->content === []) {
+			if ($event->content === [] || ($event->isState() && !in_array($event->type, RoomStateMessages::EVENT_TYPES, true))) {
 				continue;
 			}
 			$allowed = array_filter($redactedBy[$event->eventId] ?? [], static fn (string $userId): bool => $matrixRoom->canRedact($userId, $event->sender));
@@ -909,7 +908,7 @@ class RoomSyncService {
 				continue;
 			}
 			// Like the homeserver returns a redacted event, encrypted ones lose their ciphertext
-			$pruned = new Event($event->eventId, $event->type, $event->sender, [], null, $event->originServerTs, $event->redacts);
+			$pruned = new Event($event->eventId, $event->type, $event->sender, [], $event->stateKey, $event->originServerTs, $event->redacts, redacted: true);
 			$historyEvent->setEvent(json_encode($pruned->toArray(), JSON_THROW_ON_ERROR));
 			$this->historyEventMapper->update($historyEvent);
 		}

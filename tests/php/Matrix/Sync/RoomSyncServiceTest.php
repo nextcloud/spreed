@@ -533,7 +533,7 @@ class RoomSyncServiceTest extends TestCase {
 
 		$this->messageSyncService->expects(self::once())
 			->method('apply')
-			->with($this->room, self::anything(), self::countOf(0), self::anything(), self::callback(static fn (array $accounts): bool => array_keys($accounts) === ['@alice:example.org']), false)
+			->with($this->room, self::anything(), self::countOf(3), self::anything(), self::callback(static fn (array $accounts): bool => array_keys($accounts) === ['@alice:example.org']), false)
 			->willReturn(0);
 
 		$stats = $this->service->process($this->account(), $this->client, self::batch([
@@ -1254,8 +1254,9 @@ class RoomSyncServiceTest extends TestCase {
 		$matrixRoom->setPowerLevels(json_encode(['users' => ['@mod:example.org' => 50]], JSON_THROW_ON_ERROR));
 		$encrypted = Event::fromArray(['event_id' => '$secret', 'type' => 'm.room.encrypted', 'sender' => '@bob:example.org', 'content' => ['algorithm' => 'm.megolm.v1.aes-sha2', 'ciphertext' => 'abc', 'session_id' => 's']]);
 		$carol = Event::fromArray(['event_id' => '$carol', 'type' => 'm.room.message', 'sender' => '@carol:example.org', 'content' => ['body' => 'Carol']]);
-		$name = new Event('$name', 'm.room.name', '@bob:example.org', ['name' => 'Room'], '');
-		$this->historyEventMapper->add('100', [self::message('$own'), $encrypted, $carol, self::message('$moderated'), $name, self::message('$kept')]);
+		$name = new Event('$name', 'm.room.name', '@bob:example.org', ['name' => 'Room'], '', prevContent: ['name' => 'Old']);
+		$create = new Event('$create', 'm.room.create', '@bob:example.org', ['room_version' => '11'], '');
+		$this->historyEventMapper->add('100', [self::message('$own'), $encrypted, $carol, self::message('$moderated'), $name, $create, self::message('$kept')]);
 		$this->historyEventMapper->add('101', [self::message('$own')]);
 		$this->roomMapper->method('getByMatrixRoomId')->willReturn($matrixRoom);
 		$this->manager->method('getRoomById')->with(23)->willReturn($this->room);
@@ -1272,6 +1273,7 @@ class RoomSyncServiceTest extends TestCase {
 				$redaction('$r3', '@bob:example.org', '$carol'),
 				$redaction('$r4', '@mod:example.org', '$moderated'),
 				$redaction('$r5', '@bob:example.org', '$name'),
+				$redaction('$r6', '@bob:example.org', '$create'),
 			]],
 		]), false);
 
@@ -1281,10 +1283,16 @@ class RoomSyncServiceTest extends TestCase {
 			'$secret' => [],
 			'$carol' => ['body' => 'Carol'],
 			'$moderated' => [],
-			'$name' => ['name' => 'Room'],
+			'$name' => [],
+			'$create' => ['room_version' => '11'],
 			'$kept' => ['msgtype' => 'm.text', 'body' => '$kept'],
 		], $this->historyContents('100'));
 		self::assertSame(['$own' => ['msgtype' => 'm.text', 'body' => '$own']], $this->historyContents('101'), 'Events of other rooms are kept');
+		$pruned = array_values(array_filter($this->historyEvents, static fn (HistoryEvent $historyEvent): bool => $historyEvent->getEventId() === '$name'))[0];
+		$pruned = Event::fromArray(json_decode($pruned->getEvent(), true, 512, JSON_THROW_ON_ERROR));
+		self::assertTrue($pruned->redacted);
+		self::assertNull($pruned->prevContent);
+		self::assertSame('', $pruned->stateKey);
 	}
 
 	public function testHistoryIsLoadedOldestFirst(): void {

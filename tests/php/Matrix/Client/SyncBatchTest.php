@@ -46,7 +46,7 @@ class SyncBatchTest extends TestCase {
 		self::assertSame(['@bob:example.org'], $joined->heroes);
 		self::assertSame(2, $joined->joinedMemberCount);
 		self::assertSame(['m.room.name', 'm.room.member'], array_map(static fn ($event) => $event->type, $joined->stateEvents));
-		self::assertSame(['m.room.message'], array_map(static fn ($event) => $event->type, $joined->timeline));
+		self::assertSame(['m.room.message', 'm.room.member'], array_map(static fn ($event) => $event->type, $joined->timeline));
 		self::assertSame('Hello', $joined->timeline[0]->getBody());
 
 		$state = new RoomState('!room:example.org');
@@ -68,7 +68,7 @@ class SyncBatchTest extends TestCase {
 		]]]])->joined['!room:example.org'];
 
 		self::assertSame([], $joined->stateEvents, 'Neither the state block nor timeline state events are state');
-		self::assertSame([], $joined->timeline);
+		self::assertSame(['m.room.topic'], array_map(static fn ($event) => $event->type, $joined->timeline), 'Shown as a change of the room');
 		self::assertNull($joined->heroes, 'No summary means it did not change');
 		self::assertNull($joined->joinedMemberCount);
 	}
@@ -88,7 +88,7 @@ class SyncBatchTest extends TestCase {
 		$state->applyAll($joined->stateEvents);
 		self::assertSame('Team', $state->name);
 		self::assertTrue($state->encrypted, 'Encryption turned on in the timeline is applied');
-		self::assertCount(1, $joined->timeline);
+		self::assertCount(2, $joined->timeline);
 	}
 
 	public function testEncryptionCanNotBeTurnedOff(): void {

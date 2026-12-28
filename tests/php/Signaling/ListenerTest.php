@@ -447,17 +447,18 @@ class ListenerTest extends TestCase {
 
 	public static function dataSystemMessageSentEventWithoutActivity(): array {
 		return [
-			'reaction' => ['text_reaction', 1],
-			'other' => ['user_added', 0],
+			'Matrix' => [Room::OBJECT_TYPE_MATRIX, 1],
+			'other' => ['', 0],
 		];
 	}
 
 	#[DataProvider('dataSystemMessageSentEventWithoutActivity')]
-	public function testSystemMessageSentEventWithoutActivity(string $systemMessage, int $refreshes): void {
+	public function testSystemMessageSentEventWithoutActivity(string $objectType, int $refreshes): void {
 		$room = $this->createMock(Room::class);
+		$room->method('getObjectType')->willReturn($objectType);
 		$room->method('getLobbyState')->willReturn(Webinary::LOBBY_NONE);
 		$comment = $this->createMock(IComment::class);
-		$comment->method('getMessage')->willReturn(json_encode(['message' => $systemMessage, 'parameters' => []]));
+		$comment->method('getMessage')->willReturn(json_encode(['message' => 'user_added', 'parameters' => []]));
 
 		$this->backendNotifier->expects($this->exactly($refreshes))
 			->method('sendRoomMessage')
