@@ -941,13 +941,13 @@ class MessageSyncServiceTest extends TestCase {
 	}
 
 	#[DataProvider('dataDecryptedMessageIsMarked')]
-	public function testDecryptedTextReactionIsMarked(bool $authenticated): void {
+	public function testDecryptedTextReactionIsNotAuthenticated(bool $authenticated): void {
 		$this->comment(11);
 		$this->mapped('$original', 11);
 		$this->chatManager->expects(self::once())
 			->method('addSystemMessage')
-			->willReturnCallback(function (mixed ...$arguments) use ($authenticated): IComment {
-				self::assertSame([Message::METADATA_MATRIX_AUTHENTICATED => $authenticated], $arguments[12]);
+			->willReturnCallback(function (mixed ...$arguments): IComment {
+				self::assertSame([Message::METADATA_MATRIX_AUTHENTICATED => false], $arguments[12]);
 				return $this->comment(12, ChatManager::VERB_SYSTEM);
 			});
 		$relation = ['m.relates_to' => ['rel_type' => 'm.annotation', 'event_id' => '$original', 'key' => 'agreed']];

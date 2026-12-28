@@ -580,7 +580,8 @@ class MessageSyncService {
 			false,
 			replyTo: $parent,
 			shouldSkipLastMessageUpdate: true,
-			extraMetaData: $event->megolmSession !== null ? [Message::METADATA_MATRIX_AUTHENTICATED => $event->authenticated] : [],
+			// The text is part of the relation, which is not encrypted and could be replaced by the homeserver
+			extraMetaData: $event->megolmSession !== null ? [Message::METADATA_MATRIX_AUTHENTICATED => false] : [],
 		);
 
 	}
