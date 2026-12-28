@@ -5,12 +5,16 @@
 
 <script setup lang="ts">
 import { t } from '@nextcloud/l10n'
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useDevices } from '../../composables/useDevices.js'
 
 type DeviceStatus = 'off' | 'pending' | 'error' | 'ok'
-type Status = DeviceStatus | 'prompt'
+type Status = DeviceStatus | 'prompt' | 'dismissed'
 type StreamError = { name: string, message?: string }
+
+const emit = defineEmits<{
+	'update:status': [value: Status]
+}>()
 
 const {
 	devicesEnumerated,
@@ -43,19 +47,26 @@ const videoStatus = computed(() => getDeviceStatus(videoInputId.value, videoStre
 const isMicrophonePrompt = computed(() => audioStatus.value === 'pending' && microphonePermission.value === 'prompt')
 const isCameraPrompt = computed(() => videoStatus.value === 'pending' && cameraPermission.value === 'prompt')
 
+const isMicrophoneDismissed = computed(() => audioStatus.value === 'error' && isPromptDismissed(audioStreamError.value, microphonePermission.value))
+const isCameraDismissed = computed(() => videoStatus.value === 'error' && isPromptDismissed(videoStreamError.value, cameraPermission.value))
+
 const status = computed<Status>(() => {
 	const statuses = [audioStatus.value, videoStatus.value]
 	if (statuses.includes('pending')) {
 		return (isMicrophonePrompt.value || isCameraPrompt.value) ? 'prompt' : 'pending'
 	}
 	if (statuses.includes('error')) {
-		return 'error'
+		return (isMicrophoneDismissed.value || isCameraDismissed.value) ? 'dismissed' : 'error'
 	}
 	if (statuses.includes('ok')) {
 		return 'ok'
 	}
 	return 'off'
 })
+
+watch(status, (value) => {
+	emit('update:status', value)
+}, { immediate: true })
 
 const promptText = computed(() => {
 	if (isMicrophonePrompt.value && isCameraPrompt.value) {
@@ -78,6 +89,7 @@ const statusMessages = computed(() => {
 			return [promptText.value]
 		case 'pending':
 			return [t('spreed', 'Configuring devices …')]
+		case 'dismissed':
 		case 'error':
 			return errorMessages.value
 		case 'ok':
@@ -131,6 +143,17 @@ function getDeviceStatus(inputId: string | null | undefined, stream: MediaStream
 		return 'off'
 	}
 	return 'pending'
+}
+
+/**
+ * Whether the browser prompt was closed without an answer.
+ * The permission state is not changed then, so access can be requested again.
+ *
+ * @param error stream error
+ * @param permission browser permission state
+ */
+function isPromptDismissed(error: StreamError | null, permission?: PermissionState) {
+	return error?.name === 'NotAllowedError' && permission === 'prompt'
 }
 
 /**
@@ -215,6 +238,8 @@ function getVideoErrorMessage(error: StreamError | null) {
 	justify-content: center;
 	gap: calc(var(--default-grid-baseline) * 2);
 	margin-block: calc(var(--default-grid-baseline) * 4) 0;
+	// Reserve space for two error messages, so the preview keeps its size
+	min-height: 2lh;
 
 	&__indicator {
 		flex-shrink: 0;
@@ -227,7 +252,8 @@ function getVideoErrorMessage(error: StreamError | null) {
 			background-color: var(--color-element-success);
 		}
 
-		&--prompt {
+		&--prompt,
+		&--dismissed {
 			background-color: var(--color-element-warning);
 		}
 

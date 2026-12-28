@@ -593,6 +593,7 @@ export const useDevices = createSharedComposable(function() {
 		devicesEnumerated,
 		audioStreamPending,
 		videoStreamPending,
+		startPermittedStreams,
 		updatePreferences,
 		virtualBackground,
 		registerVideoElement,

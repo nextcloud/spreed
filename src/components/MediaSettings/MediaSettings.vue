@@ -71,15 +71,25 @@
 						<div
 							v-show="!showVideo"
 							class="preview__novideo">
-							<VideoBackground class="background-preview" />
-							<AvatarWrapper
-								:id="userId"
-								:token
-								:name="displayName"
-								:source="actorStore.actorType"
-								:size="AVATAR.SIZE.EXTRA_LARGE"
-								disableMenu
-								disableTooltip />
+							<div v-if="showPromptPlaceholder" class="preview__prompt">
+								<p class="preview__prompt-text">
+									{{ promptPlaceholder }}
+								</p>
+								<NcButton @click="startPermittedStreams">
+									{{ t('spreed', 'Allow access') }}
+								</NcButton>
+							</div>
+							<template v-else>
+								<VideoBackground class="background-preview" />
+								<AvatarWrapper
+									:id="userId"
+									:token
+									:name="displayName"
+									:source="actorStore.actorType"
+									:size="AVATAR.SIZE.EXTRA_LARGE"
+									disableMenu
+									disableTooltip />
+							</template>
 						</div>
 
 						<!-- Audio and video toggles -->
@@ -117,7 +127,7 @@
 							</NcButton>
 						</div>
 					</div>
-					<MediaDevicesStatus />
+					<MediaDevicesStatus @update:status="devicesStatus = $event" />
 				</div>
 				<div class="media-settings__settings">
 					<!-- Tab panels -->
@@ -329,6 +339,7 @@ export default {
 			videoStreamError,
 			virtualBackground,
 			registerVideoElement,
+			startPermittedStreams,
 		} = useDevices()
 
 		const isVirtualBackgroundAvailable = computed(() => virtualBackground.value?.isAvailable())
@@ -367,6 +378,7 @@ export default {
 			subscribeToDevices,
 			unsubscribeFromDevices,
 			registerVideoElement,
+			startPermittedStreams,
 			audioStreamError,
 			videoStreamError,
 			virtualBackground,
@@ -396,6 +408,7 @@ export default {
 			skipBlurVirtualBackground: false,
 			mediaLoading: false,
 			isDeviceCheck: false,
+			devicesStatus: undefined,
 		}
 	},
 
@@ -431,6 +444,14 @@ export default {
 
 		showVideo() {
 			return this.videoPreviewAvailable && this.videoOn
+		},
+
+		showPromptPlaceholder() {
+			return ['prompt', 'dismissed'].includes(this.devicesStatus)
+		},
+
+		promptPlaceholder() {
+			return t('spreed', 'Allow {productName} to use camera and microphone during the call', { productName: OC.theme.productName })
 		},
 
 		audioButtonTitle() {
@@ -998,6 +1019,25 @@ export default {
 		width: 100%;
 		height: 100%;
 		border-radius: var(--border-radius-element);
+	}
+
+	&__prompt {
+		// Out of flow, so the text length does not affect the dialog width
+		position: absolute;
+		inset: 0;
+		display: flex;
+		flex-direction: column;
+		gap: calc(var(--default-grid-baseline) * 4);
+		align-items: center;
+		justify-content: center;
+		padding: calc(var(--default-grid-baseline) * 5);
+	}
+
+	&__prompt-text {
+		color: var(--color-main-background);
+		font-size: 1.5em;
+		line-height: 1.5;
+		text-align: center;
 	}
 }
 
