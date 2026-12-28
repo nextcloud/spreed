@@ -18,6 +18,7 @@ use OCA\Talk\Matrix\Model\HomeserverMapper;
 use OCA\Talk\Matrix\Model\MatrixRoom;
 use OCA\Talk\Room;
 use OCA\Talk\Service\ConversationFolderService;
+use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
@@ -40,15 +41,17 @@ class MediaService {
 		private readonly HomeserverMapper $homeserverMapper,
 		private readonly ClientFactory $clientFactory,
 		private readonly ICrypto $crypto,
+		private readonly ITimeFactory $timeFactory,
 		private readonly LoggerInterface $logger,
 	) {
 	}
 
 	/**
 	 * @param array{key: string, iv: string, sha256: string}|null $keys Keys of an encrypted attachment
+	 * @param ?int $deadline Time at which the download is aborted
 	 * @return File|null Null when the attachment could not be saved
 	 */
-	public function store(Room $room, MatrixRoom $matrixRoom, string $mxc, ?array $keys, string $name): ?File {
+	public function store(Room $room, MatrixRoom $matrixRoom, string $mxc, #[\SensitiveParameter] ?array $keys, string $name, ?int $deadline = null): ?File {
 		try {
 			$account = $this->accountMapper->getById($matrixRoom->getAccountId());
 			if ($account->getStatus() !== Account::STATUS_ACTIVE) {
@@ -59,14 +62,14 @@ class MediaService {
 			$fileName = array_values($this->conversationFolderService->probeFilenames($folder, [$name])[0])[0];
 
 			$homeserver = $this->homeserverMapper->getById($account->getHomeserverId());
-			$response = $this->clientFactory->forHomeserver($homeserver, $this->crypto->decrypt($account->getAccessToken()), AccountService::MEDIA_TIMEOUT)
+			$timeout = $deadline !== null ? max(1, $deadline - $this->timeFactory->getTime()) : AccountService::MEDIA_TIMEOUT;
+			$response = $this->clientFactory->forHomeserver($homeserver, $this->crypto->decrypt($account->getAccessToken()), $timeout, true)
 				->downloadMedia($mxc);
+			$size = $response->getBody()->getSize();
 			$stream = $response->getBody()->detach();
 			if (!is_resource($stream)) {
 				throw new \RuntimeException('Empty response');
 			}
-			$size = $response->getHeaderLine('Content-Length');
-			$size = ctype_digit($size) ? (int)$size : null;
 			if ($keys !== null) {
 				['stream' => $stream, 'size' => $size] = Attachment::decrypt($stream, $keys);
 			}
@@ -82,6 +85,22 @@ class MediaService {
 			$this->logger->warning('Matrix attachment ' . $mxc . ' could not be saved', ['exception' => $e]);
 		}
 		return null;
+	}
+
+	/**
+	 * @param string $mediaKeys From {@see self::encryptKeys()}
+	 * @param ?int $deadline Time at which the download is aborted
+	 * @return File|null Null when the attachment could not be saved
+	 */
+	public function storeWithEncryptedKeys(Room $room, MatrixRoom $matrixRoom, string $mediaKeys, string $name, ?int $deadline): ?File {
+		try {
+			$media = json_decode($this->crypto->decrypt($mediaKeys), true, flags: JSON_THROW_ON_ERROR);
+		} catch (\Exception $e) {
+			$this->logger->warning('Keys of a Matrix attachment could not be decrypted', ['exception' => $e]);
+			return null;
+		}
+		$keys = $media['keys'] !== null ? array_map('base64_decode', $media['keys']) : null;
+		return $this->store($room, $matrixRoom, $media['mxc'], $keys, $name, $deadline);
 	}
 
 	/**

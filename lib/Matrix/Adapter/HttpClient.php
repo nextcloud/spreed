@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\Talk\Matrix\Adapter;
 
+use GuzzleHttp\Psr7\HttpFactory;
 use GuzzleHttp\Psr7\Response;
 use OCP\Http\Client\IClientService;
 use OCP\Http\Client\LocalServerException;
@@ -22,9 +23,13 @@ use Psr\Http\Message\ResponseInterface;
  * bodies are streamed, so media is never held in memory completely.
  */
 class HttpClient implements ClientInterface {
+	/**
+	 * @param bool $buffer Read the response completely into a temporary stream first, so the timeout is for all of it and an incomplete response is an error
+	 */
 	public function __construct(
 		private readonly IClientService $clientService,
 		private readonly int $timeout = 30,
+		private readonly bool $buffer = false,
 	) {
 	}
 
@@ -40,8 +45,13 @@ class HttpClient implements ClientInterface {
 			'timeout' => $this->timeout,
 			'http_errors' => false,
 			'verify' => true,
-			'stream' => true,
 		];
+		$buffer = $this->buffer ? (new HttpFactory())->createStreamFromFile('php://temp', 'w+b') : null;
+		if ($buffer !== null) {
+			$options['sink'] = $buffer;
+		} else {
+			$options['stream'] = true;
+		}
 		$body = $request->getBody();
 		if ($body->getSize() !== 0 || in_array($request->getMethod(), ['POST', 'PUT', 'PATCH'], true)) {
 			$options['body'] = $body;
@@ -63,6 +73,7 @@ class HttpClient implements ClientInterface {
 			throw new NetworkException($request, $e->getMessage(), $e);
 		}
 
-		return new Response($response->getStatusCode(), $response->getHeaders(), $response->getBody());
+		$buffer?->rewind();
+		return new Response($response->getStatusCode(), $response->getHeaders(), $buffer ?? $response->getBody());
 	}
 }

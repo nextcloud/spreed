@@ -373,7 +373,8 @@ class MessageSyncService {
 	/**
 	 * Locations become a location object. Attachments are saved decrypted in the
 	 * attachment folder of the linked user and shared like a file uploaded in
-	 * Talk. Without a file the message has its name instead.
+	 * Talk. Without a file the message has its name instead, until a client
+	 * loads the message, see {@see \OCA\Talk\Matrix\Service\AttachmentLoader}.
 	 *
 	 * @param bool $download Whether to save an attachment now
 	 * @return string|null The system message about the shared object, null for other events

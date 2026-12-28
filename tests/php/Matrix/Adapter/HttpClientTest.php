@@ -62,4 +62,27 @@ class HttpClientTest extends TestCase {
 		self::assertSame(['image/png'], $response->getHeader('Content-Type'));
 		self::assertIsResource($response->getBody()->detach());
 	}
+
+	public function testBuffersDownload(): void {
+		$factory = new HttpFactory();
+		$this->client->expects(self::once())
+			->method('get')
+			->willReturnCallback(function (string $uri, array $options): IResponse {
+				self::assertArrayNotHasKey('stream', $options);
+				$options['sink']->write('png');
+				$response = $this->createMock(IResponse::class);
+				$response->method('getStatusCode')->willReturn(200);
+				$response->method('getHeaders')->willReturn([]);
+				// Would read the whole file into the memory
+				$response->expects(self::never())->method('getBody');
+				return $response;
+			});
+		$clientService = $this->createMock(IClientService::class);
+		$clientService->method('newClient')->willReturn($this->client);
+
+		$response = (new HttpClient($clientService, 10, true))->sendRequest($factory->createRequest('GET', 'https://matrix.example.org/download'));
+
+		self::assertSame(3, $response->getBody()->getSize());
+		self::assertSame('png', stream_get_contents($response->getBody()->detach()));
+	}
 }

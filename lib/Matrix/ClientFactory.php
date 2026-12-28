@@ -29,9 +29,9 @@ class ClientFactory {
 		return new Discovery(new HttpClient($this->clientService, 15), new HttpFactory());
 	}
 
-	public function forHomeserver(Homeserver $homeserver, #[\SensitiveParameter] ?string $accessToken = null, int $timeout = 30): Client {
+	public function forHomeserver(Homeserver $homeserver, #[\SensitiveParameter] ?string $accessToken = null, int $timeout = 30, bool $buffer = false): Client {
 		$factory = new HttpFactory();
-		$transport = new Transport($homeserver->getBaseUrl(), new HttpClient($this->clientService, $timeout), $factory, $factory);
+		$transport = new Transport($homeserver->getBaseUrl(), new HttpClient($this->clientService, $timeout, $buffer), $factory, $factory);
 		return (new Client($transport))->withAccessToken($accessToken);
 	}
 }

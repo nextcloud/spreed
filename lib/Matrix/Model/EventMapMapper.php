@@ -82,6 +82,26 @@ class EventMapMapper extends QBMapper {
 	}
 
 	/**
+	 * Events with an attachment
+	 *
+	 * @param list<int> $commentIds
+	 * @return array<int, EventMap> indexed by comment id
+	 */
+	public function findWithMediaKeys(string $matrixRoomId, array $commentIds): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->getTableName())
+			->where($qb->expr()->in('comment_id', $qb->createNamedParameter($commentIds, IQueryBuilder::PARAM_INT_ARRAY)))
+			->andWhere($qb->expr()->eq('matrix_room_id', $qb->createNamedParameter($matrixRoomId)))
+			->andWhere($qb->expr()->isNotNull('media_keys'));
+		$eventMaps = [];
+		foreach ($this->findEntities($qb) as $eventMap) {
+			$eventMaps[(int)$eventMap->getCommentId()] = $eventMap;
+		}
+		return $eventMaps;
+	}
+
+	/**
 	 * Whether another event of the sender in the room was decrypted with the
 	 * same Megolm message index, which means it is a replay of that event.
 	 * Other users may have shared a copy of the session from their own devices,
