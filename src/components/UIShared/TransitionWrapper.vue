@@ -60,12 +60,12 @@ export default {
 }
 
 @mixin fade-rules {
-	&-enter,
+	&-enter-from,
 	&-leave-to {
 		opacity: 0;
 	}
 	&-enter-to,
-	&-leave {
+	&-leave-from {
 		opacity: 1;
 	}
 	&-enter-active,
@@ -76,13 +76,13 @@ export default {
 }
 
 @mixin radial-reveal-rules {
-	&-enter,
+	&-enter-from,
 	&-leave-to {
 		transform: scale(0);
 		opacity: 0;
 	}
 	&-enter-to,
-	&-leave {
+	&-leave-from {
 		transform: scale(1);
 		opacity: 1;
 	}
@@ -95,13 +95,13 @@ export default {
 }
 
 @mixin slide-up-rules {
-	&-enter,
+	&-enter-from,
 	&-leave-to {
 		transform: translateY(-50%);
 		opacity: 0;
 	}
 	&-enter-to,
-	&-leave {
+	&-leave-from {
 		transform: translateY(0);
 		opacity: 1;
 	}
@@ -115,13 +115,13 @@ export default {
 
 // TODO manipulate with transform: scaleX() instead of width
 @mixin slide-right-rules {
-	&-enter,
+	&-enter-from,
 	&-leave-to {
 		min-width: 0 !important;
 		max-width: 0 !important;
 	}
 	&-enter-to,
-	&-leave {
+	&-leave-from {
 		min-width: 300px;
 		max-width: 500px;
 	}
@@ -133,13 +133,13 @@ export default {
 }
 
 @mixin slide-down-rules {
-	&-enter,
+	&-enter-from,
 	&-leave-to {
 		transform: translateY(50%);
 		opacity: 0;
 	}
 	&-enter-to,
-	&-leave {
+	&-leave-from {
 		transform: translateY(0);
 		opacity: 1;
 	}
@@ -153,12 +153,12 @@ export default {
 }
 
 @mixin zoom-rules {
-	&-enter,
+	&-enter-from,
 	&-leave-to {
 		transform: scale(0);
 	}
 	&-enter-to,
-	&-leave {
+	&-leave-from {
 		transform: scale(1);
 	}
 	&-enter-active,
