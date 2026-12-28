@@ -377,7 +377,11 @@ class SendService {
 		}
 		if ($matrixRoom->getEncrypted()) {
 			// The homeserver gets neither the content, the type nor the name of the file
-			$encrypted = Attachment::encrypt($stream);
+			try {
+				$encrypted = Attachment::encrypt($stream);
+			} catch (CryptoException $e) {
+				throw new SendException('encrypted', Http::STATUS_BAD_REQUEST, $e);
+			}
 			$upload = new Stream($encrypted['stream'], ['size' => $encrypted['size']]);
 			$contentUri = $this->send($account, fn (Client $client): string => $client->uploadMedia($upload, 'application/octet-stream', ''), AccountService::MEDIA_TIMEOUT);
 		} else {

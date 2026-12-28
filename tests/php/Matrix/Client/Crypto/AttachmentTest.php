@@ -71,6 +71,30 @@ class AttachmentTest extends TestCase {
 		Attachment::decrypt(self::stream($ciphertext), Attachment::getKeys($encrypted['file']));
 	}
 
+	public function testFullTemporaryFolder(): void {
+		$input = self::stream('secret');
+		$fullStream = new class() {
+			/** @var resource */
+			public $context;
+
+			public function stream_open(string $path, string $mode, int $options, ?string &$openedPath): bool {
+				return true;
+			}
+
+			public function stream_write(string $data): int {
+				return strlen($data) - 1;
+			}
+		};
+		stream_wrapper_unregister('php');
+		stream_wrapper_register('php', $fullStream::class);
+		try {
+			$this->expectException(CryptoException::class);
+			Attachment::encrypt($input);
+		} finally {
+			stream_wrapper_restore('php');
+		}
+	}
+
 	public static function dataInvalidFiles(): array {
 		$valid = ['v' => 'v2', 'key' => ['alg' => 'A256CTR', 'k' => Base64::encodeUrl(str_repeat('k', 32))], 'iv' => Base64::encode(str_repeat('i', 16)), 'hashes' => ['sha256' => Base64::encode(str_repeat('h', 32))]];
 		return [
