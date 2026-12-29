@@ -12,7 +12,10 @@
 		"lib": ["ESNext", "DOM", "DOM.Iterable"],
 		"types": [],
 	},
-	"vueCompilerOptions": {
-		"htmlAttributes": [],
-	}
+	"contentMappers": [
+		{
+			"package": "@vue/content-mapper",
+			"extensions": [".vue"],
+		},
+	],
 }

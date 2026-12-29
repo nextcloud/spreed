@@ -25,6 +25,18 @@ export default [
 	},
 
 	{
+		name: 'talk/tsgo',
+		files: ['**/*.ts'],
+		languageOptions: {
+			parserOptions: {
+				projectService: {
+					EXPERIMENTAL_backend: 'tsgo',
+				},
+			},
+		},
+	},
+
+	{
 		name: 'talk/config',
 		languageOptions: {
 			globals: {

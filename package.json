@@ -20,7 +20,7 @@
     "stylelint:fix": "stylelint \"src/**/*.scss\" \"src/**/*.vue\" --fix",
     "test": "LANG=C vitest",
     "test:coverage": "LANG=C vitest run --coverage",
-    "ts:check": "vue-tsc --noEmit",
+    "ts:check": "tsc --runExternalCode --noEmit",
     "ts:generate": "npx openapi-typescript -t",
     "ts:generate-core-types": "./src/types/generate-core-types.sh",
     "watch": "rspack build --env development --watch"
