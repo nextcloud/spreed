@@ -106,6 +106,7 @@
     "@total-typescript/ts-reset": "^0.6.1",
     "@vitejs/plugin-vue": "^6.1.1",
     "@vitest/coverage-v8": "^5.1.2",
+    "@vue/content-mapper": "^4.0.0-alpha.20",
     "@vue/test-utils": "^2.5.1",
     "@vue/tsconfig": "^0.9.1",
     "css-loader": "^7.1.5",
