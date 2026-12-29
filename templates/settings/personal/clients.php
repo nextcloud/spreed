@@ -14,6 +14,10 @@
 	<p class="settings-hint"><?php p($l->t('Join conversations at any time, anywhere, on any device.')); ?></p>
 
 	<div class="clientslinks">
+		<a href="<?php p($_['clients']['desktop']); ?>" rel="noreferrer" target="_blank">
+			<img src="<?php print_unescaped(image_path('core', 'desktopapp.svg')); ?>"
+				 alt="<?php p($l->t('Desktop app'));?>" />
+		</a>
 		<a href="<?php p($_['clients']['android']); ?>" rel="noreferrer" target="_blank">
 			<img src="<?php print_unescaped(image_path('core', 'googleplay.png')); ?>"
 				 alt="<?php p($l->t('Android app'));?>" />

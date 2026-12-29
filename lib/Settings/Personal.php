@@ -58,6 +58,7 @@ class Personal implements ISettings {
 	 */
 	private function getClientLinks(): array {
 		$clients = [
+			'desktop' => $this->config->getSystemValue('talk_customclient_desktop', 'https://nextcloud.com/download'),
 			'android' => $this->config->getSystemValue('talk_customclient_android', 'https://play.google.com/store/apps/details?id=com.nextcloud.talk2'),
 			'ios' => $this->config->getSystemValue('talk_customclient_ios', 'https://geo.itunes.apple.com/us/app/nextcloud-talk/id1296825574')
 		];
