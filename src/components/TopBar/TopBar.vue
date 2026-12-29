@@ -96,11 +96,6 @@
 			<div class="top-bar__controls">
 				<TasksCounter v-if="conversation.type === CONVERSATION.TYPE.NOTE_TO_SELF" />
 
-				<!-- Call time -->
-				<CallTime
-					v-if="isInCall"
-					:start="conversation.callStartTime" />
-
 				<!-- Participants counter -->
 				<NcButton
 					v-if="isInCall && isModeratorOrUser"
@@ -109,22 +104,23 @@
 					class="top-bar__participants-button"
 					variant="tertiary"
 					@click="openSidebar('participants')">
-					<template #icon>
+					<span class="top-bar__participants-counters">
+						<Transition name="raised-hands">
+							<RaisedHandsCounter v-if="raisedHandsCount" :count="raisedHandsCount" />
+						</Transition>
 						<IconAccountMultiplePlusOutline v-if="canExtendOneToOneConversation" :size="20" />
 						<IconAccountMultipleOutline v-else :size="20" />
-						<NcCounterBubble
-							v-if="raisedHandsCount > 0"
-							class="top-bar__raised-hands-badge"
-							:count="raisedHandsCount"
-							aria-hidden="true" />
-					</template>
-					<template v-if="!canExtendOneToOneConversation" #default>
 						{{ participantsInCall }}
-					</template>
+					</span>
 				</NcButton>
 				<ExtendOneToOneDialog
 					v-else-if="!isSidebar && canExtendOneToOneConversation"
 					:token />
+
+				<!-- Call time -->
+				<CallTime
+					v-if="isInCall"
+					:start="conversation.callStartTime" />
 
 				<!-- Classified conversation indicator (non-interactive) -->
 				<span
@@ -180,7 +176,6 @@ import { n, t } from '@nextcloud/l10n'
 import { useIsMobile, useIsSmallMobile } from '@nextcloud/vue/composables/useIsMobile'
 import { usernameToColor } from '@nextcloud/vue/functions/usernameToColor'
 import NcButton from '@nextcloud/vue/components/NcButton'
-import NcCounterBubble from '@nextcloud/vue/components/NcCounterBubble'
 import NcPopover from '@nextcloud/vue/components/NcPopover'
 import NcRichText from '@nextcloud/vue/components/NcRichText'
 import IconAccountMultipleOutline from 'vue-material-design-icons/AccountMultipleOutline.vue'
@@ -197,6 +192,7 @@ import ExtendOneToOneDialog from '../ExtendOneToOneDialog.vue'
 import ThreadHeader from '../RightSidebar/Threads/ThreadHeader.vue'
 import CallButton from './CallButton.vue'
 import CallTime from './CallTime.vue'
+import RaisedHandsCounter from './RaisedHandsCounter.vue'
 import TasksCounter from './TasksCounter.vue'
 import TopBarMenu from './TopBarMenu.vue'
 import { useGetThreadId } from '../../composables/useGetThreadId.ts'
@@ -226,7 +222,7 @@ export default {
 		ConversationIcon,
 		ExtendOneToOneDialog,
 		NcButton,
-		NcCounterBubble,
+		RaisedHandsCounter,
 		NcPopover,
 		NcRichText,
 		TopBarMenu,
@@ -345,6 +341,10 @@ export default {
 		},
 
 		participantsInCall() {
+			if (this.canExtendOneToOneConversation) {
+				return ''
+			}
+
 			return this.$store.getters.participantsInCall(this.token) || ''
 		},
 
@@ -538,25 +538,36 @@ export default {
 	}
 }
 
-.top-bar__participants-button :deep(.button-vue__icon) {
-	position: relative;
-}
-
-// Heavier selector than .counter-bubble__counter[data-v] from the library
-.top-bar__participants-button .top-bar__raised-hands-badge {
-	--counter-bubble-height: 16px;
-	position: absolute;
-	inset-block-start: 0;
-	inset-inline-end: 0;
-	padding-inline: var(--default-grid-baseline);
-	font-size: var(--font-size-small);
-	background-color: var(--color-element-warning);
-	color: var(--color-warning);
-}
-
-.top-bar__participants-button {
+// Nested to override the padding of NcButton
+.top-bar .top-bar__participants-button {
 	// Align characters width for any font
 	font-variant-numeric: tabular-nums;
+	// Never cut off the numbers on narrow screens
+	flex-shrink: 0;
+	// Keep the button square when it only has an icon
+	padding-inline: calc(var(--default-grid-baseline) / 2);
+}
+
+.top-bar__participants-counters {
+	display: flex;
+	align-items: center;
+	gap: calc(2 * var(--default-grid-baseline));
+}
+
+.raised-hands-enter-active,
+.raised-hands-leave-active {
+	transition: var(--animation-slow) cubic-bezier(0.23, 1, 0.32, 1);
+	transition-property: transform, opacity;
+}
+
+.raised-hands-enter-from,
+.raised-hands-leave-to {
+	opacity: 0;
+	transform: translateX(calc(3 * var(--default-grid-baseline)));
+
+	&:dir(rtl) {
+		transform: translateX(calc(-3 * var(--default-grid-baseline)));
+	}
 }
 
 .top-bar__classified {
