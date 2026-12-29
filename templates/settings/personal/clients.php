@@ -9,7 +9,7 @@
 ?>
 
 <div id="clients-talk" class="section clientsbox">
-	<h2><?php p($l->t('%s Talk on your mobile devices', [$theme->getName()]));?></h2>
+	<h2><?php p($l->t('%s Talk on your mobile and desktop devices', [$theme->getName()]));?></h2>
 
 	<p class="settings-hint"><?php p($l->t('Join conversations at any time, anywhere, on any device.')); ?></p>
 
