@@ -1814,6 +1814,7 @@ OC.L10N.register(
     "Show scheduled messages" : "Zobraziť naplánované správy",
     "Cancel editing" : "Zrušiť úpravy",
     "Schedule message" : "Naplánovať správu",
+    "{user} is out of office: {startDate} - {endDate}" : "Používateľ {user} je mimo kancelárie: {startDate} – {endDate}",
     "{user} is out of office and might not respond." : "{user} je mimo kancelárie a nemusí odpovedať.",
     "Absence period: {startDate} - {endDate}" : "Obdobie absencie: {startDate} - {endDate}",
     "Replacement:" : "Zastupujúca osoba:",

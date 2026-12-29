@@ -1814,6 +1814,7 @@ OC.L10N.register(
     "Show scheduled messages" : "Geplante Nachrichten ansehen",
     "Cancel editing" : "Bearbeitung abbrechen",
     "Schedule message" : "Nachricht planen",
+    "{user} is out of office: {startDate} - {endDate}" : "{user} ist nicht im Büro: {startDate} - {endDate}",
     "{user} is out of office and might not respond." : "{user} ist nicht im Büro und antwortet möglicherweise nicht.",
     "Absence period: {startDate} - {endDate}" : "Abwesenheitszeitraum: {startDate} - {endDate}",
     "Replacement:" : "Ersatz:",

@@ -1814,6 +1814,7 @@ OC.L10N.register(
     "Show scheduled messages" : "Show scheduled messages",
     "Cancel editing" : "Cancel editing",
     "Schedule message" : "Schedule message",
+    "{user} is out of office: {startDate} - {endDate}" : "{user} is out of office: {startDate} - {endDate}",
     "{user} is out of office and might not respond." : "{user} is out of office and might not respond.",
     "Absence period: {startDate} - {endDate}" : "Absence period: {startDate} - {endDate}",
     "Replacement:" : "Replacement:",
