@@ -1814,6 +1814,7 @@ OC.L10N.register(
     "Show scheduled messages" : "Näita ajastatud sõnumeid",
     "Cancel editing" : "Katkesta muutmine",
     "Schedule message" : "Ajasta sõnum",
+    "{user} is out of office: {startDate} - {endDate}" : "{user} on ära ajavahemikus {startDate} - {endDate}",
     "{user} is out of office and might not respond." : "{user} pole kohal ja ei pruugi vastata.",
     "Absence period: {startDate} - {endDate}" : "Äraoleku ajavahemik: {startDate} - {endDate}",
     "Replacement:" : "Asendus:",
