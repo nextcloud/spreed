@@ -1814,6 +1814,7 @@ OC.L10N.register(
     "Show scheduled messages" : "Vis planlagte beskeder",
     "Cancel editing" : "Annuller redigering",
     "Schedule message" : "Planlæg besked",
+    "{user} is out of office: {startDate} - {endDate}" : "{user} er ikke på kontoret: {startDate} - {endDate}",
     "{user} is out of office and might not respond." : "{user} er ikke på kontoret og svarer måske ikke.",
     "Absence period: {startDate} - {endDate}" : "Fraværsperiode: {startDate} - {endDate}",
     "Replacement:" : "Stedfortræder:",

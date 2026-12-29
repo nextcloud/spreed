@@ -1814,6 +1814,7 @@ OC.L10N.register(
     "Show scheduled messages" : "Erakutsi programatutako mezuak",
     "Cancel editing" : "Utzi editatzeari",
     "Schedule message" : "Programatu mezua",
+    "{user} is out of office: {startDate} - {endDate}" : "{user} bulegotik kanpo dago: {startDate} - {endDate}",
     "{user} is out of office and might not respond." : "{user} bulegotik kanpo dago eta baliteke ez erantzutea.",
     "Absence period: {startDate} - {endDate}" : "Absentzia-aldia: {startDate} - {endDate}",
     "Replacement:" : "Ordezkoa:",
