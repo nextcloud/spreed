@@ -1814,6 +1814,7 @@ OC.L10N.register(
     "Show scheduled messages" : "แสดงข้อความที่ตั้งเวลาไว้",
     "Cancel editing" : "ยกเลิกการแก้ไข",
     "Schedule message" : "ตั้งเวลาส่งข้อความ",
+    "{user} is out of office: {startDate} - {endDate}" : "{user} ไม่อยู่ที่ทำงาน: {startDate} - {endDate}",
     "{user} is out of office and might not respond." : "{user} ไม่อยู่ที่ทำงานและอาจไม่ตอบกลับ",
     "Absence period: {startDate} - {endDate}" : "ช่วงเวลาที่ไม่อยู่: {startDate} - {endDate}",
     "Replacement:" : "ผู้ปฏิบัติหน้าที่แทน:",

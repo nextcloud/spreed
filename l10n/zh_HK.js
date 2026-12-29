@@ -1814,6 +1814,7 @@ OC.L10N.register(
     "Show scheduled messages" : "顯示已安排傳送的訊息",
     "Cancel editing" : "取消編輯",
     "Schedule message" : "預先安排訊息",
+    "{user} is out of office: {startDate} - {endDate}" : "{user} 不在辦公室：{startDate} - {endDate}",
     "{user} is out of office and might not respond." : "{user} 不在辦公室，可能不會回覆。",
     "Absence period: {startDate} - {endDate}" : "缺席期間：{startDate} - {endDate}",
     "Replacement:" : "取代︰",
