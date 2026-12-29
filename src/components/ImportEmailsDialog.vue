@@ -45,7 +45,7 @@ const importListDescription = t('spreed', 'Content format is comma-separated val
 	sample1: '<samp>"name","email"</samp>',
 	sample2: '<samp>"email"</samp>',
 	sample3: '<samp>"John Doe","john@example.tld"</samp>',
-}, undefined, {
+}, {
 	escape: false,
 	sanitize: true,
 })
