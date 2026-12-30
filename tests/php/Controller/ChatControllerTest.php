@@ -1636,6 +1636,33 @@ class ChatControllerTest extends TestCase {
 		$this->assertSame($status, $response->getStatus());
 	}
 
+	public function testPostAttachmentLargerThanTheTeamFolderSpace(): void {
+		$participant = $this->createMock(Participant::class);
+		$participant->method('getAttendee')->willReturn(Attendee::fromRow([
+			'actor_type' => Attendee::ACTOR_USERS,
+			'actor_id' => $this->userId,
+			'participant_type' => Participant::USER,
+		]));
+		$this->recreateChatController();
+		$this->controller->setRoom($this->room);
+		$this->controller->setParticipant($participant);
+		$this->guestUploadService->method('hasOwnStorage')->willReturn(true);
+		$this->talkConfig->method('isConversationSubfoldersEnabled')->willReturn(true);
+
+		$draftFolder = $this->createMock(Folder::class);
+		$draftFolder->method('getId')->willReturn(23);
+		$file = $this->createMock(File::class);
+		$file->method('getType')->willReturn(FileInfo::TYPE_FILE);
+		$file->method('getParent')->willReturn($draftFolder);
+		$this->conversationFolderService->method('getOrCreateDraftFolderInHome')->willReturn($draftFolder);
+		$this->conversationFolderService->method('getFileNode')->willReturn($file);
+		$this->conversationFolderService->method('finalizeUploadedFile')->willThrowException(new NotEnoughSpaceException());
+		$this->chatManager->expects($this->never())->method('addSystemMessage');
+
+		$response = $this->controller->postAttachmentToRoom('Talk/Room-token/Draft/uuid', 'ref', '', 'a.jpg');
+		$this->assertSame(Http::STATUS_INSUFFICIENT_STORAGE, $response->getStatus());
+	}
+
 	public static function dataPostAttachmentWithoutStorageWhenCleanupFails(): array {
 		return [
 			'cleaned up by a parallel upload' => [new NotFoundException(), false],
