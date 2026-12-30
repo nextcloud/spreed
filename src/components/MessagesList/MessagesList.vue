@@ -341,6 +341,13 @@ export default {
 			}
 		},
 
+		isChatActive(active) {
+			// Pending read marker would be lost, if the page is closed
+			if (!active) {
+				this.$store.dispatch('flushLastReadMessage')
+			}
+		},
+
 		async showScheduledMessages(newValue) {
 			if (newValue) {
 				// Show loading placeholder while fetching for the first time
