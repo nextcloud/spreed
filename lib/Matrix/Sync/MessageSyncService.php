@@ -433,6 +433,11 @@ class MessageSyncService {
 			// Only the sender can edit their messages
 			return null;
 		}
+		if ($event->megolmSession === null && $target->isEncrypted()) {
+			// The homeserver could forge it in the name of the sender
+			$this->logger->warning('Matrix event ' . $event->eventId . ' is an unencrypted edit of an encrypted message and was ignored');
+			return null;
+		}
 
 		$comment = $this->getComment($target);
 		if ($comment === null || !in_array($comment->getVerb(), [ChatManager::VERB_MESSAGE, ChatManager::VERB_OBJECT_SHARED], true)) {

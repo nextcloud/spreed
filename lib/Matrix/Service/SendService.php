@@ -618,7 +618,8 @@ class SendService {
 		$eventMap = new EventMap();
 		$eventMap->setMatrixRoomId((string)$matrixRoom->getId());
 		$eventMap->setEventId($eventId);
-		$eventMap->setEventType($type);
+		// Redactions are never encrypted
+		$eventMap->setEventType($matrixRoom->getEncrypted() && $type !== 'm.room.redaction' ? 'm.room.encrypted' : $type);
 		$eventMap->setSender($account->getMxid());
 		return $this->eventMapMapper->insertIfNew($eventMap) ? $eventMap : null;
 	}

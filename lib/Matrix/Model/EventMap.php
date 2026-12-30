@@ -76,4 +76,11 @@ class EventMap extends SnowflakeAwareEntity {
 		$this->addType('mediaKeys', Types::TEXT);
 		$this->addType('originServerTs', Types::BIGINT);
 	}
+
+	/**
+	 * Whether the event was sent encrypted, events sent from Talk have no Megolm session here
+	 */
+	public function isEncrypted(): bool {
+		return $this->megolmSession !== null || $this->eventType === 'm.room.encrypted';
+	}
 }

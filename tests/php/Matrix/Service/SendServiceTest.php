@@ -366,7 +366,7 @@ class SendServiceTest extends TestCase {
 		self::assertSame('not_membership=leave', $this->requests[0]->getUri()->getQuery());
 		self::assertSame('/_matrix/client/v3/rooms/%21room%3Aexample.org/send/m.room.encrypted/nctransaction', $this->requests[1]->getUri()->getPath());
 		self::assertSame(['algorithm' => 'm.megolm.v1.aes-sha2', 'ciphertext' => 'secret'], $this->requestBody(1));
-		self::assertSame('m.room.message', $this->eventMaps['$sent']->getEventType());
+		self::assertTrue($this->eventMaps['$sent']->isEncrypted(), 'Unencrypted edits of it are ignored');
 	}
 
 	public function testMessageToEncryptedRoomUsesStoredMembers(): void {
