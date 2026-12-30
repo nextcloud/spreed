@@ -71,14 +71,20 @@
 						<div
 							v-show="!showVideo"
 							class="preview__novideo">
-							<div v-if="showPromptPlaceholder" class="preview__prompt">
-								<p class="preview__prompt-text">
-									{{ promptPlaceholder }}
-								</p>
-								<NcButton @click="startPermittedStreams">
-									{{ t('spreed', 'Allow access') }}
-								</NcButton>
-							</div>
+							<NcEmptyContent
+								v-if="showPromptPlaceholder"
+								class="preview__prompt"
+								:name="promptPlaceholder">
+								<template #icon>
+									<IconVideoOutline />
+									<IconMicrophoneOutline />
+								</template>
+								<template #action>
+									<NcButton @click="startPermittedStreams">
+										{{ t('spreed', 'Allow access') }}
+									</NcButton>
+								</template>
+							</NcEmptyContent>
 							<template v-else>
 								<VideoBackground class="background-preview" />
 								<AvatarWrapper
@@ -233,14 +239,17 @@ import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
+import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcModal from '@nextcloud/vue/components/NcModal'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import IconCogOutline from 'vue-material-design-icons/CogOutline.vue'
+import IconMicrophoneOutline from 'vue-material-design-icons/MicrophoneOutline.vue'
 import IconReflectHorizontal from 'vue-material-design-icons/ReflectHorizontal.vue'
 import IconTune from 'vue-material-design-icons/Tune.vue'
 import IconVideo from 'vue-material-design-icons/Video.vue' // Filled for better indication
 import IconVideoOffOutline from 'vue-material-design-icons/VideoOffOutline.vue'
+import IconVideoOutline from 'vue-material-design-icons/VideoOutline.vue'
 import AvatarWrapper from '../AvatarWrapper/AvatarWrapper.vue'
 import VideoBackground from '../CallView/shared/VideoBackground.vue'
 import SetGuestUsername from '../SetGuestUsername.vue'
@@ -289,6 +298,7 @@ export default {
 		NcActions,
 		NcButton,
 		NcCheckboxRadioSwitch,
+		NcEmptyContent,
 		NcIconSvgWrapper,
 		NcModal,
 		NcNoteCard,
@@ -298,10 +308,12 @@ export default {
 		VolumeIndicator,
 		SetGuestUsername,
 		// Icons
+		IconMicrophoneOutline,
 		IconReflectHorizontal,
 		IconTune,
 		IconVideo,
 		IconVideoOffOutline,
+		IconVideoOutline,
 	},
 
 	props: {
@@ -1024,25 +1036,24 @@ export default {
 		width: 100%;
 		height: 100%;
 		border-radius: var(--border-radius-element);
+		container-type: size;
 	}
 
-	&__prompt {
+	&__novideo > &__prompt {
 		// Out of flow, so the text length does not affect the dialog width
 		position: absolute;
 		inset: 0;
-		display: flex;
-		flex-direction: column;
-		gap: calc(var(--default-grid-baseline) * 4);
-		align-items: center;
-		justify-content: center;
-		padding: calc(var(--default-grid-baseline) * 5);
-	}
-
-	&__prompt-text {
+		// Override NcEmptyContent margins for modals
+		margin: 0 !important;
+		padding-inline: calc(var(--default-grid-baseline) * 3);
 		color: var(--color-main-background);
-		font-size: 1.5em;
-		line-height: 1.5;
-		text-align: center;
+
+		// Not enough space for icons above the text and the button
+		@container (max-height: 240px) {
+			:deep(.empty-content__icon) {
+				display: none;
+			}
+		}
 	}
 }
 
