@@ -494,14 +494,14 @@ class RoomSyncServiceTest extends TestCase {
 		]), false);
 	}
 
-	private static function inviteBatch(): SyncBatch {
+	private static function inviteBatch(array $left = []): SyncBatch {
 		return SyncBatch::fromArray([
 			'next_batch' => 'next',
 			'rooms' => ['invite' => ['!room:example.org' => ['invite_state' => ['events' => [
 				['type' => 'm.room.name', 'state_key' => '', 'sender' => '@bob:example.org', 'content' => ['name' => 'Team']],
 				['type' => 'm.room.member', 'state_key' => '@bob:example.org', 'sender' => '@bob:example.org', 'content' => ['membership' => 'join', 'displayname' => 'Bob']],
 				['type' => 'm.room.member', 'state_key' => '@alice:example.org', 'sender' => '@bob:example.org', 'content' => ['membership' => 'invite']],
-			]]]]],
+			]]]], 'leave' => array_fill_keys($left, [])],
 		]);
 	}
 
@@ -526,6 +526,46 @@ class RoomSyncServiceTest extends TestCase {
 		self::assertSame(['rooms' => 0, 'messages' => 0, 'failed' => 0], $this->service->process($this->account(), $this->client, self::inviteBatch(), false));
 		self::assertSame('invite', $this->insertedMembers['@alice:example.org']->getMembership());
 		self::assertSame('7', $this->insertedMembers['@alice:example.org']->getAccountId());
+	}
+
+	public function testInviteAfterRemovalInTheSameSync(): void {
+		$removed = $this->matrixRoom();
+		$current = $removed;
+		$members = ['@alice:example.org' => $this->member('@alice:example.org', 'join', '7')];
+		$this->manager->method('getRoomById')->with(23)->willReturn($this->room);
+		$this->roomMapper->method('getByMatrixRoomId')->willReturnCallback(static function () use (&$current): MatrixRoom {
+			return $current ?? throw new DoesNotExistException('');
+		});
+		$this->memberMapper->method('getForRoom')->willReturnCallback(static function () use (&$members): array {
+			return $members;
+		});
+		$this->memberMapper->expects(self::once())
+			->method('deleteForRoom')
+			->with('100')
+			->willReturnCallback(static function () use (&$members): void {
+				$members = [];
+			});
+		$this->roomMapper->expects(self::once())
+			->method('delete')
+			->with($removed)
+			->willReturnCallback(static function (MatrixRoom $matrixRoom) use (&$current): MatrixRoom {
+				$current = null;
+				return $matrixRoom;
+			});
+		$this->roomMapper->expects(self::once())
+			->method('insert')
+			->willReturnCallback(static function (MatrixRoom $matrixRoom) use (&$current): MatrixRoom {
+				$current = MatrixRoom::fromRow(['id' => '101', 'account_id' => '7', 'room_id' => 0, 'matrix_room_id' => $matrixRoom->getMatrixRoomId()]);
+				return $current;
+			});
+		$this->roomService->expects(self::once())->method('deleteRoom')->with($this->room);
+		$this->notificationManager->expects(self::once())->method('notify')->with($this->notification);
+
+		$stats = $this->service->process($this->account(), $this->client, self::inviteBatch(['!room:example.org']), false);
+
+		self::assertSame(['rooms' => 0, 'messages' => 0, 'failed' => 0], $stats);
+		self::assertSame('101', (string)$current?->getId(), 'The invitation is kept');
+		self::assertSame('invite', $this->insertedMembers['@alice:example.org']->getMembership());
 	}
 
 	public function testRepeatedInviteIsNotNotified(): void {
