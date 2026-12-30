@@ -619,7 +619,8 @@ class SignalingController extends OCSController {
 			}
 
 			$room = $this->manager->getRoomForSession($this->userId, $sessionId);
-			$participant = $this->participantService->getParticipantBySession($room, $sessionId); // FIXME this causes another query
+			$participant = $this->participantService->getLoadedParticipantBySession($room, $sessionId)
+				?? $this->participantService->getParticipantBySession($room, $sessionId);
 
 			$pingTimestamp = $this->timeFactory->getTime();
 			if ($participant->getSession() instanceof Session) {

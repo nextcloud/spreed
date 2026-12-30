@@ -334,7 +334,8 @@ class InjectionMiddleware extends Middleware {
 			$participant = null;
 			if ($sessionId !== null) {
 				try {
-					$participant = $this->participantService->getParticipantBySession($room, $sessionId);
+					$participant = $this->participantService->getLoadedParticipantBySession($room, $sessionId)
+						?? $this->participantService->getParticipantBySession($room, $sessionId);
 					$controller->setParticipant($participant);
 				} catch (ParticipantNotFoundException) {
 					// ignore and fall back in case a concurrent request might have
@@ -460,10 +461,17 @@ class InjectionMiddleware extends Middleware {
 	 * @throws LobbyException
 	 */
 	protected function checkLobbyState(AEnvironmentAwareOCSController $controller): void {
-		try {
-			$this->getLoggedInOrGuest($controller, true);
-			return;
-		} catch (NotAModeratorException|ParticipantNotFoundException) {
+		if ($controller->getParticipant() instanceof Participant) {
+			// Already loaded, and checked for bans, because of another attribute
+			if ($controller->getParticipant()->hasModeratorPermissions()) {
+				return;
+			}
+		} else {
+			try {
+				$this->getLoggedInOrGuest($controller, true);
+				return;
+			} catch (NotAModeratorException|ParticipantNotFoundException) {
+			}
 		}
 
 		$participant = $controller->getParticipant();
