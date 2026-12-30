@@ -127,7 +127,12 @@
 							</NcButton>
 						</div>
 					</div>
-					<MediaDevicesStatus @update:status="devicesStatus = $event" />
+					<MediaDevicesStatus @update:status="devicesStatus = $event">
+						<!-- The placeholder with the same button is covered by the video -->
+						<NcButton v-if="showVideo && devicesStatus === 'dismissed'" @click="startPermittedStreams">
+							{{ t('spreed', 'Allow access') }}
+						</NcButton>
+					</MediaDevicesStatus>
 				</div>
 				<div class="media-settings__settings">
 					<!-- Tab panels -->

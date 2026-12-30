@@ -190,21 +190,22 @@ function getVideoErrorMessage(error: StreamError | null) {
 </script>
 
 <template>
-	<p
-		class="media-devices-status"
-		role="status">
-		<span
-			class="media-devices-status__indicator"
-			:class="`media-devices-status__indicator--${status}`" />
-		<span>
+	<div class="media-devices-status">
+		<p class="media-devices-status__text" role="status">
 			<span
-				v-for="message in statusMessages"
-				:key="message"
-				class="media-devices-status__message">
-				{{ message }}
+				class="media-devices-status__indicator"
+				:class="`media-devices-status__indicator--${status}`" />
+			<span>
+				<span
+					v-for="message in statusMessages"
+					:key="message"
+					class="media-devices-status__message">
+					{{ message }}
+				</span>
 			</span>
-		</span>
-	</p>
+		</p>
+		<slot />
+	</div>
 </template>
 
 <style lang="scss" scoped>
@@ -216,6 +217,12 @@ function getVideoErrorMessage(error: StreamError | null) {
 	margin-block: calc(var(--default-grid-baseline) * 4) 0;
 	// Reserve space for two error messages, so the preview keeps its size
 	min-height: 2lh;
+
+	&__text {
+		display: flex;
+		align-items: center;
+		gap: calc(var(--default-grid-baseline) * 2);
+	}
 
 	&__indicator {
 		flex-shrink: 0;
