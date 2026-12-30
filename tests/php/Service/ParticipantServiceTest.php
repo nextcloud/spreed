@@ -10,6 +10,7 @@ namespace OCA\Talk\Tests\php\Service;
 
 use OCA\Talk\Config;
 use OCA\Talk\Federation\BackendNotifier;
+use OCA\Talk\Manager;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Model\AttendeeMapper;
 use OCA\Talk\Model\Session;
@@ -22,6 +23,7 @@ use OCA\Talk\Service\SessionService;
 use OCA\Talk\Service\SIPDialOutService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\EventDispatcher\IEventDispatcher;
 use OCP\Federation\ICloudIdManager;
 use OCP\ICacheFactory;
@@ -31,6 +33,7 @@ use OCP\IUserManager;
 use OCP\Log\Audit\CriticalActionPerformedEvent;
 use OCP\Security\ISecureRandom;
 use OCP\UserStatus\IManager;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
@@ -129,27 +132,66 @@ class ParticipantServiceTest extends TestCase {
 		self::assertCount(1, $participants);
 	}
 
-	public function testLastCommonReadChatMessageIncludesMatrixUsers(): void {
-		$attendees = [];
-		foreach ([[Attendee::ACTOR_USERS, 'test', 50], [Attendee::ACTOR_MATRIX, '@bob:example.org', 30], [Attendee::ACTOR_GUESTS, 'guest', 10]] as [$actorType, $actorId, $lastRead]) {
-			$attendee = new Attendee();
-			$attendee->setActorType($actorType);
-			$attendee->setActorId($actorId);
-			$attendee->setRoomId(123456789);
-			$attendee->setLastReadMessage($lastRead);
-			$attendees[] = $this->attendeeMapper->insert($attendee);
-		}
+	public static function dataLastCommonReadChatMessage(): array {
+		return [
+			'nobody' => [[], 0],
+			'only a guest' => [[[Attendee::ACTOR_GUESTS, 'guest', 10, Participant::PRIVACY_PUBLIC]], 0],
+			'lowest of the users' => [[
+				[Attendee::ACTOR_USERS, 'test', 50, Participant::PRIVACY_PUBLIC],
+				[Attendee::ACTOR_USERS, 'test2', 40, Participant::PRIVACY_PUBLIC],
+			], 40],
+			'private read status is ignored' => [[
+				[Attendee::ACTOR_USERS, 'test', 50, Participant::PRIVACY_PUBLIC],
+				[Attendee::ACTOR_USERS, 'test2', 40, Participant::PRIVACY_PRIVATE],
+			], 50],
+			'user did not read anything' => [[
+				[Attendee::ACTOR_USERS, 'test', 0, Participant::PRIVACY_PUBLIC],
+				[Attendee::ACTOR_MATRIX, '@bob:example.org', 30, Participant::PRIVACY_PUBLIC],
+			], 0],
+			'Matrix user is behind' => [[
+				[Attendee::ACTOR_USERS, 'test', 50, Participant::PRIVACY_PUBLIC],
+				[Attendee::ACTOR_MATRIX, '@bob:example.org', 30, Participant::PRIVACY_PUBLIC],
+				[Attendee::ACTOR_GUESTS, 'guest', 10, Participant::PRIVACY_PUBLIC],
+			], 30],
+			'Matrix user is ahead' => [[
+				[Attendee::ACTOR_USERS, 'test', 30, Participant::PRIVACY_PUBLIC],
+				[Attendee::ACTOR_MATRIX, '@bob:example.org', 50, Participant::PRIVACY_PUBLIC],
+			], 30],
+		];
+	}
 
+	/**
+	 * @param list<array{0: string, 1: string, 2: int, 3: int}> $attendees
+	 */
+	#[DataProvider('dataLastCommonReadChatMessage')]
+	public function testLastCommonReadChatMessage(array $attendees, int $expected): void {
+		$roomIds = [];
 		try {
-			$room = $this->createMock(Room::class);
-			$room->method('getId')->willReturn(123456789);
-			self::assertSame(30, $this->service->getLastCommonReadChatMessage($room));
-			self::assertSame([123456789 => 30], $this->service->getLastCommonReadChatMessageForMultipleRooms([123456789]));
-		} finally {
-			foreach ($attendees as $attendee) {
-				if ($attendee->getActorType() !== Attendee::ACTOR_USERS) {
-					$this->attendeeMapper->delete($attendee);
+			foreach ([[$attendees, $expected], [[[Attendee::ACTOR_USERS, 'test', 5, Participant::PRIVACY_PUBLIC]], 5]] as [$roomAttendees, $expectedInRoom]) {
+				$room = \OCP\Server::get(Manager::class)->createRoom(Room::TYPE_GROUP);
+				$roomIds[] = $room->getId();
+				foreach ($roomAttendees as [$actorType, $actorId, $lastRead, $readPrivacy]) {
+					$attendee = new Attendee();
+					$attendee->setActorType($actorType);
+					$attendee->setActorId($actorId);
+					$attendee->setRoomId($room->getId());
+					$attendee->setLastReadMessage($lastRead);
+					$attendee->setReadPrivacy($readPrivacy);
+					$this->attendeeMapper->insert($attendee);
 				}
+				self::assertSame($expectedInRoom, $this->service->getLastCommonReadChatMessage($room));
+			}
+
+			self::assertSame(
+				[$roomIds[1] => 5, $roomIds[0] => $expected],
+				$this->service->getLastCommonReadChatMessageForMultipleRooms(array_reverse($roomIds)),
+			);
+		} finally {
+			foreach (['talk_attendees' => 'room_id', 'talk_rooms' => 'id'] as $table => $column) {
+				$delete = \OCP\Server::get(IDBConnection::class)->getQueryBuilder();
+				$delete->delete($table)
+					->where($delete->expr()->in($column, $delete->createNamedParameter($roomIds, IQueryBuilder::PARAM_INT_ARRAY)));
+				$delete->executeStatement();
 			}
 		}
 	}

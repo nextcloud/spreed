@@ -11,11 +11,17 @@ namespace OCA\Talk\Listener;
 use OCP\DB\Events\AddMissingIndicesEvent;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
+use OCP\IDBConnection;
 
 /**
  * @template-implements IEventListener<AddMissingIndicesEvent>
  */
 class AddMissingIndicesListener implements IEventListener {
+	public function __construct(
+		private readonly IDBConnection $connection,
+	) {
+	}
+
 	#[\Override]
 	public function handle(Event $event): void {
 		if (!($event instanceof AddMissingIndicesEvent)) {
@@ -31,5 +37,16 @@ class AddMissingIndicesListener implements IEventListener {
 			'tr_room_object',
 			['object_type', 'object_id']
 		);
+
+		/**
+		 * Added to @see Version11000Date20201204110210
+		 */
+		if ($this->connection->getDatabaseProvider() !== IDBConnection::PLATFORM_POSTGRES) {
+			$event->addMissingIndex(
+				'talk_attendees',
+				'ta_common_read',
+				['room_id', 'actor_type', 'read_privacy', 'last_read_message']
+			);
+		}
 	}
 }
