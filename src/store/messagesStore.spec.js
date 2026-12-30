@@ -722,6 +722,25 @@ describe('messagesStore', () => {
 			expect(store.getters.getVisualLastReadMessageId(TOKEN)).toBe(123)
 		})
 
+		test('sends id of the last known message when throttled', async () => {
+			await store.dispatch('clearLastReadMessage', { token: TOKEN, throttled: true })
+
+			expect(updateLastReadMessage).toHaveBeenCalledWith(TOKEN, 123)
+		})
+
+		test('sends id of the last delivered message when throttled for federated conversation', async () => {
+			conversationMock.mockReturnValue({
+				lastMessage: {},
+				remoteServer: 'nextcloud.com',
+			})
+			store.commit('addMessage', { token: TOKEN, message: { id: 123 } })
+			store.commit('addMessage', { token: TOKEN, message: { id: 'temp-1' } })
+
+			await store.dispatch('clearLastReadMessage', { token: TOKEN, throttled: true })
+
+			expect(updateLastReadMessage).toHaveBeenCalledWith(TOKEN, 123)
+		})
+
 		test('clears last read message and update visually', async () => {
 			store.dispatch('setVisualLastReadMessageId', { token: TOKEN, id: 100 })
 			await store.dispatch('clearLastReadMessage', {

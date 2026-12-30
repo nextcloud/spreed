@@ -915,7 +915,7 @@ const actions = {
 		if (idToUpdate) {
 			context.dispatch('updateConversationLastReadMessage', { token, lastReadMessage: idToUpdate })
 		}
-		const visualIdToUpdate = idToUpdate ?? context.getters.messagesList(token).at(-1)?.id
+		const visualIdToUpdate = idToUpdate ?? context.getters.messagesList(token).findLast((message) => !isTemporaryId(message.id))?.id
 		if (updateVisually && visualIdToUpdate) {
 			context.commit('setVisualLastReadMessageId', { token, id: visualIdToUpdate })
 		}
@@ -933,7 +933,8 @@ const actions = {
 					context.dispatch('addConversation', response.data.ocs.data)
 				}, 30_000)
 			}
-			readMarkerThrottleFunction(context, id)
+			// Server resolves null to the latest message on arrival, a delayed request would mark unseen messages as read
+			readMarkerThrottleFunction(context, throttled ? (visualIdToUpdate ?? id) : id)
 			if (!throttled || conversation.type === CONVERSATION.TYPE.ONE_TO_ONE) {
 				readMarkerThrottleFunction.flush()
 			}
