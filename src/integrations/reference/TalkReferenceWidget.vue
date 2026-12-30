@@ -11,6 +11,7 @@ import { useIsDarkTheme } from '@nextcloud/vue/composables/useIsDarkTheme'
 import { computed, inject } from 'vue'
 import { routerKey, RouterLink } from 'vue-router'
 import NcAvatar from '@nextcloud/vue/components/NcAvatar'
+import NcButton from '@nextcloud/vue/components/NcButton'
 import NcDateTime from '@nextcloud/vue/components/NcDateTime'
 import AvatarWrapper from '../../components/AvatarWrapper/AvatarWrapper.vue'
 import { AVATAR } from '../../constants.ts'
@@ -20,6 +21,12 @@ import { getDisplayNameWithFallback } from '../../utils/getDisplayName.ts'
 const props = defineProps<{
 	richObject: CallReference | null
 	accessible: boolean
+	/** Whether the embedder allows showing the conversation live in place */
+	canOpen?: boolean
+}>()
+
+const emit = defineEmits<{
+	open: []
 }>()
 
 const conversationIcons = {
@@ -65,71 +72,90 @@ const authorLineParts = computed(() => props.richObject!['call-type'] === 'one2o
 </script>
 
 <template>
-	<component
-		:is="hasRouter ? RouterLink : 'a'"
-		v-if="richObject"
-		class="talk-reference"
-		v-bind="linkProps">
-		<div v-if="!hasAuthor" class="talk-reference__row">
-			<NcAvatar
-				v-if="accessible && richObject['user-id']"
-				class="talk-reference__conversation-avatar"
-				:user="richObject['user-id']"
-				:displayName="richObject.name"
-				:size="AVATAR.SIZE.DEFAULT"
-				disableMenu
-				disableTooltip
-				hideStatus />
-			<img
-				v-else
-				class="talk-reference__conversation-avatar"
-				:src="conversationAvatarUrl"
-				alt="">
-			<div class="talk-reference__content">
-				<strong class="talk-reference__ellipsis">{{ conversationName }}</strong>
-				<span v-if="richObject.description" class="talk-reference__text">
-					{{ richObject.description }}
-				</span>
-			</div>
-			<img class="talk-reference__app-icon" :src="talkIconUrl" alt="">
-		</div>
-
-		<div v-else class="talk-reference__row">
-			<AvatarWrapper
-				:id="richObject['actor-id']"
-				:token="richObject.id"
-				:name="authorName"
-				:source="richObject['actor-type']"
-				:size="AVATAR.SIZE.SMALL"
-				disableMenu
-				disableTooltip />
-			<div class="talk-reference__content">
-				<div class="talk-reference__author-line">
-					<template v-for="(part, index) in authorLineParts" :key="index">
-						<strong v-if="part === '{actor}'" class="talk-reference__ellipsis">{{ authorName }}</strong>
-						<template v-else-if="part === '{conversation}'">
-							<img
-								class="talk-reference__conversation-avatar talk-reference__conversation-avatar--inline"
-								:src="conversationAvatarUrl"
-								alt="">
-							<strong class="talk-reference__ellipsis">{{ conversationName }}</strong>
-						</template>
-						<span v-else class="talk-reference__nowrap">{{ part }}</span>
-					</template>
-					<NcDateTime
-						v-if="Number(richObject.timestamp)"
-						class="talk-reference__message-time"
-						:timestamp="Number(richObject.timestamp) * 1000"
-						relativeTime="short" />
+	<div v-if="richObject" class="talk-reference-card">
+		<component
+			:is="hasRouter ? RouterLink : 'a'"
+			class="talk-reference"
+			v-bind="linkProps">
+			<div v-if="!hasAuthor" class="talk-reference__row">
+				<NcAvatar
+					v-if="accessible && richObject['user-id']"
+					class="talk-reference__conversation-avatar"
+					:user="richObject['user-id']"
+					:displayName="richObject.name"
+					:size="AVATAR.SIZE.DEFAULT"
+					disableMenu
+					disableTooltip
+					hideStatus />
+				<img
+					v-else
+					class="talk-reference__conversation-avatar"
+					:src="conversationAvatarUrl"
+					alt="">
+				<div class="talk-reference__content">
+					<strong class="talk-reference__ellipsis">{{ conversationName }}</strong>
+					<span v-if="richObject.description" class="talk-reference__text">
+						{{ richObject.description }}
+					</span>
 				</div>
-				<span v-if="richObject.description" class="talk-reference__text talk-reference__text--message">{{ richObject.description }}</span>
+				<img class="talk-reference__app-icon" :src="talkIconUrl" alt="">
 			</div>
-			<img class="talk-reference__app-icon" :src="talkIconUrl" alt="">
-		</div>
-	</component>
+
+			<div v-else class="talk-reference__row">
+				<AvatarWrapper
+					:id="richObject['actor-id']"
+					:token="richObject.id"
+					:name="authorName"
+					:source="richObject['actor-type']"
+					:size="AVATAR.SIZE.SMALL"
+					disableMenu
+					disableTooltip />
+				<div class="talk-reference__content">
+					<div class="talk-reference__author-line">
+						<template v-for="(part, index) in authorLineParts" :key="index">
+							<strong v-if="part === '{actor}'" class="talk-reference__ellipsis">{{ authorName }}</strong>
+							<template v-else-if="part === '{conversation}'">
+								<img
+									class="talk-reference__conversation-avatar talk-reference__conversation-avatar--inline"
+									:src="conversationAvatarUrl"
+									alt="">
+								<strong class="talk-reference__ellipsis">{{ conversationName }}</strong>
+							</template>
+							<span v-else class="talk-reference__nowrap">{{ part }}</span>
+						</template>
+						<NcDateTime
+							v-if="Number(richObject.timestamp)"
+							class="talk-reference__message-time"
+							:timestamp="Number(richObject.timestamp) * 1000"
+							relativeTime="short" />
+					</div>
+					<span v-if="richObject.description" class="talk-reference__text talk-reference__text--message">{{ richObject.description }}</span>
+				</div>
+				<img class="talk-reference__app-icon" :src="talkIconUrl" alt="">
+			</div>
+		</component>
+
+		<NcButton
+			v-if="canOpen"
+			class="talk-reference-card__open"
+			variant="tertiary"
+			@click="emit('open')">
+			{{ t('spreed', 'Open chat here') }}
+		</NcButton>
+	</div>
 </template>
 
 <style lang="scss" scoped>
+.talk-reference-card {
+	display: flex;
+	flex-direction: column;
+
+	&__open {
+		align-self: flex-end;
+		margin: 0 calc(3 * var(--default-grid-baseline)) calc(2 * var(--default-grid-baseline));
+	}
+}
+
 .talk-reference {
 	display: flex;
 	padding: calc(3 * var(--default-grid-baseline));
