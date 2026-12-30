@@ -351,7 +351,7 @@ class MessageSyncServiceTest extends TestCase {
 		$eventMap->setCiphertext('{}');
 		$this->reactionManager->expects(self::once())
 			->method('addReactionMessage')
-			->with($this->room, Attendee::ACTOR_MATRIX, '@bob:example.org', 'Bob', 11, '👍')
+			->with($this->room, Attendee::ACTOR_MATRIX, '@bob:example.org', 'Bob', 11, '👍', self::callback(static fn (\DateTime $time): bool => abs($time->getTimestamp() - time()) < 60))
 			->willReturn($this->comment(12, ChatManager::VERB_REACTION));
 		$event = self::event('$reaction', 'm.room.encrypted', ['m.relates_to' => ['rel_type' => 'm.annotation', 'event_id' => '$parent', 'key' => '👍']])
 			->withDecryptedContent('m.reaction', [], 'session', 7, 'senderkey', true);
@@ -371,7 +371,8 @@ class MessageSyncServiceTest extends TestCase {
 		$eventMap->setCiphertext('{}');
 		$this->chatManager->expects(self::once())
 			->method('editMessage')
-			->with($this->room, $original, self::anything(), self::anything(), 'Fixed typo')
+			// Applied after newer messages, so the system message is dated now for open chats to see it
+			->with($this->room, $original, self::anything(), self::equalTo(new \DateTime('@1791460800')), 'Fixed typo', self::callback(static fn (\DateTime $time): bool => abs($time->getTimestamp() - time()) < 60))
 			->willReturn($this->comment(12, ChatManager::VERB_SYSTEM));
 		$this->chatManager->expects(self::never())->method('sendMessage');
 		$event = self::event('$edit', 'm.room.encrypted', ['m.relates_to' => ['rel_type' => 'm.replace', 'event_id' => '$original']])
@@ -558,6 +559,42 @@ class MessageSyncServiceTest extends TestCase {
 		])]));
 	}
 
+	public function testEditIsDatedLikeTheEvent(): void {
+		$original = $this->comment(11);
+		$this->mapped('$original', 11);
+		// Paging through the chat goes by time, the system message of an edit in the history must not be dated now
+		$this->chatManager->expects(self::once())
+			->method('editMessage')
+			->with($this->room, $original, self::anything(), self::equalTo(new \DateTime('@1791460800')), 'Fixed', null)
+			->willReturn($this->comment(12, ChatManager::VERB_SYSTEM));
+
+		$this->apply([self::event('$edit', 'm.room.message', [
+			'msgtype' => 'm.text',
+			'body' => '* Fixed',
+			'm.new_content' => ['msgtype' => 'm.text', 'body' => 'Fixed'],
+			'm.relates_to' => ['rel_type' => 'm.replace', 'event_id' => '$original'],
+		])]);
+	}
+
+	public function testReactionsAreDatedLikeTheirEvents(): void {
+		$this->comment(11);
+		$this->mapped('$original', 11);
+		$this->comment(13, ChatManager::VERB_REACTION, Attendee::ACTOR_MATRIX, '@bob:example.org', '🎉', 11);
+		$this->mapped('$old', 13, '@bob:example.org', 'm.reaction');
+		$this->reactionManager->expects(self::once())
+			->method('addReactionMessage')
+			->with($this->room, Attendee::ACTOR_MATRIX, '@bob:example.org', 'Bob', 11, '👍', self::equalTo(new \DateTime('@1791460800')))
+			->willReturn($this->comment(12, ChatManager::VERB_REACTION));
+		$this->reactionManager->expects(self::once())
+			->method('deleteReactionMessage')
+			->with($this->room, Attendee::ACTOR_MATRIX, '@bob:example.org', 'Bob', 11, '🎉', Attendee::ACTOR_MATRIX, '@bob:example.org', self::equalTo(new \DateTime('@1791460800')));
+
+		$this->apply([
+			self::event('$reaction', 'm.reaction', ['m.relates_to' => ['rel_type' => 'm.annotation', 'event_id' => '$original', 'key' => '👍']]),
+			self::event('$redaction', 'm.room.redaction', [], '@bob:example.org', '$old'),
+		]);
+	}
+
 	public function testOlderEditDecryptedLateIsIgnored(): void {
 		$original = $this->comment(11);
 		$original->method('getMetaData')->willReturn([Message::METADATA_LAST_EDITED_TIME => 1791460801]);
@@ -687,10 +724,21 @@ class MessageSyncServiceTest extends TestCase {
 		$this->mapped('$reaction', 12, '@bob:example.org', 'm.reaction');
 		$this->reactionManager->expects(self::once())
 			->method('deleteReactionMessage')
-			->with($this->room, Attendee::ACTOR_MATRIX, '@bob:example.org', 'Bob', 11, '👍');
+			->with($this->room, Attendee::ACTOR_MATRIX, '@bob:example.org', 'Bob', 11, '👍', Attendee::ACTOR_MATRIX, '@bob:example.org');
 		$this->chatManager->expects(self::never())->method('deleteMessage');
 
 		$this->apply([self::event('$redaction', 'm.room.redaction', [], '@bob:example.org', '$reaction')]);
+	}
+
+	public function testRedactionOfReactionByModeratorIsAttributedToModerator(): void {
+		$this->matrixRoom = MatrixRoom::fromRow(['id' => '100', 'room_id' => 23, 'matrix_room_id' => '!room:example.org', 'power_levels' => json_encode(['users' => ['@carol:example.org' => 50]])]);
+		$this->comment(12, ChatManager::VERB_REACTION, Attendee::ACTOR_MATRIX, '@bob:example.org', '👍', 11);
+		$this->mapped('$reaction', 12, '@bob:example.org', 'm.reaction');
+		$this->reactionManager->expects(self::once())
+			->method('deleteReactionMessage')
+			->with($this->room, Attendee::ACTOR_MATRIX, '@bob:example.org', 'Bob', 11, '👍', Attendee::ACTOR_MATRIX, '@carol:example.org');
+
+		$this->apply([self::event('$redaction', 'm.room.redaction', [], '@carol:example.org', '$reaction')]);
 	}
 
 	public function testRedactionByOtherSenderIsIgnored(): void {
@@ -753,7 +801,7 @@ class MessageSyncServiceTest extends TestCase {
 			->willReturn($this->comment(12, ChatManager::VERB_REACTION));
 		$this->reactionManager->expects(self::once())
 			->method('deleteReactionMessage')
-			->with($this->room, Attendee::ACTOR_MATRIX, '@dave:example.org', 'Dave', 11, '🎉');
+			->with($this->room, Attendee::ACTOR_MATRIX, '@dave:example.org', 'Dave', 11, '🎉', Attendee::ACTOR_MATRIX, '@dave:example.org');
 
 		$this->apply([
 			self::event('$reaction', 'm.reaction', ['m.relates_to' => ['rel_type' => 'm.annotation', 'event_id' => '$original', 'key' => '👍']], '@dave:example.org'),

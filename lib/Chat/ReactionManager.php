@@ -44,12 +44,13 @@ class ReactionManager {
 	/**
 	 * Add reaction
 	 *
+	 * @param ?\DateTime $creationTime When the reaction was added, now by default
 	 * @throws NotFoundException
 	 * @throws ReactionAlreadyExistsException
 	 * @throws ReactionNotSupportedException
 	 * @throws ReactionOutOfContextException
 	 */
-	public function addReactionMessage(Room $chat, string $actorType, string $actorId, string $actorDisplayName, int $messageId, string $reaction): IComment {
+	public function addReactionMessage(Room $chat, string $actorType, string $actorId, string $actorDisplayName, int $messageId, string $reaction, ?\DateTime $creationTime = null): IComment {
 		$parentMessage = $this->getCommentToReact($chat, (string)$messageId);
 		try {
 			// Check if the user already reacted with the same reaction
@@ -74,6 +75,9 @@ class ReactionManager {
 		$comment->setMessage($reaction);
 		$comment->setVerb(ChatManager::VERB_REACTION);
 		$comment->setExpireDate($parentMessage->getExpireDate());
+		if ($creationTime !== null) {
+			$comment->setCreationDateTime($creationTime);
+		}
 
 		$event = new BeforeReactionAddedEvent($chat, $parentMessage, $actorType, $actorId, $actorDisplayName, $reaction);
 		$this->dispatcher->dispatchTyped($event);
@@ -95,12 +99,16 @@ class ReactionManager {
 	 * @param string $actorId
 	 * @param integer $messageId
 	 * @param string $reaction
+	 * @param ?string $deletedByType Actor type of who removed the reaction, when it is not its author, e.g. a Matrix moderator
+	 * @param ?string $deletedById Actor ID of who removed the reaction, when it is not its author
+	 * @param ?\DateTime $deletionTime When the reaction was removed, now by default
 	 * @return IComment
 	 * @throws NotFoundException
 	 * @throws ReactionNotSupportedException
 	 * @throws ReactionOutOfContextException
+	 * @throws \JsonException
 	 */
-	public function deleteReactionMessage(Room $chat, string $actorType, string $actorId, string $actorDisplayName, int $messageId, string $reaction): IComment {
+	public function deleteReactionMessage(Room $chat, string $actorType, string $actorId, string $actorDisplayName, int $messageId, string $reaction, ?string $deletedByType = null, ?string $deletedById = null, ?\DateTime $deletionTime = null): IComment {
 		// Just to verify that messageId is part of the room and throw error if not.
 		$parentComment = $this->getCommentToReact($chat, (string)$messageId);
 
@@ -113,12 +121,15 @@ class ReactionManager {
 			$actorId,
 			$reaction
 		);
+		$deletedByType ??= $actorType;
+		$deletedById ??= $actorId;
+		$deletionTime ??= $this->timeFactory->getDateTime();
 		$comment->setMessage(
 			json_encode([
-				'deleted_by_type' => $actorType,
-				'deleted_by_id' => $actorId,
-				'deleted_on' => $this->timeFactory->getDateTime()->getTimestamp(),
-			])
+				'deleted_by_type' => $deletedByType,
+				'deleted_by_id' => $deletedById,
+				'deleted_on' => $deletionTime->getTimestamp(),
+			], JSON_THROW_ON_ERROR)
 		);
 		$comment->setVerb(ChatManager::VERB_REACTION_DELETED);
 		$this->commentsManager->save($comment);
@@ -126,10 +137,10 @@ class ReactionManager {
 		$revokedComment = $this->chatManager->addSystemMessage(
 			$chat,
 			null,
-			$actorType,
-			$actorId,
-			json_encode(['message' => 'reaction_revoked', 'parameters' => ['message' => (int)$comment->getId()]]),
-			$this->timeFactory->getDateTime(),
+			$deletedByType,
+			$deletedById,
+			json_encode(['message' => 'reaction_revoked', 'parameters' => ['message' => (int)$comment->getId()]], JSON_THROW_ON_ERROR),
+			$deletionTime,
 			false,
 			null,
 			$parentComment,
