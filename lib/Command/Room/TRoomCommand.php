@@ -114,6 +114,8 @@ trait TRoomCommand {
 			$this->roomService->setType($room, $public ? Room::TYPE_PUBLIC : Room::TYPE_GROUP);
 		} catch (TypeException) {
 			throw new InvalidArgumentException('Unable to change room type.');
+		} catch (PasswordException $e) {
+			throw new InvalidArgumentException($e->getHint());
 		}
 	}
 

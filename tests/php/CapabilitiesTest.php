@@ -260,6 +260,7 @@ class CapabilitiesTest extends TestCase {
 					'conversations' => [
 						'can-create' => false,
 						'force-passwords' => false,
+						'force-share-passwords' => false,
 						'list-style' => 'two-lines',
 						'sort-order' => 'activity',
 						'group-mode' => 'none',
@@ -520,6 +521,7 @@ class CapabilitiesTest extends TestCase {
 					'conversations' => [
 						'can-create' => $canCreate,
 						'force-passwords' => false,
+						'force-share-passwords' => false,
 						'list-style' => 'two-lines',
 						'sort-order' => 'activity',
 						'group-mode' => 'none',

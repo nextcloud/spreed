@@ -308,6 +308,7 @@ PROMPT;
 				arrayType: 'array{servers: list<array{server: string, verify: bool}>, secret: string}',
 			),
 			new AppConfigEntry(new Entry(Config::FORCE_PASSWORDS, ValueType::BOOL, false, definition: 'Whether public chats are forced to use a password')),
+			new AppConfigEntry(new Entry(Config::FORCE_SHARE_PASSWORDS, ValueType::BOOL, false, definition: 'Whether shares in chats are forced to use a password')),
 			new AppConfigEntry(new Entry(Config::BACKGROUNDS_BRANDED_FOR_GUESTS, ValueType::BOOL, false, definition: 'Whether guests are allowed to use the virtual backgrounds provided via `themes/talk-backgrounds/`')),
 			new AppConfigEntry(new Entry(Config::BACKGROUNDS_DEFAULT_FOR_USERS, ValueType::BOOL, true, definition: 'Whether users are allowed to use the default virtual backgrounds provided by the releases')),
 			new AppConfigEntry(new Entry(Config::BACKGROUNDS_UPLOAD_USERS, ValueType::BOOL, true, definition: 'Whether users are allowed to upload custom virtual backgrounds and choose from their Nextcloud Files')),

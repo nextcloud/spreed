@@ -114,6 +114,7 @@ Legend:
 | `federation_only_trusted_servers` | bool | `false` | Yes | 🖌️ | Whether federation should be limited to the list of "Trusted servers" |
 | `federation_outgoing_enabled` | bool | `true` | Yes | 🖌️ | Whether users of this instance can invite federated users into conversations |
 | `force_passwords` | bool | `false` | No |  | Whether public chats are forced to use a password |
+| `force_share_passwords` | bool | `false` | No |  | Whether shares in chats are forced to use a password |
 | `grid_videos_limit` | int | `19` | No |  | Maximum number of videos to show (additional to the own video) |
 | `grid_videos_limit_enforced` | bool | `false` | No |  | Whether the number of grid videos should be enforced |
 | `guests_play_sounds` | bool | `true` | No |  | Whether guests hear the join and leave sounds by default |

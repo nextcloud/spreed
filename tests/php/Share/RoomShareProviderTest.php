@@ -543,6 +543,51 @@ class RoomShareProviderTest extends TestCase {
 		$this->assertSame('roomtoken', $created->getSharedWith());
 	}
 
+	public static function dataCreateWhenSharePasswordsAreEnforced(): array {
+		return [
+			'public without password, enforced' => [Room::TYPE_PUBLIC, false, true, false],
+			'public with password, enforced' => [Room::TYPE_PUBLIC, true, true, true],
+			'group, enforced' => [Room::TYPE_GROUP, false, true, true],
+			'public without password, not enforced' => [Room::TYPE_PUBLIC, false, false, true],
+		];
+	}
+
+	#[DataProvider('dataCreateWhenSharePasswordsAreEnforced')]
+	public function testCreateWhenSharePasswordsAreEnforced(int $type, bool $withPassword, bool $enforced, bool $allowed): void {
+		$room = $this->createMock(Room::class);
+		$room->method('getReadOnly')->willReturn(Room::READ_WRITE);
+		$room->method('getType')->willReturn($type);
+		$room->method('getPassword')->willReturn($withPassword ? Server::get(IHasher::class)->hash('secret') : '');
+		$this->manager->method('getRoomByToken')->with('roomtoken')->willReturn($room);
+		$this->config->method('isSharePasswordEnforced')->willReturn($enforced);
+
+		$participant = $this->createMock(Participant::class);
+		$participant->method('getPermissions')->willReturn(Attendee::PERMISSIONS_CHAT);
+		$this->participantService->method('getParticipant')->willReturn($participant);
+
+		$this->secureRandom->method('generate')->willReturn('newsharetoken');
+
+		$node = $this->createMock(Node::class);
+		$node->method('getId')->willReturn(4242);
+
+		$share = new Share($this->createMock(IRootFolder::class), $this->createMock(IUserManager::class));
+		$share->setSharedWith('roomtoken')
+			->setSharedBy('owner')
+			->setShareOwner('owner')
+			->setNode($node)
+			->setNodeType('file')
+			->setTarget('/file.txt')
+			->setPermissions(1);
+
+		if (!$allowed) {
+			$this->expectException(GenericShareException::class);
+		}
+
+		$created = $this->provider->create($share);
+		$this->shareIds[] = (int)$created->getId();
+		$this->assertSame('roomtoken', $created->getSharedWith());
+	}
+
 	public static function dataUpdateCopiesRoomPassword(): array {
 		return [
 			'room with password' => [true],

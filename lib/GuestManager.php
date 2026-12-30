@@ -14,6 +14,7 @@ use OCA\Talk\Events\BeforeParticipantModifiedEvent;
 use OCA\Talk\Events\EmailInvitationSentEvent;
 use OCA\Talk\Events\ParticipantModifiedEvent;
 use OCA\Talk\Exceptions\GuestImportException;
+use OCA\Talk\Exceptions\RoomProperty\PasswordException;
 use OCA\Talk\Exceptions\RoomProperty\TypeException;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Model\BreakoutRoom;
@@ -197,7 +198,7 @@ class GuestManager {
 		try {
 			$this->roomService->setType($room, Room::TYPE_PUBLIC);
 			$data['type'] = $room->getType();
-		} catch (TypeException) {
+		} catch (TypeException|PasswordException) {
 		}
 
 		foreach ($emailsToAdd as $add) {
