@@ -19,6 +19,7 @@ use OCA\Talk\Config;
 use OCA\Talk\Controller\ChatController;
 use OCA\Talk\GuestManager;
 use OCA\Talk\Manager;
+use OCA\Talk\Matrix\Service\AttachmentLoader;
 use OCA\Talk\Matrix\Service\SendException;
 use OCA\Talk\Matrix\Service\SendService;
 use OCA\Talk\Matrix\Sync\SyncService;
@@ -116,6 +117,7 @@ class ChatControllerTest extends TestCase {
 	private Config&MockObject $talkConfig;
 	protected SendService&MockObject $sendService;
 	protected SyncService&MockObject $syncService;
+	protected AttachmentLoader&MockObject $attachmentLoader;
 	protected IRootFolder&MockObject $rootFolder;
 	protected IPreview&MockObject $previewManager;
 
@@ -169,6 +171,7 @@ class ChatControllerTest extends TestCase {
 		$this->talkConfig = $this->createMock(Config::class);
 		$this->sendService = $this->createMock(SendService::class);
 		$this->syncService = $this->createMock(SyncService::class);
+		$this->attachmentLoader = $this->createMock(AttachmentLoader::class);
 		$this->rootFolder = $this->createMock(IRootFolder::class);
 		$this->previewManager = $this->createMock(IPreview::class);
 
@@ -229,6 +232,7 @@ class ChatControllerTest extends TestCase {
 			$this->talkConfig,
 			$this->sendService,
 			$this->syncService,
+			$this->attachmentLoader,
 			$this->createMock(PrivateReplyService::class),
 			$this->rootFolder,
 			$this->previewManager,
@@ -1133,6 +1137,26 @@ class ChatControllerTest extends TestCase {
 		$expected->addHeader('X-Chat-Last-Given', 108);
 
 		$this->assertEquals($expected, $response);
+	}
+
+	public function testAttachmentsOfMatrixConversationsAreLoaded(): void {
+		$this->room->method('getObjectType')->willReturn(Room::OBJECT_TYPE_MATRIX);
+		$comments = [$this->newComment(110, 'matrix', '@bob:example.org', new \DateTime('@1000000015'), 'without file')];
+		$withFile = $this->newComment(110, 'matrix', '@bob:example.org', new \DateTime('@1000000015'), 'with file');
+		$this->chatManager->method('getHistory')->willReturn($comments);
+		$this->attachmentLoader->expects($this->once())
+			->method('load')
+			->with($this->room, $comments)
+			->willReturn([$withFile]);
+		$participant = $this->createStub(Participant::class);
+		$this->messageParser->expects($this->once())
+			->method('createMessage')
+			->with($this->room, $participant, $withFile, $this->l)
+			->willReturn($this->createStub(Message::class));
+
+		$this->controller->setRoom($this->room);
+		$this->controller->setParticipant($participant);
+		$this->controller->receiveMessages(0, 100, 23);
 	}
 
 	public function testReceiveMessagesByGuest(): void {

@@ -22,6 +22,7 @@ use OCA\Talk\Exceptions\ChatSummaryException;
 use OCA\Talk\Exceptions\ParticipantNotFoundException;
 use OCA\Talk\GuestManager;
 use OCA\Talk\Manager;
+use OCA\Talk\Matrix\Service\AttachmentLoader;
 use OCA\Talk\Matrix\Service\SendException;
 use OCA\Talk\Matrix\Service\SendService;
 use OCA\Talk\Matrix\Sync\SyncService;
@@ -161,6 +162,7 @@ class ChatController extends AEnvironmentAwareOCSController {
 		private readonly Config $talkConfig,
 		private readonly SendService $matrixSendService,
 		private readonly SyncService $matrixSyncService,
+		private readonly AttachmentLoader $matrixAttachmentLoader,
 		private readonly PrivateReplyService $privateReplyService,
 		private readonly IRootFolder $rootFolder,
 		private readonly IPreview $previewManager,
@@ -1106,6 +1108,10 @@ class ChatController extends AEnvironmentAwareOCSController {
 				}
 			}
 			return new DataResponse(null, Http::STATUS_NOT_MODIFIED);
+		}
+
+		if ($this->room->getObjectType() === Room::OBJECT_TYPE_MATRIX) {
+			$comments = $this->matrixAttachmentLoader->load($this->room, $comments);
 		}
 
 		$this->sharePreloader->preloadShares($comments);

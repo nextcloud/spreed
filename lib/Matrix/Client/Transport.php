@@ -8,6 +8,8 @@ declare(strict_types=1);
 
 namespace OCA\Talk\Matrix\Client;
 
+use GuzzleHttp\Psr7\Uri;
+use GuzzleHttp\Psr7\UriResolver;
 use OCA\Talk\Matrix\Client\Exception\ForbiddenException;
 use OCA\Talk\Matrix\Client\Exception\MatrixException;
 use OCA\Talk\Matrix\Client\Exception\RateLimitedException;
@@ -17,20 +19,24 @@ use OCA\Talk\Matrix\Client\Util\Canonical;
 use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
+use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamFactoryInterface;
 use Psr\Http\Message\StreamInterface;
+use Psr\Http\Message\UriInterface;
 
 /**
  * Thin JSON transport over PSR-18. Knows the homeserver base URL, the access
  * token and how to turn Matrix error responses into exceptions. Only ever
- * contacts the configured base URL.
+ * contacts the configured base URL, except for downloads it redirects.
  */
 final class Transport {
 	/** Retries of PUT requests, which are idempotent through their transaction id */
 	public const MAX_RETRIES = 2;
 	/** Milliseconds to wait at most before a retry */
 	public const MAX_RETRY_DELAY = 2000;
+	/** Redirects of a download, for example to a CDN */
+	private const MAX_REDIRECTS = 5;
 
 	private string $baseUrl;
 	private ?string $accessToken = null;
@@ -43,7 +49,7 @@ final class Transport {
 		private readonly RequestFactoryInterface $requestFactory,
 		private readonly StreamFactoryInterface $streamFactory,
 	) {
-		$this->baseUrl = rtrim($baseUrl, '/');
+		$this->baseUrl = mb_rtrim($baseUrl, '/');
 		$this->sleep = static fn (int $milliseconds) => usleep($milliseconds * 1000);
 	}
 
@@ -168,19 +174,54 @@ final class Transport {
 		} catch (ClientExceptionInterface $e) {
 			throw new TransportException('Homeserver unreachable: ' . $e->getMessage(), 0, '', [], $e);
 		}
-		if ($response->getStatusCode() >= 400) {
+		if ($response->getStatusCode() >= 300) {
 			throw $this->toException($response);
 		}
 		return (string)($this->decode($response)['content_uri'] ?? '');
 	}
 
 	/**
-	 * Raw response of a GET request, the body is not read
+	 * Raw response of a GET request, the body is not read. The homeserver may
+	 * redirect to another server.
 	 *
 	 * @throws MatrixException
 	 */
 	public function download(string $path): ResponseInterface {
-		return $this->send('GET', $path, null);
+		return $this->send('GET', $path, null, true);
+	}
+
+	/**
+	 * Send a GET request and follow redirects, the access token is only sent to
+	 * the server of the request
+	 *
+	 * @throws ClientExceptionInterface
+	 * @throws TransportException
+	 */
+	public static function sendWithRedirects(ClientInterface $http, RequestInterface $request): ResponseInterface {
+		for ($redirects = 0; ; $redirects++) {
+			$response = $http->sendRequest($request);
+			$status = $response->getStatusCode();
+			$location = $response->getHeaderLine('Location');
+			if (!in_array($status, [301, 302, 303, 307, 308], true) || $location === '') {
+				return $response;
+			}
+			try {
+				$uri = UriResolver::resolve($request->getUri(), new Uri($location));
+			} catch (\InvalidArgumentException $e) {
+				throw new TransportException('Invalid redirect', $status, '', [], $e);
+			}
+			if ($redirects === self::MAX_REDIRECTS || !in_array($uri->getScheme(), ['http', 'https'], true)) {
+				throw new TransportException('Redirect is not allowed', $status);
+			}
+			if (!self::isSameServer($request->getUri(), $uri)) {
+				$request = $request->withoutHeader('Authorization');
+			}
+			$request = $request->withUri($uri);
+		}
+	}
+
+	public static function isSameServer(UriInterface $a, UriInterface $b): bool {
+		return $a->getScheme() === $b->getScheme() && $a->getHost() === $b->getHost() && $a->getPort() === $b->getPort();
 	}
 
 	/**
@@ -196,7 +237,7 @@ final class Transport {
 	 * @param array<string, mixed>|null $body
 	 * @throws MatrixException
 	 */
-	private function send(string $method, string $path, ?array $body): ResponseInterface {
+	private function send(string $method, string $path, ?array $body, bool $followRedirects = false): ResponseInterface {
 		$request = $this->requestFactory->createRequest($method, $this->baseUrl . $path)
 			->withHeader('Accept', 'application/json');
 		if ($this->accessToken !== null) {
@@ -209,12 +250,12 @@ final class Transport {
 		}
 
 		try {
-			$response = $this->http->sendRequest($request);
+			$response = $followRedirects ? self::sendWithRedirects($this->http, $request) : $this->http->sendRequest($request);
 		} catch (ClientExceptionInterface $e) {
 			throw new TransportException('Homeserver unreachable: ' . $e->getMessage(), 0, '', [], $e);
 		}
 
-		if ($response->getStatusCode() >= 400) {
+		if ($response->getStatusCode() >= 300) {
 			throw $this->toException($response);
 		}
 		return $response;

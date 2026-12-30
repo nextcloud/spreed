@@ -556,6 +556,7 @@ class Listener implements IEventListener {
 	}
 
 	protected function notifySystemMessageSent(ASystemMessageSentEvent $event): void {
+		$room = $event->getRoom();
 		$comment = $event->getComment();
 		$messageDecoded = json_decode($comment->getMessage(), true);
 		$params = $messageDecoded['parameters'] ?? [];
@@ -563,11 +564,12 @@ class Listener implements IEventListener {
 
 		if ($event->shouldSkipLastActivityUpdate() === true
 			&& !in_array($messageType, ['message_deleted', 'message_edited', 'thread_created', 'thread_renamed'], true)
+			// Changes of Matrix rooms never become the last message, but have to show up in open chats
+			&& $room->getObjectType() !== Room::OBJECT_TYPE_MATRIX
 		) {
 			return;
 		}
 
-		$room = $event->getRoom();
 		$data = [
 			'type' => 'chat',
 			'chat' => [

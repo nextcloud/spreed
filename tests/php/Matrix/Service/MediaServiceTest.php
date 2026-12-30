@@ -22,12 +22,14 @@ use OCA\Talk\Matrix\Model\MatrixRoom;
 use OCA\Talk\Matrix\Service\MediaService;
 use OCA\Talk\Room;
 use OCA\Talk\Service\ConversationFolderService;
+use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\Files\IUserFolder;
 use OCP\Files\NotFoundException;
 use OCP\Security\ICrypto;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
 use Test\TestCase;
@@ -37,6 +39,7 @@ class MediaServiceTest extends TestCase {
 	private ConversationFolderService&MockObject $conversationFolderService;
 	private IRootFolder&MockObject $rootFolder;
 	private AccountMapper&MockObject $accountMapper;
+	private ClientFactory&MockObject $clientFactory;
 	private Client&MockObject $client;
 	private Folder&MockObject $folder;
 	private Room&MockObject $room;
@@ -54,10 +57,13 @@ class MediaServiceTest extends TestCase {
 		$homeserverMapper = $this->createMock(HomeserverMapper::class);
 		$homeserverMapper->method('getById')->with('3')->willReturn(Homeserver::fromRow(['id' => '3', 'base_url' => 'https://matrix.example.org']));
 		$this->client = $this->createMock(Client::class);
-		$clientFactory = $this->createMock(ClientFactory::class);
-		$clientFactory->method('forHomeserver')->willReturn($this->client);
+		$this->clientFactory = $this->createMock(ClientFactory::class);
+		$this->clientFactory->method('forHomeserver')->willReturn($this->client);
 		$crypto = $this->createMock(ICrypto::class);
-		$crypto->method('decrypt')->willReturn('token');
+		$crypto->method('encrypt')->willReturnCallback(static fn (string $plaintext): string => 'encrypted-' . $plaintext);
+		$crypto->method('decrypt')->willReturnCallback(static fn (string $encrypted): string => substr($encrypted, strlen('encrypted-')));
+		$timeFactory = $this->createMock(ITimeFactory::class);
+		$timeFactory->method('getTime')->willReturn(1000);
 
 		$this->folder = $this->createMock(Folder::class);
 		$this->folder->method('getFreeSpace')->willReturn(1000);
@@ -70,8 +76,9 @@ class MediaServiceTest extends TestCase {
 			$this->rootFolder,
 			$this->accountMapper,
 			$homeserverMapper,
-			$clientFactory,
+			$this->clientFactory,
 			$crypto,
+			$timeFactory,
 			$this->createMock(LoggerInterface::class),
 		);
 	}
@@ -102,7 +109,7 @@ class MediaServiceTest extends TestCase {
 	}
 
 	private function download(string $content): void {
-		$this->client->method('downloadMedia')->with('mxc://example.org/abc')->willReturn(new Response(200, ['Content-Length' => (string)strlen($content)], $content));
+		$this->client->method('downloadMedia')->with('mxc://example.org/abc')->willReturn(new Response(200, [], $content));
 	}
 
 	public function testStoresInConversationFolder(): void {
@@ -143,6 +150,55 @@ class MediaServiceTest extends TestCase {
 			});
 
 		$this->service->store($this->room, $this->matrixRoom, 'mxc://example.org/abc', Attachment::getKeys($encrypted['file']), 'secret.txt');
+	}
+
+	public function testStoresWithEncryptedKeys(): void {
+		$this->subfolders(true);
+		$plaintext = Utils::tryFopen('php://memory', 'r+b');
+		fwrite($plaintext, 'secret');
+		rewind($plaintext);
+		$encrypted = Attachment::encrypt($plaintext);
+		$this->download(stream_get_contents($encrypted['stream']));
+		$this->folder->expects(self::once())
+			->method('newFile')
+			->willReturnCallback(function (string $name, $content): File {
+				self::assertSame('secret', stream_get_contents($content));
+				return $this->createMock(File::class);
+			});
+
+		$keys = $this->service->encryptKeys('mxc://example.org/abc', Attachment::getKeys($encrypted['file']));
+		self::assertNotNull($this->service->storeWithEncryptedKeys($this->room, $this->matrixRoom, $keys, 'secret.txt', 1015));
+	}
+
+	public function testStoresUnencryptedAttachmentWithEncryptedKeys(): void {
+		$this->subfolders(true);
+		$this->download('content');
+		$this->folder->expects(self::once())->method('newFile')->willReturn($this->createMock(File::class));
+
+		self::assertNotNull($this->service->storeWithEncryptedKeys($this->room, $this->matrixRoom, $this->service->encryptKeys('mxc://example.org/abc', null), 'cat.jpg', null));
+	}
+
+	public static function dataTimeout(): array {
+		return [
+			'no deadline' => [null, 600],
+			'time left' => [1015, 15],
+			'deadline passed' => [1000, 1],
+		];
+	}
+
+	#[DataProvider('dataTimeout')]
+	public function testTimeout(?int $deadline, int $timeout): void {
+		$this->subfolders(true);
+		$this->download('content');
+		$this->folder->method('newFile')->willReturn($this->createMock(File::class));
+		$this->clientFactory->expects(self::once())->method('forHomeserver')->with(self::anything(), 'token', $timeout, true);
+
+		self::assertNotNull($this->service->store($this->room, $this->matrixRoom, 'mxc://example.org/abc', null, 'cat.jpg', $deadline));
+	}
+
+	public function testEncryptKeys(): void {
+		self::assertSame('encrypted-{"mxc":"mxc:\/\/example.org\/abc","keys":{"key":"a2V5","iv":"aXY=","sha256":"aGFzaA=="}}', $this->service->encryptKeys('mxc://example.org/abc', ['key' => 'key', 'iv' => 'iv', 'sha256' => 'hash']));
+		self::assertSame('encrypted-{"mxc":"mxc:\/\/example.org\/abc","keys":null}', $this->service->encryptKeys('mxc://example.org/abc', null));
 	}
 
 	public function testStoresInAttachmentFolderWithoutConversationSubfolders(): void {

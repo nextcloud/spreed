@@ -30,14 +30,14 @@ final class Discovery {
 	 * @return array{base_url: string, versions: array<string, mixed>}
 	 */
 	public function discover(string $serverName): array {
-		$serverName = trim($serverName);
+		$serverName = mb_trim($serverName);
 		if ($serverName === '' || preg_match('~[\s/]~', $serverName)) {
 			throw new \InvalidArgumentException('Invalid server name');
 		}
 		$baseUrl = 'https://' . $serverName;
 
 		try {
-			$response = $this->http->sendRequest($this->requestFactory->createRequest('GET', $baseUrl . '/.well-known/matrix/client'));
+			$response = Transport::sendWithRedirects($this->http, $this->requestFactory->createRequest('GET', $baseUrl . '/.well-known/matrix/client'));
 			if ($response->getStatusCode() === 200) {
 				$body = json_decode((string)$response->getBody(), true);
 				$wellKnown = is_array($body) ? ($body['m.homeserver']['base_url'] ?? null) : null;
@@ -45,7 +45,7 @@ final class Discovery {
 					$baseUrl = rtrim($wellKnown, '/');
 				}
 			}
-		} catch (ClientExceptionInterface) {
+		} catch (ClientExceptionInterface|TransportException) {
 			// FAIL_PROMPT: fall back to the server name as base URL
 		}
 

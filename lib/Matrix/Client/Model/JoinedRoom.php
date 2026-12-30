@@ -15,7 +15,7 @@ final class JoinedRoom {
 	/**
 	 * @param list<Event> $stateEvents State changes up to the end of the timeline (`state_after`, or the
 	 *                                 state block followed by the state events of the timeline)
-	 * @param list<Event> $timeline Events of the timeline that are not state events
+	 * @param list<Event> $timeline Events of the timeline, its state events tell what changed but are not the current state
 	 * @param ?list<string> $heroes Null when the homeserver left them out because they did not change
 	 * @param bool $limited Whether events before the timeline were left out
 	 * @param ?string $prevBatch Pagination token for the events before the timeline
@@ -54,9 +54,8 @@ final class JoinedRoom {
 		foreach ($events as $event) {
 			if (is_array($event)) {
 				$event = Event::fromArray($event);
-				if (!$event->isState()) {
-					$timeline[] = $event;
-				} elseif (!$stateAfter) {
+				$timeline[] = $event;
+				if ($event->isState() && !$stateAfter) {
 					$stateEvents[] = $event;
 				}
 			}

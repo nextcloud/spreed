@@ -12,8 +12,11 @@ use GuzzleHttp\Psr7\HttpFactory;
 use GuzzleHttp\Psr7\Response;
 use OC\Memcache\ArrayCache;
 use OCA\Talk\Chat\ChatManager;
+use OCA\Talk\Chat\CommentsManager;
 use OCA\Talk\Chat\ReactionManager;
 use OCA\Talk\Exceptions\ReactionAlreadyExistsException;
+use OCA\Talk\Exceptions\ReactionNotSupportedException;
+use OCA\Talk\Exceptions\ReactionOutOfContextException;
 use OCA\Talk\Matrix\Client\Client;
 use OCA\Talk\Matrix\Client\Crypto\Attachment;
 use OCA\Talk\Matrix\Client\Crypto\CryptoException;
@@ -39,10 +42,10 @@ use OCA\Talk\Service\ThreadService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Comments\IComment;
-use OCP\Comments\ICommentsManager;
 use OCP\Comments\NotFoundException;
 use OCP\Files\File;
 use OCP\ICacheFactory;
+use OCP\IEmojiHelper;
 use OCP\IUserManager;
 use OCP\Security\ISecureRandom;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -60,7 +63,7 @@ class SendServiceTest extends TestCase {
 	private RoomSyncService&MockObject $roomSyncService;
 	private CryptoService&MockObject $cryptoService;
 	private ReactionManager&MockObject $reactionManager;
-	private ICommentsManager&MockObject $commentsManager;
+	private CommentsManager&MockObject $commentsManager;
 	private Room&MockObject $room;
 	private Participant&MockObject $participant;
 	private ?Account $account;
@@ -154,7 +157,7 @@ class SendServiceTest extends TestCase {
 		$this->roomSyncService = $this->createMock(RoomSyncService::class);
 		$this->cryptoService = $this->createMock(CryptoService::class);
 		$this->reactionManager = $this->createMock(ReactionManager::class);
-		$this->commentsManager = $this->createMock(ICommentsManager::class);
+		$this->commentsManager = $this->createMock(CommentsManager::class);
 		$this->threadService = $this->createMock(ThreadService::class);
 		$userManager = $this->createMock(IUserManager::class);
 		$userManager->method('getDisplayName')->willReturnMap([['bob', 'Bob']]);
@@ -162,6 +165,8 @@ class SendServiceTest extends TestCase {
 		$secureRandom->method('generate')->willReturn('transaction');
 		$timeFactory = $this->createMock(ITimeFactory::class);
 		$timeFactory->method('getDateTime')->willReturn(new \DateTime('2026-10-09 12:00:00'));
+		$emojiHelper = $this->createMock(IEmojiHelper::class);
+		$emojiHelper->method('isValidSingleEmoji')->willReturnCallback(static fn (string $emoji): bool => $emoji === '👍');
 		$cacheFactory = $this->createMock(ICacheFactory::class);
 		$cacheFactory->method('createDistributed')->willReturn(new ArrayCache(''));
 
@@ -189,6 +194,7 @@ class SendServiceTest extends TestCase {
 			$userManager,
 			$secureRandom,
 			$timeFactory,
+			$emojiHelper,
 			$cacheFactory,
 		);
 	}
@@ -537,6 +543,29 @@ class SendServiceTest extends TestCase {
 
 		$this->expectException(ReactionAlreadyExistsException::class);
 		$this->service->addReaction($this->room, $this->participant, 11, '👍');
+	}
+
+	private function assertReactionIsNotSent(string $reaction, string $exception): void {
+		$this->mapped('$original', 11, '@bob:example.org');
+		$this->commentsManager->method('getReactionComment')->willThrowException(new NotFoundException());
+		$this->reactionManager->expects(self::never())->method('addReactionMessage');
+
+		try {
+			$this->service->addReaction($this->room, $this->participant, 11, $reaction);
+			self::fail('The reaction was accepted');
+		} catch (ReactionNotSupportedException|ReactionOutOfContextException $e) {
+			self::assertInstanceOf($exception, $e);
+		}
+		self::assertSame([], $this->requests);
+	}
+
+	public function testTextReactionIsNotSent(): void {
+		$this->assertReactionIsNotSent('agreed', ReactionNotSupportedException::class);
+	}
+
+	public function testReactionToDeletedMessageIsNotSent(): void {
+		$this->reactionManager->method('getCommentToReact')->with($this->room, '11')->willThrowException(new ReactionOutOfContextException());
+		$this->assertReactionIsNotSent('👍', ReactionOutOfContextException::class);
 	}
 
 	public function testRemoveReaction(): void {

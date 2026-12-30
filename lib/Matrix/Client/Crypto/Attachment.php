@@ -14,6 +14,7 @@ use SensitiveParameter;
  * Encrypted attachments of end-to-end encrypted rooms: AES-256-CTR with a
  * SHA-256 hash of the ciphertext. Files are processed in chunks into
  * temporary streams, so they are never completely in memory.
+ * All of it is binary data, so lengths are counted with strlen() and not mb_strlen().
  */
 final class Attachment {
 	/** Bytes processed at once, a multiple of the AES block size */
@@ -99,7 +100,9 @@ final class Attachment {
 				throw new CryptoException('AES-CTR failed');
 			}
 			hash_update($hash, $inputIsCiphertext ? $chunk : $out);
-			fwrite($output, $out);
+			if (fwrite($output, $out) !== strlen($out)) {
+				throw new CryptoException('Temporary stream could not be written');
+			}
 			$size += strlen($out);
 			$iv = self::addToCounter($iv, intdiv(strlen($chunk), 16));
 		}

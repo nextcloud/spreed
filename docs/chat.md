@@ -557,6 +557,7 @@ See [OCP\RichObjectStrings\Definitions](https://github.com/nextcloud/server/blob
 * `reaction` - {reaction}
 * `reaction_deleted` - Reaction deleted by author (replacement of `reaction` after the action has been performed)
 * `reaction_revoked` - {actor} deleted a reaction (the action that will replace `reaction` with a `reaction_deleted` message)
+* `text_reaction` - {user} reacted with {reaction} (reaction of a Matrix user that is not a single emoji, `parent` is the message it belongs to)
 * Creating a poll is an `object_shared` with a poll object
 * `poll_voted` - Someone voted on the poll {poll}
 * `poll_closed` - {actor} closed the poll {poll}
@@ -572,3 +573,37 @@ See [OCP\RichObjectStrings\Definitions](https://github.com/nextcloud/server/blob
 * `avatar_removed` - {actor} removed the conversation avatar
 * `federated_user_added` - {actor} invited {federated_user} / {federated_user} accepted the invitation
 * `federated_user_removed` - {actor} removed {federated_user} / {federated_user} declined the invitation
+
+The following ones only exist in Matrix rooms. There the messages about participants can also end with the reason a moderator entered:
+
+* `invitation_withdrawn` - {actor} has withdrawn the invitation for {user}
+* `user_banned` - {actor} banned {user}
+* `user_unbanned` - {actor} unbanned {user}
+* `join_requested` - {actor} asked to join the conversation
+* `join_request_withdrawn` - {actor} has withdrawn the request to join
+* `join_request_declined` - {actor} declined the request of {user} to join
+* `user_name_set` - {actor} set their name to "foo"
+* `user_name_changed` - {actor} changed their name from "foo" to "bar"
+* `user_name_removed` - {actor} removed their name "foo"
+* `user_avatar_set` - {actor} changed their picture
+* `user_avatar_removed` - {actor} removed their picture
+* `email_invited` - {actor} invited "foo" (invitation by email, the name is chosen by the homeserver)
+* `email_invitation_withdrawn` - {actor} has withdrawn the invitation for "foo"
+* `conversation_name_set` - {actor} named the conversation "foo" (it had no name before)
+* `conversation_name_removed` - {actor} removed the conversation name "foo"
+* `conversation_upgraded` - {actor} upgraded the conversation. It continues in a new conversation.
+* `encryption_enabled` - {actor} turned on encryption
+* `permissions_changed` - {actor} changed the permissions
+* `matrix_message_pinned` - {actor} pinned a message (`parent` is the message, it is not pinned in Talk)
+* `matrix_message_unpinned` - {actor} unpinned a message
+* `join_rule_changed` - {actor} allowed everyone to join / limited the conversation to invited people / …
+* `guest_access_changed` - {actor} allowed Matrix guest accounts to join / no longer allows Matrix guest accounts to join
+* `history_visibility_changed` - {actor} made new messages visible to all participants / …
+* `address_set` - {actor} set the address of the conversation to "#foo:example.org"
+* `address_removed` - {actor} removed the address "#foo:example.org" of the conversation
+* `other_addresses_changed` - {actor} changed the other addresses of the conversation
+* `allowed_servers_changed` - {actor} changed which servers can take part
+* `space_set` - {actor} added the conversation to a space
+* `space_removed` - {actor} removed the conversation from a space
+* `space_conversation_added` - {actor} added a conversation to the space
+* `space_conversation_removed` - {actor} removed a conversation from the space

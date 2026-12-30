@@ -10,6 +10,7 @@ namespace OCA\Talk\Matrix\Service;
 
 use OCA\Talk\CachePrefix;
 use OCA\Talk\Config;
+use OCA\Talk\Matrix\BackgroundJob\MatrixAccountSync;
 use OCA\Talk\Matrix\Client\Client;
 use OCA\Talk\Matrix\Client\Exception\MatrixException;
 use OCA\Talk\Matrix\Client\Exception\UnknownTokenException;
@@ -23,6 +24,7 @@ use OCA\Talk\Matrix\Model\HomeserverMapper;
 use OCA\Talk\Matrix\Sync\RoomSyncService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\BackgroundJob\IJobList;
 use OCP\DB\Exception;
 use OCP\Defaults;
 use OCP\ICache;
@@ -55,6 +57,7 @@ class AccountService {
 		private readonly CryptoService $cryptoService,
 		private readonly Defaults $defaults,
 		private readonly INotificationManager $notificationManager,
+		private readonly IJobList $jobList,
 		private readonly ITimeFactory $timeFactory,
 		private readonly LoggerInterface $logger,
 		ICacheFactory $cacheFactory,
@@ -104,6 +107,7 @@ class AccountService {
 
 		$account = $this->insertAccount($user, $homeserver, $client, $login->userId, $login);
 		$this->cryptoService->initDevice($account, $client->withAccessToken($login->accessToken));
+		$this->queueSync($account);
 		return $account;
 	}
 
@@ -126,7 +130,16 @@ class AccountService {
 
 		$account = $this->insertAccount($user, $homeserver, $client, $login->userId, $login);
 		$this->cryptoService->initDevice($account, $client->withAccessToken($login->accessToken));
+		$this->queueSync($account);
 		return $account;
+	}
+
+	/**
+	 * The next background job run syncs the account, without waiting for the
+	 * sync interval. The initial sync can take long, so not in the request.
+	 */
+	private function queueSync(Account $account): void {
+		$this->jobList->add(MatrixAccountSync::class, MatrixAccountSync::argument((string)$account->getId()));
 	}
 
 	/**
@@ -258,6 +271,7 @@ class AccountService {
 		if ($newDevice) {
 			$this->cryptoService->initDevice($account, $client->withAccessToken($login->accessToken));
 		}
+		$this->queueSync($account);
 		return $account;
 	}
 

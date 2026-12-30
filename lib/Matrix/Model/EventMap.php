@@ -57,7 +57,7 @@ class EventMap extends SnowflakeAwareEntity {
 	protected bool $authenticated = false;
 	/** Content of an encrypted event that waits for its key */
 	protected ?string $ciphertext = null;
-	/** Encrypted JSON with the key, IV and hash of an encrypted attachment */
+	/** Encrypted JSON with the content URI of an attachment, and its key, IV and hash when it is encrypted */
 	protected ?string $mediaKeys = null;
 	/** Time of the event on the homeserver in milliseconds */
 	protected int $originServerTs = 0;

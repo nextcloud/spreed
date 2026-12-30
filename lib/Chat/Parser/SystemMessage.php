@@ -127,6 +127,9 @@ class SystemMessage implements IEventListener {
 		$message = $data['message'];
 		$parameters = $data['parameters'];
 		$parsedParameters = ['actor' => $this->getActorFromComment($room, $comment)];
+		if ($parsedParameters['actor']['type'] === 'matrix' && $comment->getActorId() === ($parameters['user'] ?? $parameters['federated_user'] ?? null)) {
+			$parsedParameters['actor'] = $this->getMatrixUser($room, $comment->getActorId(), $parameters['name'] ?? '');
+		}
 
 		$participant = $chatMessage->getParticipant();
 		if ($participant === null) {
@@ -346,7 +349,7 @@ class SystemMessage implements IEventListener {
 				$parsedMessage = $this->l->t('An administrator removed the password');
 			}
 		} elseif ($message === 'user_added') {
-			$parsedParameters['user'] = $this->getUser($parameters['user']);
+			$parsedParameters['user'] = $this->getChangedUser($room, $parameters['user'], $parameters);
 			$parsedMessage = $this->l->t('{actor} added {user}');
 			$systemIsActor = $parsedParameters['actor']['type'] === 'guest'
 				&& 'guest/' . Attendee::ACTOR_ID_SYSTEM === $parsedParameters['actor']['id'];
@@ -374,7 +377,7 @@ class SystemMessage implements IEventListener {
 				$parsedMessage = $this->l->t('An administrator added {user}');
 			}
 		} elseif ($message === 'user_removed') {
-			$parsedParameters['user'] = $this->getUser($parameters['user']);
+			$parsedParameters['user'] = $this->getChangedUser($room, $parameters['user'], $parameters);
 			if ($parsedParameters['user']['id'] === $parsedParameters['actor']['id']) {
 				if ($currentUserIsActor) {
 					$parsedMessage = $this->l->t('You left the conversation');
@@ -395,7 +398,11 @@ class SystemMessage implements IEventListener {
 				}
 			}
 		} elseif ($message === 'federated_user_added') {
-			$parsedParameters['federated_user'] = $this->getRemoteUser($room, $parameters['federated_user']);
+			if (isset($parameters['type'])) {
+				$parsedParameters['federated_user'] = $this->getChangedUser($room, $parameters['federated_user'], $parameters);
+			} else {
+				$parsedParameters['federated_user'] = $this->getRemoteUser($room, $parameters['federated_user']);
+			}
 			$parsedMessage = $this->l->t('{actor} invited {federated_user}');
 			if ($currentUserIsActor) {
 				$parsedMessage = $this->l->t('You invited {federated_user}');
@@ -413,7 +420,11 @@ class SystemMessage implements IEventListener {
 				$parsedMessage = $this->l->t('{federated_user} accepted the invitation');
 			}
 		} elseif ($message === 'federated_user_removed') {
-			$parsedParameters['federated_user'] = $this->getRemoteUser($room, $parameters['federated_user']);
+			if (isset($parameters['type'])) {
+				$parsedParameters['federated_user'] = $this->getChangedUser($room, $parameters['federated_user'], $parameters);
+			} else {
+				$parsedParameters['federated_user'] = $this->getRemoteUser($room, $parameters['federated_user']);
+			}
 			$parsedMessage = $this->l->t('{actor} removed {federated_user}');
 			if ($currentUserIsActor) {
 				$parsedMessage = $this->l->t('You removed {federated_user}');
@@ -479,7 +490,7 @@ class SystemMessage implements IEventListener {
 				$parsedMessage = $this->l->t('An administrator removed {phone}');
 			}
 		} elseif ($message === 'owner_promoted') {
-			$parsedParameters['user'] = $this->getUser($parameters['user']);
+			$parsedParameters['user'] = $this->getChangedUser($room, $parameters['user'], $parameters);
 			$parsedMessage = $this->l->t('{actor} promoted {user} to owner');
 			if ($currentUserIsActor) {
 				$parsedMessage = $this->l->t('You promoted {user} to owner');
@@ -492,7 +503,7 @@ class SystemMessage implements IEventListener {
 				$parsedMessage = $this->l->t('An administrator promoted {user} to owner');
 			}
 		} elseif ($message === 'owner_demoted') {
-			$parsedParameters['user'] = $this->getUser($parameters['user']);
+			$parsedParameters['user'] = $this->getChangedUser($room, $parameters['user'], $parameters);
 			$parsedMessage = $this->l->t('{actor} demoted {user} from owner');
 			if ($currentUserIsActor) {
 				$parsedMessage = $this->l->t('You demoted {user} from owner');
@@ -505,7 +516,7 @@ class SystemMessage implements IEventListener {
 				$parsedMessage = $this->l->t('An administrator demoted {user} from owner');
 			}
 		} elseif ($message === 'moderator_promoted') {
-			$parsedParameters['user'] = $this->getUser($parameters['user']);
+			$parsedParameters['user'] = $this->getChangedUser($room, $parameters['user'], $parameters);
 			$parsedMessage = $this->l->t('{actor} promoted {user} to moderator');
 			if ($currentUserIsActor) {
 				$parsedMessage = $this->l->t('You promoted {user} to moderator');
@@ -518,7 +529,7 @@ class SystemMessage implements IEventListener {
 				$parsedMessage = $this->l->t('An administrator promoted {user} to moderator');
 			}
 		} elseif ($message === 'moderator_demoted') {
-			$parsedParameters['user'] = $this->getUser($parameters['user']);
+			$parsedParameters['user'] = $this->getChangedUser($room, $parameters['user'], $parameters);
 			$parsedMessage = $this->l->t('{actor} demoted {user} from moderator');
 			if ($currentUserIsActor) {
 				$parsedMessage = $this->l->t('You demoted {user} from moderator');
@@ -601,6 +612,10 @@ class SystemMessage implements IEventListener {
 					$parsedMessage = $this->l->t('You shared a file which is no longer available');
 				}
 				$parsedMessage = '*' . $parsedMessage . '*';
+				if (isset($parameters['name'])) {
+					// Attachment from Matrix that was not downloaded yet
+					$parsedMessage = $parameters['name'];
+				}
 
 				$metaData = $parameters['metaData'] ?? [];
 				if (isset($metaData['caption']) && $metaData['caption'] !== '') {
@@ -695,6 +710,14 @@ class SystemMessage implements IEventListener {
 			if ($currentUserIsActor) {
 				$parsedMessage = $this->l->t('You deleted a reaction');
 			}
+		} elseif ($message === 'text_reaction') {
+			$parsedParameters['user'] = $parsedParameters['actor'];
+			$parsedParameters['reaction'] = [
+				'type' => 'highlight',
+				'id' => $parameters['reaction'],
+				'name' => $parameters['reaction'],
+			];
+			$parsedMessage = $this->l->t('{user} reacted with {reaction}');
 		} elseif ($message === 'message_expiration_enabled') {
 			$weeks = $parameters['seconds'] >= (86400 * 7) ? (int)round($parameters['seconds'] / (86400 * 7)) : 0;
 			$days = $parameters['seconds'] >= 86400 ? (int)round($parameters['seconds'] / 86400) : 0;
@@ -779,7 +802,18 @@ class SystemMessage implements IEventListener {
 
 			$chatMessage->setActor(Attendee::ACTOR_GUESTS, Attendee::ACTOR_ID_SYSTEM, '');
 		} else {
-			throw new \OutOfBoundsException('Unknown subject');
+			if (isset($parameters['user'])) {
+				$parsedParameters['user'] = $this->getChangedUser($room, $parameters['user'], $parameters);
+			}
+			$aboutCurrentUser = isset($parsedParameters['user'])
+				&& $this->isCurrentParticipantChangedUser($currentActorType, $currentActorId, $parsedParameters['user']);
+			$parsedMessage = MatrixRoomChange::getText($this->l, $message, $parameters, $currentUserIsActor, $aboutCurrentUser)
+				?? throw new \OutOfBoundsException('Unknown subject');
+		}
+
+		if (isset($parameters['reason'])) {
+			// TRANSLATORS The first placeholder is a system message, like "Alice removed Bob", the second one was written by a user
+			$parsedMessage = $this->l->t('%1$s (reason: %2$s)', [$parsedMessage, $parameters['reason']]);
 		}
 
 		$chatMessage->setMessage($parsedMessage, $parsedParameters, $message);
@@ -1158,9 +1192,18 @@ class SystemMessage implements IEventListener {
 	}
 
 	protected function isFederatedUserThemselvesActor(array $federated, array $actor): bool {
+		if ($federated['type'] === 'matrix' || $actor['type'] === 'matrix') {
+			return $federated['type'] === $actor['type'] && $federated['id'] === $actor['id'];
+		}
 		return isset($federated['server'], $actor['server'])
 			&& $federated['id'] === $actor['id']
 			&& $federated['server'] === $actor['server'];
+	}
+
+	protected function getChangedUser(Room $room, string $userId, array $parameters): array {
+		return ($parameters['type'] ?? null) === Attendee::ACTOR_MATRIX
+			? $this->getMatrixUser($room, $userId, $parameters['name'] ?? '')
+			: $this->getUser($userId);
 	}
 
 	protected function getActorFromComment(Room $room, IComment $comment): array {
@@ -1184,21 +1227,24 @@ class SystemMessage implements IEventListener {
 		return $this->getUser($actorId);
 	}
 
-	protected function getMatrixUser(Room $room, string $mxid): array {
+	/**
+	 * @param string $fallbackName Name of users who are no participant
+	 */
+	protected function getMatrixUser(Room $room, string $mxid, string $fallbackName = ''): array {
 		$key = $room->getId() . '/' . Attendee::ACTOR_MATRIX . '/' . $mxid;
 		if (!isset($this->guestNames[$key])) {
 			try {
 				$participant = $this->participantService->getParticipantByActor($room, Attendee::ACTOR_MATRIX, $mxid);
-				$this->guestNames[$key] = $participant->getAttendee()->getDisplayName() ?: $mxid;
+				$this->guestNames[$key] = $participant->getAttendee()->getDisplayName();
 			} catch (ParticipantNotFoundException) {
-				$this->guestNames[$key] = $mxid;
+				$this->guestNames[$key] = '';
 			}
 		}
 
 		return [
 			'type' => 'matrix',
 			'id' => $mxid,
-			'name' => $this->guestNames[$key],
+			'name' => $this->guestNames[$key] ?: $fallbackName ?: $mxid,
 		];
 	}
 

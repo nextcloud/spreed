@@ -180,6 +180,14 @@ class SystemMessageTest extends TestCase {
 				'You started a call',
 				['actor' => ['id' => 'actor', 'type' => 'user']],
 			],
+			['text_reaction', ['reaction' => 'agreed {actor}'], 'recipient',
+				'{user} reacted with {reaction}',
+				[
+					'actor' => ['id' => 'actor', 'type' => 'user'],
+					'user' => ['id' => 'actor', 'type' => 'user'],
+					'reaction' => ['type' => 'highlight', 'id' => 'agreed {actor}', 'name' => 'agreed {actor}'],
+				],
+			],
 			['call_joined', [], 'recipient',
 				'{actor} joined the call',
 				['actor' => ['id' => 'actor', 'type' => 'user']],
@@ -404,6 +412,14 @@ class SystemMessageTest extends TestCase {
 			],
 			['file_shared', ['fileId' => NotFoundException::class], 'actor',
 				'*You shared a file which is no longer available*',
+				['actor' => ['id' => 'actor', 'type' => 'user']],
+			],
+			['file_shared', ['name' => 'report.pdf', 'metaData' => []], 'recipient',
+				'report.pdf',
+				['actor' => ['id' => 'actor', 'type' => 'user']],
+			],
+			['file_shared', ['name' => 'report.pdf', 'metaData' => ['caption' => 'The report']], 'actor',
+				"report.pdf\n\nThe report",
 				['actor' => ['id' => 'actor', 'type' => 'user']],
 			],
 			['file_shared', ['fileId' => '42', 'metaData' => ['messageType' => 'voice-message', 'caption' => 'Hello!']], 'recipient',
@@ -1528,6 +1544,59 @@ class SystemMessageTest extends TestCase {
 		$this->assertSame(['type' => 'matrix', 'id' => '@bob:example.org', 'name' => 'Bob'], self::invokePrivate($parser, 'getMatrixUser', [$room, '@bob:example.org']));
 		$this->assertSame(['type' => 'matrix', 'id' => '@bob:example.org', 'name' => 'Bob'], self::invokePrivate($parser, 'getMatrixUser', [$room, '@bob:example.org']), 'Display name is cached');
 		$this->assertSame(['type' => 'matrix', 'id' => '@carol:example.org', 'name' => '@carol:example.org'], self::invokePrivate($parser, 'getMatrixUser', [$room, '@carol:example.org']));
+	}
+
+	public static function dataMatrixRoomChange(): array {
+		$bob = ['type' => 'matrix', 'id' => '@bob:example.org', 'name' => 'Bob'];
+		$dave = ['type' => 'matrix', 'id' => '@dave:example.org', 'name' => 'Dave'];
+		$alice = ['type' => 'user', 'id' => 'alice', 'name' => 'Alice', 'mention-id' => 'alice'];
+		$aboutDave = ['type' => 'matrix', 'name' => 'Dave'];
+		$aboutAlice = ['type' => 'users'];
+		return [
+			'joined' => ['@dave:example.org', 'user_added', ['user' => '@dave:example.org'] + $aboutDave, '{actor} joined the conversation', ['actor' => $dave, 'user' => $dave]],
+			'left' => ['@dave:example.org', 'user_removed', ['user' => '@dave:example.org'] + $aboutDave, '{actor} left the conversation', ['actor' => $dave, 'user' => $dave]],
+			'removed' => ['@bob:example.org', 'user_removed', ['user' => '@dave:example.org'] + $aboutDave, '{actor} removed {user}', ['actor' => $bob, 'user' => $dave]],
+			'invited' => ['@bob:example.org', 'federated_user_added', ['federated_user' => '@dave:example.org'] + $aboutDave, '{actor} invited {federated_user}', ['actor' => $bob, 'federated_user' => $dave]],
+			'invitation declined' => ['@dave:example.org', 'federated_user_removed', ['federated_user' => '@dave:example.org'] + $aboutDave, '{federated_user} declined the invitation', ['actor' => $dave, 'federated_user' => $dave]],
+			'invitation withdrawn' => ['@bob:example.org', 'federated_user_removed', ['federated_user' => '@dave:example.org'] + $aboutDave, '{actor} removed {federated_user}', ['actor' => $bob, 'federated_user' => $dave]],
+			'promoted, without a name' => ['@bob:example.org', 'moderator_promoted', ['user' => '@dave:example.org', 'type' => 'matrix', 'name' => ''], '{actor} promoted {user} to moderator', ['actor' => $bob, 'user' => ['name' => '@dave:example.org'] + $dave]],
+			'removed with a reason' => ['@bob:example.org', 'user_removed', ['user' => '@dave:example.org', 'reason' => '100% off topic'] + $aboutDave, '{actor} removed {user} (reason: 100% off topic)', ['actor' => $bob, 'user' => $dave]],
+			'withdrawn' => ['@bob:example.org', 'invitation_withdrawn', ['user' => '@dave:example.org'] + $aboutDave, '{actor} has withdrawn the invitation for {user}', ['actor' => $bob, 'user' => $dave]],
+			'you withdrew' => ['alice', 'invitation_withdrawn', ['user' => '@dave:example.org'] + $aboutDave, 'You have withdrawn the invitation for {user}', ['actor' => $alice, 'user' => $dave]],
+			'yours was withdrawn' => ['@bob:example.org', 'invitation_withdrawn', ['user' => 'alice'] + $aboutAlice, '{actor} has withdrawn your invitation', ['actor' => $bob, 'user' => $alice]],
+			'you were banned' => ['@bob:example.org', 'user_banned', ['user' => 'alice', 'reason' => 'Spam'] + $aboutAlice, '{actor} banned you (reason: Spam)', ['actor' => $bob, 'user' => $alice]],
+			'name changed' => ['@dave:example.org', 'user_name_changed', ['user' => '@dave:example.org', 'oldName' => 'Old', 'newName' => 'Dave'] + $aboutDave, '{actor} changed their name from "Old" to "Dave"', ['actor' => $dave, 'user' => $dave]],
+			'you changed your name' => ['alice', 'user_name_changed', ['user' => 'alice', 'oldName' => 'Old', 'newName' => 'New'] + $aboutAlice, 'You changed your name from "Old" to "New"', ['actor' => $alice, 'user' => $alice]],
+			'encrypted' => ['@bob:example.org', 'encryption_enabled', [], '{actor} turned on encryption', ['actor' => $bob]],
+			'join rule' => ['alice', 'join_rule_changed', ['rule' => 'private'], 'You limited the conversation to invited people', ['actor' => $alice]],
+			'you joined' => ['alice', 'user_added', ['user' => 'alice'] + $aboutAlice, 'You joined the conversation', ['actor' => $alice, 'user' => $alice]],
+			'you were invited' => ['@bob:example.org', 'federated_user_added', ['federated_user' => 'alice'] + $aboutAlice, '{actor} invited you', ['actor' => $bob, 'federated_user' => $alice]],
+			'you were promoted' => ['@bob:example.org', 'owner_promoted', ['user' => 'alice'] + $aboutAlice, '{actor} promoted you to owner', ['actor' => $bob, 'user' => $alice]],
+			'you removed' => ['alice', 'user_removed', ['user' => '@dave:example.org'] + $aboutDave, 'You removed {user}', ['actor' => $alice, 'user' => $dave]],
+			'you invited' => ['alice', 'federated_user_added', ['federated_user' => '@dave:example.org'] + $aboutDave, 'You invited {federated_user}', ['actor' => $alice, 'federated_user' => $dave]],
+		];
+	}
+
+	#[DataProvider('dataMatrixRoomChange')]
+	public function testMatrixRoomChange(string $actorId, string $message, array $parameters, string $expectedMessage, array $expectedParameters): void {
+		$room = $this->createMock(Room::class);
+		$bob = $this->createMock(Participant::class);
+		$bob->method('getAttendee')->willReturn(Attendee::fromRow(['actor_type' => Attendee::ACTOR_MATRIX, 'actor_id' => '@bob:example.org', 'display_name' => 'Bob']));
+		$this->participantService->method('getParticipantByActor')
+			->willReturnCallback(static fn (Room $room, string $actorType, string $actorId): Participant => $actorId === '@bob:example.org' ? $bob : throw new ParticipantNotFoundException());
+		$this->userManager->method('getDisplayName')->with('alice')->willReturn('Alice');
+		$alice = $this->createMock(Participant::class);
+		$alice->method('getAttendee')->willReturn(Attendee::fromRow(['actor_type' => Attendee::ACTOR_USERS, 'actor_id' => 'alice']));
+
+		$comment = $this->createMock(IComment::class);
+		$comment->method('getActorType')->willReturn($actorId === 'alice' ? Attendee::ACTOR_USERS : Attendee::ACTOR_MATRIX);
+		$comment->method('getActorId')->willReturn($actorId);
+		$chatMessage = new Message($room, $alice, $comment, $this->l);
+		$chatMessage->setMessage(json_encode(['message' => $message, 'parameters' => $parameters], JSON_THROW_ON_ERROR), []);
+
+		self::invokePrivate($this->getParser(), 'parseMessage', [$chatMessage, false]);
+		$this->assertSame($expectedMessage, $chatMessage->getMessage());
+		$this->assertEquals($expectedParameters, $chatMessage->getMessageParameters());
 	}
 
 	public static function dataGetUser(): array {

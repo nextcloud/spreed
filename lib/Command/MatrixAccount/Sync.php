@@ -19,7 +19,7 @@ use OCP\Console\IOutput;
 
 #[AsCommand(
 	name: 'talk:matrix-account:sync',
-	description: 'Sync the Matrix rooms of a user now',
+	description: 'Sync the Matrix rooms of a user now and restart unfinished history imports',
 )]
 class Sync {
 	public function __construct(
@@ -50,6 +50,11 @@ class Sync {
 		if ($account->getStatus() !== Account::STATUS_ACTIVE) {
 			$output->writeln('<error>The account needs a new login: ' . $account->getLastError() . '</error>');
 			return ExitCode::Failure;
+		}
+
+		$imports = $this->syncService->restartHistoryImports($account);
+		if ($imports > 0) {
+			$output->writeln('<info>Restarted the history import of ' . $imports . ' rooms, it continues in the background</info>');
 		}
 
 		$stats = $this->syncService->syncAccount($account, $budget);

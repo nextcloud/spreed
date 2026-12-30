@@ -88,6 +88,15 @@ class HomeserverServiceTest extends TestCase {
 		self::assertSame(['v1.11', 'v1.12'], $homeserver->jsonSerialize()['specVersions']);
 	}
 
+	public function testAddFollowsRedirectOfWellKnown(): void {
+		$this->mapper->method('getByServerName')->willThrowException(new DoesNotExistException(''));
+		$this->responses['https://example.org/.well-known/matrix/client'] = new Response(301, ['Location' => 'https://www.example.org/matrix']);
+		$this->responses['https://www.example.org/matrix'] = $this->json(['m.homeserver' => ['base_url' => 'https://matrix.example.org']]);
+		$this->responses['https://matrix.example.org/_matrix/client/versions'] = $this->json(['versions' => ['v1.12']]);
+
+		self::assertSame('https://matrix.example.org', $this->service->add('', 'example.org')->getBaseUrl());
+	}
+
 	public function testAddFallsBackToServerNameWithoutWellKnown(): void {
 		$this->mapper->method('getByServerName')->willThrowException(new DoesNotExistException(''));
 		$this->responses['https://example.org/_matrix/client/versions'] = $this->json(['versions' => ['v1.12']]);

@@ -11,8 +11,11 @@ namespace OCA\Talk\Matrix\Service;
 use GuzzleHttp\Psr7\Stream;
 use OCA\Talk\CachePrefix;
 use OCA\Talk\Chat\ChatManager;
+use OCA\Talk\Chat\CommentsManager;
 use OCA\Talk\Chat\ReactionManager;
 use OCA\Talk\Exceptions\ReactionAlreadyExistsException;
+use OCA\Talk\Exceptions\ReactionNotSupportedException;
+use OCA\Talk\Exceptions\ReactionOutOfContextException;
 use OCA\Talk\Matrix\Client\Client;
 use OCA\Talk\Matrix\Client\Crypto\Attachment;
 use OCA\Talk\Matrix\Client\Crypto\CryptoException;
@@ -39,11 +42,11 @@ use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Comments\IComment;
-use OCP\Comments\ICommentsManager;
 use OCP\Comments\NotFoundException;
 use OCP\Files\File;
 use OCP\ICache;
 use OCP\ICacheFactory;
+use OCP\IEmojiHelper;
 use OCP\IUserManager;
 use OCP\Security\ISecureRandom;
 
@@ -65,11 +68,12 @@ class SendService {
 		private readonly CryptoService $cryptoService,
 		private readonly ChatManager $chatManager,
 		private readonly ReactionManager $reactionManager,
-		private readonly ICommentsManager $commentsManager,
+		private readonly CommentsManager $commentsManager,
 		private readonly ThreadService $threadService,
 		private readonly IUserManager $userManager,
 		private readonly ISecureRandom $secureRandom,
 		private readonly ITimeFactory $timeFactory,
+		private readonly IEmojiHelper $emojiHelper,
 		ICacheFactory $cacheFactory,
 	) {
 		$this->readMarkerCache = $cacheFactory->createDistributed(CachePrefix::MATRIX_READ_MARKER);
@@ -152,7 +156,7 @@ class SendService {
 		if ($target === null) {
 			throw new SendException('message', Http::STATUS_NOT_FOUND);
 		}
-		if ($target->getSender() !== $account->getMxid() && !$matrixRoom->getPowerLevelsModel()->canRedact($account->getMxid())) {
+		if (!$matrixRoom->canRedact($account->getMxid(), $target->getSender())) {
 			throw new SendException('permission', Http::STATUS_FORBIDDEN);
 		}
 
@@ -164,6 +168,8 @@ class SendService {
 	/**
 	 * @throws SendException
 	 * @throws ReactionAlreadyExistsException
+	 * @throws ReactionNotSupportedException
+	 * @throws ReactionOutOfContextException
 	 * @throws NotFoundException
 	 */
 	public function addReaction(Room $room, Participant $participant, int $messageId, string $reaction): IComment {
@@ -171,6 +177,10 @@ class SendService {
 		$target = $this->eventMapMapper->findByCommentId((string)$matrixRoom->getId(), $messageId);
 		if ($target === null) {
 			throw new NotFoundException();
+		}
+		$this->reactionManager->getCommentToReact($room, (string)$messageId);
+		if (!$this->emojiHelper->isValidSingleEmoji($reaction)) {
+			throw new ReactionNotSupportedException();
 		}
 		try {
 			$this->commentsManager->getReactionComment($messageId, Attendee::ACTOR_USERS, $account->getUserId(), $reaction);
@@ -367,7 +377,11 @@ class SendService {
 		}
 		if ($matrixRoom->getEncrypted()) {
 			// The homeserver gets neither the content, the type nor the name of the file
-			$encrypted = Attachment::encrypt($stream);
+			try {
+				$encrypted = Attachment::encrypt($stream);
+			} catch (CryptoException $e) {
+				throw new SendException('encrypted', Http::STATUS_BAD_REQUEST, $e);
+			}
 			$upload = new Stream($encrypted['stream'], ['size' => $encrypted['size']]);
 			$contentUri = $this->send($account, fn (Client $client): string => $client->uploadMedia($upload, 'application/octet-stream', ''), AccountService::MEDIA_TIMEOUT);
 		} else {
