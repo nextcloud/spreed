@@ -14,6 +14,7 @@ use OCA\Talk\Chat\ChatManager;
 use OCA\Talk\Chat\Parser\SystemMessage;
 use OCA\Talk\Config;
 use OCA\Talk\Exceptions\ParticipantNotFoundException;
+use OCA\Talk\Matrix\Model\MatrixMemberMapper;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Model\Message;
 use OCA\Talk\Model\Session;
@@ -64,6 +65,7 @@ class SystemMessageTest extends TestCase {
 	protected Authenticator&MockObject $federationAuthenticator;
 	protected IEventDispatcher&MockObject $dispatcher;
 	protected IL10N&MockObject $l;
+	protected MatrixMemberMapper&MockObject $matrixMemberMapper;
 
 	public function setUp(): void {
 		parent::setUp();
@@ -72,6 +74,7 @@ class SystemMessageTest extends TestCase {
 		$this->userManager = $this->createMock(IUserManager::class);
 		$this->groupManager = $this->createMock(IGroupManager::class);
 		$this->participantService = $this->createMock(ParticipantService::class);
+		$this->matrixMemberMapper = $this->createMock(MatrixMemberMapper::class);
 		$this->previewManager = $this->createMock(IPreviewManager::class);
 		$this->shareProvider = $this->createMock(RoomShareProvider::class);
 		$this->photoCache = $this->createMock(PhotoCache::class);
@@ -114,6 +117,7 @@ class SystemMessageTest extends TestCase {
 					$this->filesMetadataCache,
 					$this->federationAuthenticator,
 					$this->dispatcher,
+					$this->matrixMemberMapper,
 				])
 				->onlyMethods($methods)
 				->getMock();
@@ -135,6 +139,7 @@ class SystemMessageTest extends TestCase {
 			$this->filesMetadataCache,
 			$this->federationAuthenticator,
 			$this->dispatcher,
+			$this->matrixMemberMapper,
 		);
 	}
 
@@ -1513,11 +1518,13 @@ class SystemMessageTest extends TestCase {
 	public function testGetMatrixUser(): void {
 		$room = $this->createMock(Room::class);
 		$room->method('getId')->willReturn(23);
+		$room->method('getObjectId')->willReturn('100');
+		$this->matrixMemberMapper->method('getDisplayName')->willReturnMap([['100', '@dave:example.org', 'Dave']]);
 
 		$attendee = Attendee::fromRow(['actor_type' => Attendee::ACTOR_MATRIX, 'actor_id' => '@bob:example.org', 'display_name' => 'Bob']);
 		$participant = $this->createMock(Participant::class);
 		$participant->method('getAttendee')->willReturn($attendee);
-		$this->participantService->expects($this->exactly(2))
+		$this->participantService->expects($this->exactly(3))
 			->method('getParticipantByActor')
 			->willReturnCallback(static fn (Room $room, string $actorType, string $actorId): Participant => match ($actorId) {
 				'@bob:example.org' => $participant,
@@ -1528,6 +1535,7 @@ class SystemMessageTest extends TestCase {
 		$this->assertSame(['type' => 'matrix', 'id' => '@bob:example.org', 'name' => 'Bob'], self::invokePrivate($parser, 'getMatrixUser', [$room, '@bob:example.org']));
 		$this->assertSame(['type' => 'matrix', 'id' => '@bob:example.org', 'name' => 'Bob'], self::invokePrivate($parser, 'getMatrixUser', [$room, '@bob:example.org']), 'Display name is cached');
 		$this->assertSame(['type' => 'matrix', 'id' => '@carol:example.org', 'name' => '@carol:example.org'], self::invokePrivate($parser, 'getMatrixUser', [$room, '@carol:example.org']));
+		$this->assertSame(['type' => 'matrix', 'id' => '@dave:example.org', 'name' => 'Dave'], self::invokePrivate($parser, 'getMatrixUser', [$room, '@dave:example.org']), 'Name of a former member');
 	}
 
 	public static function dataGetUser(): array {

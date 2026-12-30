@@ -672,6 +672,7 @@ class RoomSyncService {
 			// The search resets the attempts, waiting for the homeserver is no failure of the events
 			$skipFailingEvents = $matrixRoom->getHistoryAttempts() >= self::FAILED_ROOM_SKIP_EVENTS_AFTER;
 			$page = $client->getMessages($matrixRoom->getMatrixRoomId(), $matrixRoom->getHistoryToken(), self::HISTORY_PAGE_SIZE, true);
+			$members = $this->addFormerMembers($matrixRoom, $members, $page['names']);
 			$this->logger->debug('History page of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' for ' . $account->getMxid() . ' from ' . ($matrixRoom->getHistoryToken() ?? 'the start')
 				. ': ' . count($page['events']) . ' events, last ' . ($page['events'] === [] ? 'none' : $page['events'][count($page['events']) - 1]->eventId) . ', end ' . ($page['end'] ?? 'none'));
 			$messages += $this->applyTimeline($account, $client, $room, $matrixRoom, $page['events'], $members, $accounts, $import, $skipFailingEvents);
@@ -696,6 +697,29 @@ class RoomSyncService {
 	}
 
 	/**
+	 * The member list of the homeserver does not have the people who left before
+	 * the room was mirrored, but the messages they wrote need their name. The search
+	 * of the history starts at the newest event, so their last name is kept.
+	 *
+	 * @param array<string, MatrixMember> $members
+	 * @param array<string, string> $names Display names of the senders of the history, indexed by Matrix user id
+	 * @return array<string, MatrixMember> All members, including the new ones
+	 * @throws Exception
+	 */
+	protected function addFormerMembers(MatrixRoom $matrixRoom, array $members, array $names): array {
+		foreach (array_diff_key($names, $members) as $mxid => $name) {
+			$member = new MatrixMember();
+			$member->setMatrixRoomId((string)$matrixRoom->getId());
+			$member->setMxid((string)$mxid);
+			$member->setMembership(Member::LEAVE);
+			$member->setDisplayName(mb_substr($name, 0, 255));
+			$this->memberMapper->insertIfNew($member);
+			$members[$mxid] = $member;
+		}
+		return $members;
+	}
+
+	/**
 	 * Go back one page from the newest event. The events are only loaded so the
 	 * homeserver fetches the ones it does not have yet from other servers, they
 	 * are mirrored oldest first afterwards. Paginating forwards from the start
@@ -714,6 +738,7 @@ class RoomSyncService {
 	protected function seekHistoryStart(Account $account, Client $client, Room $room, MatrixRoom $matrixRoom, array $members, array $accounts): ?int {
 		$token = $matrixRoom->getHistoryToken();
 		$page = $client->getMessages($matrixRoom->getMatrixRoomId(), $token, self::HISTORY_PAGE_SIZE);
+		$members = $this->addFormerMembers($matrixRoom, $members, $page['names']);
 		$this->logger->debug('History search of Matrix room ' . $matrixRoom->getMatrixRoomId() . ' for ' . $account->getMxid() . ' from ' . ($token ?? 'the newest event')
 			. ': ' . count($page['events']) . ' events, oldest ' . ($page['events'] === [] ? 'none' : $page['events'][count($page['events']) - 1]->eventId) . ', end ' . ($page['end'] ?? 'none'));
 		$created = array_filter($page['events'], static fn (Event $event): bool => $event->type === 'm.room.create' && $event->stateKey === '') !== [];
