@@ -284,12 +284,9 @@ MediaDevicesManager.prototype = {
 			if (previousVideoInputId !== this.attributes.videoInputId) {
 				this._trigger('change:videoInputId', [this.attributes.videoInputId])
 			}
-
-			this.attributes.devicesEnumerated = true
-			this._pendingEnumerateDevicesPromise = null
 		}).catch((error) => {
 			console.error('Could not update known media devices: ' + error.name + ': ' + error.message)
-
+		}).finally(() => {
 			this.attributes.devicesEnumerated = true
 			this._pendingEnumerateDevicesPromise = null
 		})
