@@ -32,6 +32,8 @@ export const useDevices = createSharedComposable(function() {
 	let initialized = false
 	let pendingGetUserMediaAudioCount = 0
 	let pendingGetUserMediaVideoCount = 0
+	let startingRequestsCount = 0
+	let combinedRequest = null
 
 	const soundsStore = useSoundsStore()
 
@@ -54,8 +56,10 @@ export const useDevices = createSharedComposable(function() {
 	const cameraPermission = ref(undefined)
 	const permissionStatuses = []
 
-	queryPermission('microphone', microphonePermission)
-	queryPermission('camera', cameraPermission)
+	const permissionsQueried = Promise.all([
+		queryPermission('microphone', microphonePermission),
+		queryPermission('camera', cameraPermission),
+	])
 
 	const devices = computed(() => {
 		return mediaDevicesManager.attributes.devices
@@ -451,6 +455,40 @@ export const useDevices = createSharedComposable(function() {
 	}
 
 	/**
+	 * Request a stream for a single kind of device
+	 * If access to both kinds has to be prompted, they are requested together, so the browser shows a single prompt
+	 *
+	 * @param {'audio'|'video'} kind the kind of the stream to request
+	 * @return {Promise<MediaStream>}
+	 */
+	async function requestStream(kind) {
+		startingRequestsCount++
+		await permissionsQueried
+		if (startingRequestsCount === 2 && microphonePermission.value === 'prompt' && cameraPermission.value === 'prompt') {
+			combinedRequest = mediaDevicesManager.getUserMedia({ audio: true, video: true })
+				.finally(() => {
+					combinedRequest = null
+				})
+		}
+		startingRequestsCount--
+
+		if (!combinedRequest) {
+			return mediaDevicesManager.getUserMedia({ [kind]: true })
+		}
+
+		try {
+			const stream = await combinedRequest
+			return new MediaStream(kind === 'audio' ? stream.getAudioTracks() : stream.getVideoTracks())
+		} catch (error) {
+			if (error.name === 'NotAllowedError') {
+				throw error
+			}
+			// One of the devices is not available, but the other one might be
+			return mediaDevicesManager.getUserMedia({ [kind]: true })
+		}
+	}
+
+	/**
 	 * Update audio stream
 	 *
 	 * @param {boolean} force whether to force the update (e.g. due to constraints change)
@@ -484,7 +522,7 @@ export const useDevices = createSharedComposable(function() {
 		pendingGetUserMediaAudioCount = 1
 		audioStreamPending.value = true
 
-		mediaDevicesManager.getUserMedia({ audio: true })
+		requestStream('audio')
 			.then((stream) => {
 				audioStreamError.value = null
 				if (!initialized) {
@@ -589,7 +627,7 @@ export const useDevices = createSharedComposable(function() {
 		pendingGetUserMediaVideoCount = 1
 		videoStreamPending.value = true
 
-		mediaDevicesManager.getUserMedia({ video: true })
+		requestStream('video')
 			.then((stream) => {
 				videoStreamError.value = null
 				if (!initialized) {

@@ -10,6 +10,7 @@ import { effectScope } from 'vue'
 import { mediaDevicesManager } from '../../utils/webrtc/index.js'
 import { useDevices } from '../useDevices.js'
 
+vi.mock('hark', () => ({ default: () => ({ on() {}, off() {}, stop() {} }) }))
 vi.mock('../../utils/media/pipeline/VirtualBackground.js', () => ({
 	default: class {
 		setEnabled() {}
@@ -64,6 +65,58 @@ describe('useDevices', () => {
 		permissions[name].onchange?.()
 		await flushPromises()
 	}
+
+	test('requests both devices with a single prompt', async () => {
+		const audioTrack = { kind: 'audio', stop: vi.fn(), getSettings: () => ({ deviceId: '' }) }
+		const videoTrack = { kind: 'video', stop: vi.fn(), getSettings: () => ({ deviceId: '' }) }
+		vi.stubGlobal('MediaStream', class {
+			constructor(tracks) {
+				this.getTracks = () => tracks
+				this.getAudioTracks = () => tracks.filter((track) => track.kind === 'audio')
+				this.getVideoTracks = () => tracks.filter((track) => track.kind === 'video')
+			}
+		})
+		mediaDevicesManager.getUserMedia.mockResolvedValue(new MediaStream([audioTrack, videoTrack]))
+		const devices = scope.run(() => useDevices())
+		devices.subscribeToDevices()
+		await flushPromises()
+
+		expect(mediaDevicesManager.getUserMedia).toHaveBeenCalledExactlyOnceWith({ audio: true, video: true })
+		expect(devices.audioStream.value.getTracks()).toEqual([audioTrack])
+		expect(devices.videoStream.value.getTracks()).toEqual([videoTrack])
+		devices.unsubscribeFromDevices()
+	})
+
+	test('does not prompt again if the single prompt is not allowed', async () => {
+		const devices = scope.run(() => useDevices())
+		devices.subscribeToDevices()
+		await flushPromises()
+
+		expect(mediaDevicesManager.getUserMedia).toHaveBeenCalledTimes(1)
+		expect(devices.audioStreamError.value.name).toBe('NotAllowedError')
+		expect(devices.videoStreamError.value.name).toBe('NotAllowedError')
+		devices.unsubscribeFromDevices()
+	})
+
+	test('requests devices separately if they are not available together', async () => {
+		mediaDevicesManager.getUserMedia.mockRejectedValue(new DOMException('Requested device not found', 'NotFoundError'))
+		const devices = scope.run(() => useDevices())
+		devices.subscribeToDevices()
+		await flushPromises()
+
+		expect(mediaDevicesManager.getUserMedia.mock.calls).toEqual([[{ audio: true, video: true }], [{ audio: true }], [{ video: true }]])
+		devices.unsubscribeFromDevices()
+	})
+
+	test('requests devices separately if one of them is already granted', async () => {
+		permissions.camera.state = 'granted'
+		const devices = scope.run(() => useDevices())
+		devices.subscribeToDevices()
+		await flushPromises()
+
+		expect(mediaDevicesManager.getUserMedia.mock.calls).toEqual([[{ audio: true }], [{ video: true }]])
+		devices.unsubscribeFromDevices()
+	})
 
 	test('requests only the failed device again once its permission is granted', async () => {
 		const devices = scope.run(() => useDevices())
