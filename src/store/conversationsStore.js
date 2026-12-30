@@ -835,6 +835,8 @@ const actions = {
 		}
 
 		try {
+			// Pending read marker would otherwise mark the conversation as read again
+			dispatch('cancelLastReadMessage', { token })
 			const response = await setConversationUnread(token)
 			dispatch('addConversation', response.data.ocs.data)
 		} catch (error) {

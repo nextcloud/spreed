@@ -942,6 +942,19 @@ const actions = {
 	},
 
 	/**
+	 * Drops the pending throttled read marker of the given conversation
+	 *
+	 * @param {object} context default store context;
+	 * @param {object} data the wrapping object;
+	 * @param {string} data.token the token of the conversation;
+	 */
+	cancelLastReadMessage(context, { token }) {
+		if (readMarkerThrottleToken === token) {
+			readMarkerThrottleFunction.cancel()
+		}
+	},
+
+	/**
 	 * Sends the pending throttled read marker and waits for the request to finish
 	 */
 	async flushLastReadMessage() {
