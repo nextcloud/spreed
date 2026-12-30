@@ -340,6 +340,7 @@ class Capabilities implements IPublicCapability {
 				'conversations' => [
 					'can-create' => $user instanceof IUser && !$this->talkConfig->isNotAllowedToCreateConversations($user),
 					'force-passwords' => $this->talkConfig->isPasswordEnforced(),
+					'ask-passwords' => $this->talkConfig->isPasswordAsked(),
 					'list-style' => $this->talkConfig->getConversationsListStyle($user?->getUID()),
 					'sort-order' => $this->talkConfig->getConversationsSortOrder($user?->getUID()),
 					'group-mode' => $this->talkConfig->getConversationsGroupMode($user?->getUID()),

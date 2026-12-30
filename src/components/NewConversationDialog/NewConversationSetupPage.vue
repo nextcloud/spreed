@@ -122,6 +122,7 @@ import generatePassword from '../../utils/generatePassword.ts'
 
 const supportsAvatar = hasTalkFeature('local', 'avatar')
 const forcePasswordProtection = getTalkConfig('local', 'conversations', 'force-passwords')
+const askPasswordProtection = getTalkConfig('local', 'conversations', 'ask-passwords')
 const maxDescriptionLength = getTalkConfig('local', 'conversations', 'description-length') || 500
 
 const presetIcons = {
@@ -259,8 +260,9 @@ export default {
 
 			async set(value) {
 				if (value) {
-					this.updateNewConversation({ type: CONVERSATION.TYPE.PUBLIC, hasPassword: this.forcePasswordProtection ?? false })
-					if (this.forcePasswordProtection) {
+					const hasPassword = Boolean(forcePasswordProtection || askPasswordProtection)
+					this.updateNewConversation({ type: CONVERSATION.TYPE.PUBLIC, hasPassword })
+					if (hasPassword) {
 						// Make it easier to users by generating a password
 						this.$emit('update:password', await generatePassword())
 					}
@@ -364,7 +366,7 @@ export default {
 			this.$emit('update:newConversation', { ...this.newConversation, ...data })
 		},
 
-		applyPresetParameters(preset) {
+		async applyPresetParameters(preset) {
 			const parameters = this.settingsStore.presets.find((p) => p.identifier === preset)?.parameters ?? {}
 
 			let attributes = CONVERSATION.ATTRIBUTE.NONE
@@ -388,7 +390,7 @@ export default {
 					update.type = value
 					if (value !== CONVERSATION.TYPE.PUBLIC) {
 						update.hasPassword = false
-					} else if (forcePasswordProtection) {
+					} else if (forcePasswordProtection || askPasswordProtection) {
 						update.hasPassword = true
 					}
 				} else {
@@ -403,6 +405,8 @@ export default {
 			}
 			if (update.type && update.type !== CONVERSATION.TYPE.PUBLIC) {
 				this.$emit('update:password', '')
+			} else if (update.hasPassword && !this.password) {
+				this.$emit('update:password', await generatePassword())
 			}
 		},
 	},

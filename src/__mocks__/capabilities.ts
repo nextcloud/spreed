@@ -190,6 +190,7 @@ export const mockedCapabilities: Capabilities = {
 			conversations: {
 				'can-create': true,
 				'force-passwords': false,
+				'ask-passwords': false,
 				'list-style': CONVERSATION.LIST_STYLE.TWO_LINES,
 				'description-length': 2000,
 				'retention-event': 28,

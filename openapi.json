@@ -489,6 +489,7 @@
                                 "required": [
                                     "can-create",
                                     "force-passwords",
+                                    "ask-passwords",
                                     "list-style",
                                     "description-length",
                                     "retention-event",
@@ -508,6 +509,10 @@
                                     "force-passwords": {
                                         "type": "boolean",
                                         "description": "Whether passwords are enforced for public conversations"
+                                    },
+                                    "ask-passwords": {
+                                        "type": "boolean",
+                                        "description": "Whether clients always ask for an optional password when a conversation is made public"
                                     },
                                     "list-style": {
                                         "type": "string",
