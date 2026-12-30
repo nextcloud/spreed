@@ -478,9 +478,9 @@ MediaDevicesManager.prototype = {
 			return this._getUserMediaInternal(constraints)
 		}
 
+		// Errors when enumerating devices are already handled, so the promise is
+		// never rejected.
 		return this._pendingEnumerateDevicesPromise.then(() => {
-			return this._getUserMediaInternal(constraints)
-		}).catch(() => {
 			return this._getUserMediaInternal(constraints)
 		})
 	},
