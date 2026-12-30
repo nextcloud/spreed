@@ -50,6 +50,12 @@ export const useDevices = createSharedComposable(function() {
 	const videoStreamError = ref(null)
 	const audioStreamPending = ref(false)
 	const videoStreamPending = ref(false)
+	const microphonePermission = ref(undefined)
+	const cameraPermission = ref(undefined)
+	const permissionStatuses = []
+
+	queryPermission('microphone', microphonePermission)
+	queryPermission('camera', cameraPermission)
 
 	const devices = computed(() => {
 		return mediaDevicesManager.attributes.devices
@@ -136,12 +142,47 @@ export const useDevices = createSharedComposable(function() {
 		}
 	})
 
+	// Access can be granted later in the browser settings, without a new request
+	watch(microphonePermission, (permission) => {
+		if (initialized && permission === 'granted' && audioStreamError.value && !audioStreamPending.value) {
+			updateAudioStream()
+		}
+	})
+
+	watch(cameraPermission, (permission) => {
+		if (initialized && permission === 'granted' && videoStreamError.value && !videoStreamPending.value) {
+			updateVideoStream()
+		}
+	})
+
 	/**
 	 * Called for shared composable when all subscribers are unmounted
 	 */
 	onScopeDispose(() => {
+		permissionStatuses.forEach((status) => {
+			status.onchange = null
+		})
 		stopDevices()
 	})
+
+	/**
+	 * Query the browser permission state and keep it updated
+	 *
+	 * @param {string} name permission name
+	 * @param {import('vue').Ref} state ref to update
+	 */
+	async function queryPermission(name, state) {
+		try {
+			const permissionStatus = await navigator.permissions.query({ name })
+			state.value = permissionStatus.state
+			permissionStatus.onchange = () => {
+				state.value = permissionStatus.state
+			}
+			permissionStatuses.push(permissionStatus)
+		} catch {
+			// Permission name is not supported by the browser
+		}
+	}
 
 	/**
 	 * Subscribe element to device changes
@@ -593,6 +634,8 @@ export const useDevices = createSharedComposable(function() {
 		devicesEnumerated,
 		audioStreamPending,
 		videoStreamPending,
+		microphonePermission,
+		cameraPermission,
 		startPermittedStreams,
 		updatePreferences,
 		virtualBackground,

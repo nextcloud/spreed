@@ -36,6 +36,8 @@ describe('MediaDevicesStatus.vue', () => {
 			videoStreamError: null,
 			audioStreamPending: false,
 			videoStreamPending: false,
+			microphonePermission: undefined,
+			cameraPermission: undefined,
 		}))
 		Object.assign(context.devices, toRefs(mediaDevicesManager.attributes))
 	})
@@ -72,7 +74,7 @@ describe('MediaDevicesStatus.vue', () => {
 		['error', 'NotAllowedError', 'denied'],
 		['error', 'NotReadableError', 'prompt'],
 	])('emits %s status for %s with permission state %s', async (status, name, state) => {
-		navigator.permissions = { query: vi.fn().mockResolvedValue({ state, onchange: null }) }
+		context.devices.microphonePermission.value = state
 		enumerateDevices.mockResolvedValue([{ kind: 'audioinput', deviceId: '', groupId: '', label: '' }])
 		context.devices.audioStreamError.value = { name }
 		const wrapper = mount(MediaDevicesStatus)
@@ -84,20 +86,15 @@ describe('MediaDevicesStatus.vue', () => {
 	})
 
 	test('emits the prompt status until the permission is answered', async () => {
-		const permissions = {
-			microphone: { state: 'prompt', onchange: null },
-			camera: { state: 'prompt', onchange: null },
-		}
-		navigator.permissions = { query: vi.fn(async ({ name }) => permissions[name]) }
+		context.devices.microphonePermission.value = 'prompt'
 		enumerateDevices.mockResolvedValue([{ kind: 'audioinput', deviceId: '', groupId: '', label: '' }])
 		const wrapper = mount(MediaDevicesStatus)
 		mediaDevicesManager.enableDeviceEvents()
 
 		await flushPromises()
-		expect(wrapper.emitted('update:status')).toEqual([['pending'], ['prompt']])
+		expect(wrapper.emitted('update:status')).toEqual([['prompt']])
 
-		permissions.microphone.state = 'denied'
-		permissions.microphone.onchange()
+		context.devices.microphonePermission.value = 'denied'
 		context.devices.audioStreamError.value = { name: 'NotAllowedError' }
 		await flushPromises()
 		expect(wrapper.emitted('update:status').at(-1)).toEqual(['error'])

@@ -5,7 +5,7 @@
 
 <script setup lang="ts">
 import { t } from '@nextcloud/l10n'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { useDevices } from '../../composables/useDevices.js'
 
 type DeviceStatus = 'off' | 'pending' | 'error' | 'ok'
@@ -26,20 +26,9 @@ const {
 	videoStreamError,
 	audioStreamPending,
 	videoStreamPending,
+	microphonePermission,
+	cameraPermission,
 } = useDevices()
-
-const microphonePermission = ref<PermissionState>()
-const cameraPermission = ref<PermissionState>()
-const permissionStatuses: PermissionStatus[] = []
-
-queryPermission('microphone', microphonePermission)
-queryPermission('camera', cameraPermission)
-
-onBeforeUnmount(() => {
-	permissionStatuses.forEach((status) => {
-		status.onchange = null
-	})
-})
 
 const audioStatus = computed(() => getDeviceStatus(audioInputId.value, audioStream.value, audioStreamError.value, audioStreamPending.value))
 const videoStatus = computed(() => getDeviceStatus(videoInputId.value, videoStream.value, videoStreamError.value, videoStreamPending.value))
@@ -98,25 +87,6 @@ const statusMessages = computed(() => {
 			return [t('spreed', 'No microphone or camera available')]
 	}
 })
-
-/**
- * Query the browser permission state and keep it updated
- *
- * @param name permission name
- * @param state ref to update
- */
-async function queryPermission(name: string, state: typeof microphonePermission) {
-	try {
-		const permissionStatus = await navigator.permissions.query({ name: name as PermissionName })
-		state.value = permissionStatus.state
-		permissionStatus.onchange = () => {
-			state.value = permissionStatus.state
-		}
-		permissionStatuses.push(permissionStatus)
-	} catch {
-		// Permission name is not supported by the browser
-	}
-}
 
 /**
  * Get the status of a single input device
