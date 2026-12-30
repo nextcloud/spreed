@@ -91,6 +91,7 @@ class ShareAPIController {
 		if ($expireDate !== '') {
 			try {
 				$expireDateTime = $this->parseDate($expireDate);
+				$expireDateTime->setTime(23, 59, 59);
 				$share->setExpirationDate($expireDateTime);
 			} catch (\Exception) {
 				throw new OCSNotFoundException($this->l->t('Invalid date, date format must be YYYY-MM-DD'));
