@@ -100,6 +100,28 @@ describe('MediaDevicesStatus.vue', () => {
 		expect(wrapper.emitted('update:status').at(-1)).toEqual(['error'])
 	})
 
+	test.each([
+		['prompt', 'Access to microphone was denied'],
+		['denied', 'Access to microphone was denied. Allow it in the browser settings.'],
+	])('explains a denied access with permission state %s', async (state, message) => {
+		context.devices.microphonePermission.value = state
+		mediaDevicesManager.attributes.audioInputId = ''
+		mediaDevicesManager.attributes.videoInputId = null
+		context.devices.audioStreamError.value = { name: 'NotAllowedError' }
+		const wrapper = mount(MediaDevicesStatus)
+
+		await flushPromises()
+
+		expect(wrapper.text()).toBe(message)
+	})
+
+	test('shows that no devices are selected if both are set to none', () => {
+		mediaDevicesManager.attributes.audioInputId = null
+		mediaDevicesManager.attributes.videoInputId = null
+
+		expect(mount(MediaDevicesStatus).text()).toBe('No microphone or camera selected')
+	})
+
 	test('keeps configuring while a found device has no stream yet', async () => {
 		enumerateDevices.mockResolvedValue([{ kind: 'audioinput', deviceId: '', groupId: '', label: '' }])
 		const wrapper = mount(MediaDevicesStatus)

@@ -84,7 +84,9 @@ const statusMessages = computed(() => {
 		case 'ok':
 			return [t('spreed', 'Your devices are working properly')]
 		default:
-			return [t('spreed', 'No microphone or camera available')]
+			return [audioInputId.value === null && videoInputId.value === null
+				? t('spreed', 'No microphone or camera selected')
+				: t('spreed', 'No microphone or camera available')]
 	}
 })
 
@@ -156,7 +158,9 @@ function getAudioErrorMessage(error: StreamError | null) {
 		return t('spreed', 'Access to microphone is only possible with HTTPS')
 	}
 	if (error.name === 'NotAllowedError') {
-		return t('spreed', 'Access to microphone was denied')
+		return microphonePermission.value === 'denied'
+			? t('spreed', 'Access to microphone was denied. Allow it in the browser settings.')
+			: t('spreed', 'Access to microphone was denied')
 	}
 	return t('spreed', 'Error while accessing microphone')
 }
@@ -177,7 +181,9 @@ function getVideoErrorMessage(error: StreamError | null) {
 		return t('spreed', 'Access to camera is only possible with HTTPS')
 	}
 	if (error.name === 'NotAllowedError') {
-		return t('spreed', 'Access to camera was denied')
+		return cameraPermission.value === 'denied'
+			? t('spreed', 'Access to camera was denied. Allow it in the browser settings.')
+			: t('spreed', 'Access to camera was denied')
 	}
 	return t('spreed', 'Error while accessing camera')
 }
