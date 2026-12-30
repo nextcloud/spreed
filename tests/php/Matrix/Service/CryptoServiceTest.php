@@ -887,7 +887,7 @@ class CryptoServiceTest extends TestCase {
 		$roomKeys = $this->service->processSync($this->account, $this->client, self::batch(['to_device' => ['events' => [self::toDeviceEvent($phone, '@alice:hs', 'PHONE', $ourDevice, 'm.forwarded_room_key', $content)]]]));
 
 		self::assertSame([['!room:hs', $outbound->getId()]], $roomKeys);
-		self::assertSame('', $this->groupSession($outbound->getId())->getSender());
+		self::assertNull($this->groupSession($outbound->getId())->getSender());
 		self::assertNull($this->service->decryptRoomEvent($this->account, $this->client, '!room:hs', self::roomEvent($bob, $outbound, '@carol:hs', 'Not from Bob')), 'Carol has no device with the key of the session');
 		self::assertSame('Hello', $this->service->decryptRoomEvent($this->account, $this->client, '!room:hs', self::roomEvent($bob, $outbound, '@bob:hs', 'Hello'))?->getBody());
 		self::assertSame('@bob:hs', $this->groupSession($outbound->getId())->getSender());
@@ -1106,7 +1106,7 @@ class CryptoServiceTest extends TestCase {
 		$roomKeys = $this->service->restoreBackup($this->account, $this->client, self::RECOVERY_KEY);
 
 		self::assertSame([['!room:hs', $outbound->getId()]], $roomKeys);
-		self::assertSame('', $this->groupSession($outbound->getId())->getSender(), 'The sender is only known once a message is decrypted');
+		self::assertNull($this->groupSession($outbound->getId())->getSender(), 'The sender is only known once a message is decrypted');
 		self::assertSame('Hello', $this->service->decryptRoomEvent($this->account, $this->client, '!room:hs', self::roomEvent($bob, $outbound, '@bob:hs', 'Hello'))?->getBody());
 		self::assertSame(['key' => Base64::encode(str_repeat("\x07", 32)), 'version' => '1'], json_decode(substr((string)$this->account->getBackupKey(), strlen('encrypted:')), true));
 	}
@@ -1229,7 +1229,7 @@ class CryptoServiceTest extends TestCase {
 		$this->service->restoreBackup($this->account, $this->client, self::RECOVERY_KEY);
 
 		self::assertNull($this->service->decryptRoomEvent($this->account, $this->client, '!room:hs', self::roomEvent($bob, $outbound, '@bob:hs', 'Hello')));
-		self::assertSame('', $this->groupSession($outbound->getId())->getSender());
+		self::assertNull($this->groupSession($outbound->getId())->getSender());
 	}
 
 	public function testCopyBoundToAnotherUserDoesNotHideTheRealOne(): void {
@@ -1292,7 +1292,7 @@ class CryptoServiceTest extends TestCase {
 			'ciphertext' => 'AAAA',
 		]);
 		self::assertNull($this->service->decryptRoomEvent($this->account, $this->client, '!room:hs', $garbage));
-		self::assertSame('', $this->groupSession($outbound->getId())->getSender(), 'Only bound once a message was decrypted');
+		self::assertNull($this->groupSession($outbound->getId())->getSender(), 'Only bound once a message was decrypted');
 	}
 
 	public function testRoomKeyOfAnotherDeviceIsRequestedAgain(): void {

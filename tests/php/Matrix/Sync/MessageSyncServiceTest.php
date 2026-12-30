@@ -32,7 +32,10 @@ use OCP\Comments\IComment;
 use OCP\Comments\ICommentsManager;
 use OCP\Comments\NotFoundException;
 use OCP\Files\File;
+use OCP\IEmojiHelper;
 use OCP\IL10N;
+use OCP\Server;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
 use Test\TestCase;
@@ -101,6 +104,7 @@ class MessageSyncServiceTest extends TestCase {
 			$this->participantService,
 			$this->threadService,
 			$this->mediaService,
+			Server::get(IEmojiHelper::class),
 			$this->attachmentService,
 			$eventMapMapper,
 			$this->cryptoService,
@@ -637,6 +641,28 @@ class MessageSyncServiceTest extends TestCase {
 			'm.relates_to' => ['rel_type' => 'm.annotation', 'event_id' => '$original', 'key' => '👍'],
 		])]));
 		self::assertSame(12, $this->eventMaps['$reaction']->getCommentId());
+	}
+
+	public static function dataUnsupportedReactions(): array {
+		return [
+			'text' => ['agreed'],
+			'two emojis' => ['👍👍'],
+			'emoji and text' => ['👍 yes'],
+			'empty' => [''],
+		];
+	}
+
+	#[DataProvider('dataUnsupportedReactions')]
+	public function testUnsupportedReactionIsIgnored(string $key): void {
+		$this->comment(11);
+		$this->mapped('$original', 11);
+		$this->reactionManager->expects(self::never())
+			->method('addReactionMessage');
+
+		self::assertSame(0, $this->apply([self::event('$reaction', 'm.reaction', [
+			'm.relates_to' => ['rel_type' => 'm.annotation', 'event_id' => '$original', 'key' => $key],
+		])]));
+		self::assertNull($this->eventMaps['$reaction']->getCommentId());
 	}
 
 	public function testRedactionOfMessage(): void {

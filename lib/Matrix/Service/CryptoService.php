@@ -252,7 +252,7 @@ class CryptoService {
 	 * @return ?array{type: string, content: array<string, mixed>, index: int}
 	 */
 	protected function decryptWithSession(Account $account, Client $client, string $roomId, Event $event, InboundGroupSession $stored): ?array {
-		if ($stored->getSender() !== '' && $stored->getSender() !== $event->sender) {
+		if ($stored->getSender() !== null && $stored->getSender() !== $event->sender) {
 			// The room key was shared by a device of another user
 			$this->logger->warning('Matrix event ' . $event->eventId . ' of ' . $event->sender . ' uses a room key of ' . $stored->getSender());
 			return null;
@@ -266,7 +266,7 @@ class CryptoService {
 			return null;
 		}
 
-		if ($stored->getSender() === '') {
+		if ($stored->getSender() === null) {
 			// A forwarded or backed up room key belongs to the user whose device has both keys the session claims,
 			// it is only bound once a message was decrypted, so garbage events do not bind it to their sender
 			$device = $this->findDevice($account, $client, $event->sender, $stored->getSenderKey());
@@ -289,8 +289,9 @@ class CryptoService {
 		$senders = [];
 		$sessions = $this->inboundGroupSessionMapper->findBySessionId((string)$account->getId(), $roomId, $sessionId);
 		foreach ($sessions as $stored) {
-			if ($stored->getAuthenticated()) {
-				$senders[$stored->getSenderKey()] = $stored->getSender();
+			$sender = $stored->getSender();
+			if ($stored->getAuthenticated() && $sender !== null) {
+				$senders[$stored->getSenderKey()] = $sender;
 			}
 		}
 		return $senders;
@@ -642,8 +643,7 @@ class CryptoService {
 			$stored->setAccountId((string)$account->getId());
 			$stored->setRoomId($roomId);
 			$stored->setSessionId($sessionId);
-			// Set when the first message is decrypted, see decryptWithSession()
-			$stored->setSender('');
+			// The sender is set when the first message is decrypted, see decryptWithSession()
 			$stored->setSenderKey($senderKey);
 			$stored->setClaimedEd25519($claimedEd25519);
 			$stored->setAuthenticated(false);
@@ -755,7 +755,7 @@ class CryptoService {
 	protected function hasSession(Account $account, string $roomId, string $sessionId, string $sender, ?string $senderKey, ?int $index): bool {
 		foreach ($this->inboundGroupSessionMapper->findBySessionId((string)$account->getId(), $roomId, $sessionId) as $stored) {
 			if (($senderKey !== null && $stored->getSenderKey() !== $senderKey)
-				|| ($stored->getSender() !== '' && $stored->getSender() !== $sender)) {
+				|| ($stored->getSender() !== null && $stored->getSender() !== $sender)) {
 				continue;
 			}
 			// The other devices and the key backup may have an earlier state of the session

@@ -30,7 +30,7 @@ class OutboundGroupSession extends SnowflakeAwareEntity {
 	/** Encrypted session state */
 	protected string $pickle = '';
 	/** JSON list of the devices that received the session, as `user id|device id` */
-	protected string $sharedWith = '[]';
+	protected string $sharedWith = '';
 
 	public function __construct() {
 		$this->addType('accountId', Types::STRING);
