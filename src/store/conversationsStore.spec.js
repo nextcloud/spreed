@@ -1017,6 +1017,22 @@ describe('conversationsStore', () => {
 			expect(updateLastReadMessage.mock.calls.some(([, id]) => id === 31)).toBe(isSent)
 		})
 
+		test('reports failed read marker request only once', async () => {
+			// Arrange
+			const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+			store.dispatch('addConversation', testConversation)
+			updateLastReadMessage.mockRejectedValue(new Error('Network Error'))
+
+			// Act
+			store.dispatch('updateLastReadMessage', { token: testToken, id: 31 })
+			await store.dispatch('flushLastReadMessage')
+			await store.dispatch('flushLastReadMessage')
+
+			// Assert
+			expect(consoleErrorSpy).toHaveBeenCalledTimes(1)
+			consoleErrorSpy.mockRestore()
+		})
+
 		test('updates last common read message', () => {
 			testConversation.lastCommonReadMessage = {
 				id: 999,

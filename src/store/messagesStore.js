@@ -41,9 +41,13 @@ import { debugTimer } from '../utils/debugTimer.ts'
 import { convertToUnix } from '../utils/formattedTime.ts'
 import { isHiddenSystemMessage, isLinkShareMessage, isTemporaryId } from '../utils/message.ts'
 
-// Throttle for the open conversation: busy group chats (e.g. call joins) otherwise POST read marker per message
-let readMarkerThrottleToken = null
-let readMarkerThrottleFunction = null
+/**
+ * Throttled read marker of the open conversation: busy group chats (e.g. call joins) otherwise POST it per message.
+ * Last request is kept to await it before fetching the room list
+ *
+ * @type {{ token: string|null, send: Function|null, request: Promise<void>|null }}
+ */
+const readMarker = { token: null, send: null, request: null }
 
 /**
  * Returns whether the given message contains a mention to self, directly
@@ -923,20 +927,19 @@ const actions = {
 		const actorStore = useActorStore()
 		if (actorStore.userId) {
 			// only update on server side if there's an actual user, not guest
-			if (readMarkerThrottleToken !== token) {
-				readMarkerThrottleFunction?.flush()
-				readMarkerThrottleToken = token
-				readMarkerThrottleFunction = throttle(async (context, lastReadMessage) => {
-					// Kept on the throttle to await it before fetching the room list
-					readMarkerThrottleFunction.request = updateLastReadMessage(token, lastReadMessage)
-					const response = await readMarkerThrottleFunction.request
-					context.dispatch('addConversation', response.data.ocs.data)
+			if (readMarker.token !== token) {
+				readMarker.send?.flush()
+				readMarker.token = token
+				readMarker.send = throttle((context, lastReadMessage) => {
+					readMarker.request = updateLastReadMessage(token, lastReadMessage)
+						.then((response) => context.dispatch('addConversation', response.data.ocs.data))
+						.catch((error) => console.error('Error while updating read marker', error))
 				}, 30_000)
 			}
 			// Server resolves null to the latest message on arrival, a delayed request would mark unseen messages as read
-			readMarkerThrottleFunction(context, throttled ? (visualIdToUpdate ?? id) : id)
+			readMarker.send(context, throttled ? (visualIdToUpdate ?? id) : id)
 			if (!throttled || conversation.type === CONVERSATION.TYPE.ONE_TO_ONE) {
-				readMarkerThrottleFunction.flush()
+				readMarker.send.flush()
 			}
 		}
 	},
@@ -949,8 +952,8 @@ const actions = {
 	 * @param {string} data.token the token of the conversation;
 	 */
 	cancelLastReadMessage(context, { token }) {
-		if (readMarkerThrottleToken === token) {
-			readMarkerThrottleFunction.cancel()
+		if (readMarker.token === token) {
+			readMarker.send.cancel()
 		}
 	},
 
@@ -958,13 +961,8 @@ const actions = {
 	 * Sends the pending throttled read marker and waits for the request to finish
 	 */
 	async flushLastReadMessage() {
-		// Must not throw, room list polling depends on it
-		try {
-			readMarkerThrottleFunction?.flush()
-			await readMarkerThrottleFunction?.request
-		} catch (error) {
-			console.error('Error while flushing read marker', error)
-		}
+		readMarker.send?.flush()
+		await readMarker.request
 	},
 
 	/**
