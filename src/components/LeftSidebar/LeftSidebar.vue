@@ -1016,6 +1016,7 @@ export default {
 
 		handleNetworkOnline() {
 			this.isNetworkOffline = false
+			this.failedFetchAttempts = 0
 			if (this.isCurrentTabLeader) {
 				this.fetchConversations()
 			}
