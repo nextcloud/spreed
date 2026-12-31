@@ -1798,6 +1798,7 @@ OC.L10N.register(
     "The participant will not be notified about new messages" : "The participant will not be notified about new messages",
     "Participants will not be notified about new messages" : "Participants will not be notified about new messages",
     "Message will be sent {datetimeString}" : "Message will be sent {datetimeString}",
+    "Message will expire in {duration}" : "Message will expire in {duration}",
     "This will notify all participants." : "This will notify all participants.",
     "_This will notify %n participant._::_This will notify %n participants._" : ["This will notify %n participant.","This will notify %n participants."],
     "Thread title is required" : "Thread title is required",

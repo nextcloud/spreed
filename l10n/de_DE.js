@@ -1798,6 +1798,7 @@ OC.L10N.register(
     "The participant will not be notified about new messages" : "Der Teilnehmer wird über neue Nachrichten nicht benachrichtigt",
     "Participants will not be notified about new messages" : "Teilnehmer werden über neue Nachrichten nicht benachrichtigt",
     "Message will be sent {datetimeString}" : "Nachricht wird gesendet um {datetimeString}",
+    "Message will expire in {duration}" : "Nachricht läuft in {duration} ab",
     "This will notify all participants." : "Dadurch werden alle Teilnehmer benachrichtigt.",
     "_This will notify %n participant._::_This will notify %n participants._" : ["Dadurch wird %n Teilnehmer benachrichtigt.","Dadurch werden %n Teilnehmer benachrichtigt."],
     "Thread title is required" : "Ein Thementitel ist erforderlich",

@@ -1798,6 +1798,7 @@ OC.L10N.register(
     "The participant will not be notified about new messages" : "De deelnemer krijgt geen meldingen van nieuwe berichten",
     "Participants will not be notified about new messages" : "Deelnemers krijgen geen meldingen van nieuwe berichten",
     "Message will be sent {datetimeString}" : "Bericht wordt verzonden op {datetimeString}",
+    "Message will expire in {duration}" : "Bericht verloopt over {duration}",
     "This will notify all participants." : "Dit stuurt een melding naar alle deelnemers.",
     "_This will notify %n participant._::_This will notify %n participants._" : ["Dit stuurt een melding naar %n deelnemer.","Dit stuurt een melding naar %n deelnemers."],
     "Thread title is required" : "Threadtitel is verplicht",
