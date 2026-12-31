@@ -928,6 +928,7 @@ OC.L10N.register(
     "Favorite" : "Favorito",
     "You need to promote a new moderator before you can leave the conversation." : "Necesitas promover un nuevo moderador antes de abandonar la conversación.",
     "New tag" : "Nueva etiqueta",
+    "Tag name" : "Nombre de la etiqueta",
     "Conversation actions" : "Acciones de la conversación",
     "Tags" : "Etiquetas",
     "Join conversation" : "Unirse a la conversación",

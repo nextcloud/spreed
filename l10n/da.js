@@ -1798,6 +1798,7 @@ OC.L10N.register(
     "The participant will not be notified about new messages" : "Deltageren får ikke besked om nye beskeder",
     "Participants will not be notified about new messages" : "Deltagerne får ikke besked om nye beskeder",
     "Message will be sent {datetimeString}" : "Beskeden sendes {datetimeString}",
+    "Message will expire in {duration}" : "Beskeden udløber om {duration}",
     "This will notify all participants." : "Dette sender en notifikation til alle deltagere.",
     "_This will notify %n participant._::_This will notify %n participants._" : ["Dette sender en notifikation til %n deltager.","Dette sender en notifikation til %n deltagere."],
     "Thread title is required" : "Trådens titel er obligatorisk",

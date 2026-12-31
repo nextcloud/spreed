@@ -448,6 +448,7 @@ OC.L10N.register(
     "Expires" : "Expira",
     "Set reminder" : "Establecer recordatorio",
     "Go to folder" : "Ir a la carpeta",
+    "Go to file" : "Ir al archivo",
     "Translate" : "Traducir",
     "Detect language" : "Detectar idioma",
     "Translate from" : "Traducir desde",
