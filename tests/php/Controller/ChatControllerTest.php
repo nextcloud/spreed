@@ -1423,6 +1423,43 @@ class ChatControllerTest extends TestCase {
 		$this->assertEquals(new DataResponse(null, Http::STATUS_NOT_MODIFIED), $response);
 	}
 
+	public static function dataLoadSelfReactions(): array {
+		$noReactions = new \stdClass();
+		return [
+			'no messages' => [[], null],
+			'no reactions, JSON' => [[['id' => 10, 'reactions' => $noReactions]], null],
+			'no reactions, XML' => [[['id' => 10, 'reactions' => []]], null],
+			'no reactions, also not on the parent' => [[['id' => 10, 'reactions' => $noReactions, 'parent' => ['id' => 5, 'reactions' => $noReactions]]], null],
+			'deleted parent' => [[['id' => 10, 'reactions' => $noReactions, 'parent' => ['id' => 5, 'deleted' => true]]], null],
+			'one of two messages' => [[['id' => 10, 'reactions' => $noReactions], ['id' => 11, 'reactions' => ['👍' => 1]]], [11]],
+			'parent' => [[['id' => 10, 'reactions' => $noReactions, 'parent' => ['id' => 5, 'reactions' => ['👍' => 1]]]], [5]],
+		];
+	}
+
+	#[DataProvider('dataLoadSelfReactions')]
+	public function testLoadSelfReactions(array $messages, ?array $expectedIds): void {
+		$participant = $this->createStub(Participant::class);
+		$this->controller->setParticipant($participant);
+		$expected = $messages;
+		if ($expectedIds === null) {
+			$this->reactionManager->expects($this->never())->method('getReactionsByActorForMessages');
+		} else {
+			$this->reactionManager->expects($this->once())
+				->method('getReactionsByActorForMessages')
+				->with($participant, $expectedIds)
+				->willReturn([$expectedIds[0] => ['👍']]);
+			$lastMessage = array_key_last($messages);
+			if ($messages[$lastMessage]['id'] === $expectedIds[0]) {
+				$expected[$lastMessage]['reactionsSelf'] = ['👍'];
+			} else {
+				$expected[$lastMessage]['parent']['reactionsSelf'] = ['👍'];
+			}
+		}
+
+		$commentIdToIndex = array_flip(array_column($messages, 'id'));
+		self::assertSame($expected, self::invokePrivate($this->controller, 'loadSelfReactions', [$messages, $commentIdToIndex]));
+	}
+
 	public function testNewMessagesOfMatrixConversationAreReturnedWithoutSync(): void {
 		$participant = $this->createStub(Participant::class);
 		$this->userManager->method('get')->willReturn($this->createMock(IUser::class));
