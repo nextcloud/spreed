@@ -943,13 +943,18 @@ class RoomShareProvider implements IShareProvider, IPartialShareProvider, IShare
 				}
 			}
 
+			$rooms = $this->manager->getRoomTokensWithAttachmentsForUser($userId);
+			if (empty($rooms)) {
+				return [];
+			}
+
 			$attachmentFolder = $this->config->getAttachmentFolder($userId);
 			$escapedAttachmentFolder = preg_quote($attachmentFolder, '/');
 			$pathWithPlaceholder = preg_replace("/^$escapedAttachmentFolder/", self::TALK_FOLDER_PLACEHOLDER, $path);
 
 			// The self join excludes shares with a userroom share, their target is matched above
 			$qb = $this->dbConnection->getQueryBuilder();
-			$qb->select('s.id', 's.share_with')
+			$qb->select('s.id')
 				->from('share', 's')
 				->leftJoin('s', 'share', 'sc', $qb->expr()->andX(
 					$qb->expr()->eq('sc.parent', 's.id'),
@@ -958,25 +963,18 @@ class RoomShareProvider implements IShareProvider, IPartialShareProvider, IShare
 				))
 				->where($qb->expr()->eq('s.file_target', $qb->createNamedParameter($pathWithPlaceholder)))
 				->andWhere($qb->expr()->eq('s.share_type', $qb->createNamedParameter(IShare::TYPE_ROOM)))
-				->andWhere($qb->expr()->isNull('sc.id'));
+				->andWhere($qb->expr()->isNull('sc.id'))
+				// There is no index on file_target alone, without the tokens the whole table is read
+				->andWhere($qb->expr()->in('s.share_with', $qb->createParameter('rooms')));
 
-			$result = $qb->executeQuery();
-			$potentialShares = $result->fetchAllAssociative();
-			$result->closeCursor();
-
-			if (empty($potentialShares)) {
-				return [];
-			}
-
-			// Joining talk_rooms and talk_attendees above would save this query,
-			// but would duplicate the membership logic of the Manager
-			$rooms = $this->manager->getRoomTokensWithAttachmentsForUser($userId);
 			$shareIds = [];
-			foreach ($potentialShares as $potentialShare) {
-				if (in_array($potentialShare['share_with'], $rooms, true)) {
-					$shareIds[] = $potentialShare['id'];
-				}
+			foreach (array_chunk($rooms, IQueryBuilder::MAX_IN_PARAMETERS) as $chunk) {
+				$qb->setParameter('rooms', $chunk, IQueryBuilder::PARAM_STR_ARRAY);
+				$result = $qb->executeQuery();
+				$shareIds[] = $result->fetchFirstColumn();
+				$result->closeCursor();
 			}
+			$shareIds = array_merge(...$shareIds);
 
 			if (empty($shareIds)) {
 				return [];
