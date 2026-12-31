@@ -835,6 +835,8 @@ const actions = {
 		}
 
 		try {
+			// Pending read marker would otherwise mark the conversation as read again
+			dispatch('cancelLastReadMessage', { token })
 			const response = await setConversationUnread(token)
 			dispatch('addConversation', response.data.ocs.data)
 		} catch (error) {
@@ -1034,6 +1036,8 @@ const actions = {
 		try {
 			talkHashStore.clearMaintenanceMode()
 			modifiedSince = modifiedSince || 0
+			// Server must know pending read markers, otherwise the list restores old unread counters
+			await dispatch('flushLastReadMessage')
 			const response = await fetchConversations({
 				modifiedSince,
 				includeStatus: true,

@@ -5,6 +5,7 @@
 
 import { showError } from '@nextcloud/dialogs'
 import { t } from '@nextcloud/l10n'
+import { throttle } from 'es-toolkit/function'
 import { cloneDeep } from 'es-toolkit/object'
 import {
 	ATTENDEE,
@@ -39,6 +40,14 @@ import CancelableRequest from '../utils/CancelableRequest.ts'
 import { debugTimer } from '../utils/debugTimer.ts'
 import { convertToUnix } from '../utils/formattedTime.ts'
 import { isHiddenSystemMessage, isLinkShareMessage, isTemporaryId } from '../utils/message.ts'
+
+/**
+ * Throttled read marker of the open conversation: busy group chats (e.g. call joins) otherwise POST it per message.
+ * Last request is kept to await it before fetching the room list
+ *
+ * @type {{ token: string|null, send: Function|null, request: Promise<void>|null }}
+ */
+const readMarker = { token: null, send: null, request: null }
 
 /**
  * Returns whether the given message contains a mention to self, directly
@@ -866,11 +875,12 @@ const actions = {
 	 * @param {object} data the wrapping object;
 	 * @param {string} data.token the token of the conversation to be updated;
 	 * @param {boolean} data.updateVisually whether to also clear the marker visually in the UI;
+	 * @param {boolean} data.throttled whether to throttle the request to the server;
 	 */
-	async clearLastReadMessage(context, { token, updateVisually = false }) {
+	async clearLastReadMessage(context, { token, updateVisually = false, throttled = false }) {
 		const conversation = context.getters.conversation(token)
 		if (hasTalkFeature(token, 'chat-read-last')) {
-			context.dispatch('updateLastReadMessage', { token, id: null, updateVisually })
+			context.dispatch('updateLastReadMessage', { token, id: null, updateVisually, throttled })
 			return
 		}
 		// federated conversations don't proxy lastMessage id
@@ -878,7 +888,7 @@ const actions = {
 			return
 		}
 		// set the id to the last message
-		context.dispatch('updateLastReadMessage', { token, id: conversation.lastMessage.id, updateVisually })
+		context.dispatch('updateLastReadMessage', { token, id: conversation.lastMessage.id, updateVisually, throttled })
 	},
 
 	/**
@@ -890,8 +900,9 @@ const actions = {
 	 * @param {string} data.token the token of the conversation to be updated;
 	 * @param {number|null} data.id the id of the message on which to set the read marker;
 	 * @param {boolean} data.updateVisually whether to also update the marker visually in the UI;
+	 * @param {boolean} data.throttled whether to throttle the request to the server;
 	 */
-	async updateLastReadMessage(context, { token, id = 0, updateVisually = false }) {
+	async updateLastReadMessage(context, { token, id = 0, updateVisually = false, throttled = false }) {
 		const conversation = context.getters.conversation(token)
 		if (!conversation || conversation.lastReadMessage === id) {
 			return
@@ -908,7 +919,7 @@ const actions = {
 		if (idToUpdate) {
 			context.dispatch('updateConversationLastReadMessage', { token, lastReadMessage: idToUpdate })
 		}
-		const visualIdToUpdate = idToUpdate ?? context.getters.messagesList(token).at(-1)?.id
+		const visualIdToUpdate = idToUpdate ?? context.getters.messagesList(token).findLast((message) => !isTemporaryId(message.id))?.id
 		if (updateVisually && visualIdToUpdate) {
 			context.commit('setVisualLastReadMessageId', { token, id: visualIdToUpdate })
 		}
@@ -916,9 +927,42 @@ const actions = {
 		const actorStore = useActorStore()
 		if (actorStore.userId) {
 			// only update on server side if there's an actual user, not guest
-			const response = await updateLastReadMessage(token, id)
-			context.dispatch('addConversation', response.data.ocs.data)
+			if (readMarker.token !== token) {
+				readMarker.send?.flush()
+				readMarker.token = token
+				readMarker.send = throttle((context, lastReadMessage) => {
+					readMarker.request = updateLastReadMessage(token, lastReadMessage)
+						.then((response) => context.dispatch('addConversation', response.data.ocs.data))
+						.catch((error) => console.error('Error while updating read marker', error))
+				}, 30_000)
+			}
+			// Server resolves null to the latest message on arrival, a delayed request would mark unseen messages as read
+			readMarker.send(context, throttled ? (visualIdToUpdate ?? id) : id)
+			if (!throttled || conversation.type === CONVERSATION.TYPE.ONE_TO_ONE) {
+				readMarker.send.flush()
+			}
 		}
+	},
+
+	/**
+	 * Drops the pending throttled read marker of the given conversation
+	 *
+	 * @param {object} context default store context;
+	 * @param {object} data the wrapping object;
+	 * @param {string} data.token the token of the conversation;
+	 */
+	cancelLastReadMessage(context, { token }) {
+		if (readMarker.token === token) {
+			readMarker.send.cancel()
+		}
+	},
+
+	/**
+	 * Sends the pending throttled read marker and waits for the request to finish
+	 */
+	async flushLastReadMessage() {
+		readMarker.send?.flush()
+		await readMarker.request
 	},
 
 	/**

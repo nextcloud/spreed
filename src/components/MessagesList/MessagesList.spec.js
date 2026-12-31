@@ -198,6 +198,17 @@ describe('MessagesList.vue', () => {
 		})
 	}
 
+	test('sends pending read marker when chat becomes inactive', async () => {
+		store.commit('addConversation', { token: TOKEN, hasCall: false })
+		const wrapper = mountMessagesList()
+		await wrapper.setProps({ isVisible: true })
+		const dispatchSpy = vi.spyOn(store, 'dispatch')
+
+		await wrapper.setProps({ isVisible: false })
+
+		expect(dispatchSpy).toHaveBeenCalledWith('flushLastReadMessage')
+	})
+
 	describe('message grouping', () => {
 		/**
 		 * @param {Array} messagesGroups List of messages that should be grouped

@@ -994,6 +994,45 @@ describe('conversationsStore', () => {
 			expect(changedConversation.unreadMessages).toBe(1)
 		})
 
+		test.each([
+			['drops pending read marker of the conversation marked as unread', testToken, false],
+			['keeps pending read marker when another conversation is marked as unread', 'ANOTHER', true],
+		])('%s', async (_, unreadToken, isSent) => {
+			// Arrange
+			store.dispatch('addConversation', testConversation)
+			store.dispatch('addConversation', { ...testConversation, token: 'ANOTHER' })
+			const response = generateOCSResponse({ payload: testConversation })
+			updateLastReadMessage.mockResolvedValue(response)
+			setConversationUnread.mockResolvedValue(response)
+			store.dispatch('updateLastReadMessage', { token: testToken, id: 30, throttled: true })
+			store.dispatch('updateLastReadMessage', { token: testToken, id: 31, throttled: true })
+			expect(updateLastReadMessage).not.toHaveBeenCalledWith(testToken, 31)
+
+			// Act
+			await store.dispatch('markConversationUnread', { token: unreadToken })
+			await store.dispatch('flushLastReadMessage')
+
+			// Assert
+			expect(setConversationUnread).toHaveBeenCalledWith(unreadToken)
+			expect(updateLastReadMessage.mock.calls.some(([, id]) => id === 31)).toBe(isSent)
+		})
+
+		test('reports failed read marker request only once', async () => {
+			// Arrange
+			const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+			store.dispatch('addConversation', testConversation)
+			updateLastReadMessage.mockRejectedValue(new Error('Network Error'))
+
+			// Act
+			store.dispatch('updateLastReadMessage', { token: testToken, id: 31 })
+			await store.dispatch('flushLastReadMessage')
+			await store.dispatch('flushLastReadMessage')
+
+			// Assert
+			expect(consoleErrorSpy).toHaveBeenCalledTimes(1)
+			consoleErrorSpy.mockRestore()
+		})
+
 		test('updates last common read message', () => {
 			testConversation.lastCommonReadMessage = {
 				id: 999,
