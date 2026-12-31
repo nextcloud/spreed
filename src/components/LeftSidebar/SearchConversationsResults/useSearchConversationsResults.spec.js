@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { showError } from '@nextcloud/dialogs'
 import { mount } from '@vue/test-utils'
 import { CanceledError } from 'axios'
 import { createPinia, setActivePinia } from 'pinia'
@@ -183,7 +182,6 @@ describe('useSearchConversationsResults', () => {
 			expect(composable.searchResultsListedConversations.value).toEqual([{ id: 1, token: 'listed' }])
 			expect(composable.searchResultsPossibleConversations.value).toEqual([autocompleteResult('one', ATTENDEE.ACTOR_TYPE.USERS)])
 			expect(composable.searchResultsLoading.value).toBeFalsy()
-			expect(showError).not.toHaveBeenCalled()
 		})
 
 		test('requests groups and teams if the user can create conversations', async () => {
@@ -496,7 +494,6 @@ describe('useSearchConversationsResults', () => {
 
 			// Assert
 			await expect(outdatedSearch).resolves.toBeFalsy()
-			expect(showError).not.toHaveBeenCalled()
 		})
 
 		test('reports an aborted search as not applied', async () => {
@@ -511,7 +508,6 @@ describe('useSearchConversationsResults', () => {
 			await expect(search).resolves.toBeFalsy()
 			expect(composable.searchResultsListedConversations.value).toEqual([])
 			expect(composable.searchResultsPossibleConversations.value).toEqual([])
-			expect(showError).not.toHaveBeenCalled()
 		})
 
 		test('aborts a pending search on unmount', async () => {
@@ -524,7 +520,6 @@ describe('useSearchConversationsResults', () => {
 
 			// Assert
 			await expect(search).resolves.toBeFalsy()
-			expect(showError).not.toHaveBeenCalled()
 		})
 	})
 
@@ -552,7 +547,6 @@ describe('useSearchConversationsResults', () => {
 			// Assert
 			await expect(search).resolves.toBeTruthy()
 			expect(consoleError).toHaveBeenCalledTimes(2)
-			expect(showError).toHaveBeenCalledTimes(1)
 			expect(composable.searchResultsListedConversations.value).toEqual([])
 			expect(composable.searchResultsPossibleConversations.value).toEqual([])
 			expect(composable.searchResultsLoading.value).toBeFalsy()
@@ -569,7 +563,6 @@ describe('useSearchConversationsResults', () => {
 
 			// Assert
 			await expect(search).resolves.toBeTruthy()
-			expect(showError).toHaveBeenCalledTimes(1)
 			expect(composable.searchResultsListedConversations.value).toEqual([])
 			expect(composable.searchResultsPossibleConversations.value).toEqual([autocompleteResult('one', ATTENDEE.ACTOR_TYPE.USERS)])
 			expect(composable.searchResultsLoading.value).toBeFalsy()
@@ -605,7 +598,6 @@ describe('useSearchConversationsResults', () => {
 
 			// Assert: the failure of the outdated search is not reported to the user
 			await expect(outdatedSearch).resolves.toBeFalsy()
-			expect(showError).not.toHaveBeenCalled()
 
 			// Act: the newest search receives its results
 			listedRequests[1].resolve(generateOCSResponse({ payload: [{ id: 2, token: 'current' }] }))
@@ -638,7 +630,6 @@ describe('useSearchConversationsResults', () => {
 
 			// Assert: the results of the newest search are kept
 			await expect(outdatedSearch).resolves.toBeFalsy()
-			expect(showError).not.toHaveBeenCalled()
 			expect(composable.searchResultsListedConversations.value).toEqual([{ id: 2, token: 'current' }])
 			expect(composable.searchResultsPossibleConversations.value).toEqual([autocompleteResult('current', ATTENDEE.ACTOR_TYPE.USERS)])
 		})

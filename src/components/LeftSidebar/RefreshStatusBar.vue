@@ -26,17 +26,17 @@ const variant = computed(() => {
 
 const message = computed(() => {
 	if (props.isOffline) {
-		return t('spreed', 'You are offline.')
+		return t('spreed', 'You are offline')
 	}
 	if (props.failedAttempts < 2) {
 		return ''
 	}
 	if (props.status === 503) {
-		return t('spreed', 'The server is in maintenance mode.')
+		return t('spreed', 'The server is in maintenance mode')
 	}
 	return props.status
-		? t('spreed', 'Could not refresh conversations.')
-		: t('spreed', 'The server is not reachable.')
+		? t('spreed', 'Could not refresh conversations')
+		: t('spreed', 'The server is not reachable')
 })
 
 const reconnectingLabel = t('spreed', 'Reconnecting …')

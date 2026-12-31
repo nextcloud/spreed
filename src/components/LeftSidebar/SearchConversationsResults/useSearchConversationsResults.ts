@@ -9,7 +9,6 @@ import type {
 } from '../../../types/index.ts'
 
 import { isCancel } from '@nextcloud/axios'
-import { showError } from '@nextcloud/dialogs'
 import { t } from '@nextcloud/l10n'
 import { onBeforeUnmount, ref } from 'vue'
 import { useStore } from 'vuex'
@@ -314,7 +313,7 @@ export function useSearchConversationsResults() {
 		searchResultsLoading.value = true
 
 		const generations = filters.map((filter) => [filter, ++searchGenerations[filter]] as const)
-		const promiseResults = await Promise.all(generations.map(async ([filter, generation]) => {
+		await Promise.all(generations.map(async ([filter, generation]) => {
 			const results = await Promise.allSettled(filter === 'conversations'
 				? [fetchListedConversations(query, generation), fetchPossibleConversations(query, generation)]
 				: [fetchMessages(query, generation)])
@@ -325,8 +324,6 @@ export function useSearchConversationsResults() {
 					? query
 					: null
 			}
-
-			return results
 		}))
 
 		// A superseding search keeps loading with its own pending requests
@@ -335,10 +332,6 @@ export function useSearchConversationsResults() {
 		if (generations.some(([filter, generation]) => generation !== searchGenerations[filter])) {
 			// Search was superseded by a newer one or aborted, do not proceed
 			return false
-		}
-
-		if (promiseResults.flat().some((result) => result.status === 'rejected')) {
-			showError(t('spreed', 'An error occurred while performing the search'))
 		}
 
 		return true

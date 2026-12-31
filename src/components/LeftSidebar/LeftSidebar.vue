@@ -270,6 +270,11 @@
 					</div>
 				</div>
 
+				<RefreshStatusBar
+					:failedAttempts="failedFetchAttempts"
+					:status="failedFetchStatus"
+					:isOffline="isNetworkOffline" />
+
 				<div v-if="!isSearching" class="navigation-buttons-container">
 					<LeftSidebarButton
 						:to="{ name: 'root' }"
@@ -332,11 +337,6 @@
 		</template>
 
 		<template #list>
-			<RefreshStatusBar
-				:failedAttempts="failedFetchAttempts"
-				:status="failedFetchStatus"
-				:isOffline="isNetworkOffline" />
-
 			<!-- Conversations List -->
 			<template v-if="!showSearchResults">
 				<NcEmptyContent

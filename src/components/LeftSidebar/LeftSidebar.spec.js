@@ -233,9 +233,9 @@ describe('LeftSidebar.vue', () => {
 			}
 
 			test.each([
-				['unreachable', new Error('Network Error'), 'refresh-status--error', 'The server is not reachable.'],
-				['failing', { response: { status: 500 } }, 'refresh-status--error', 'Could not refresh conversations.'],
-				['maintenance', { response: { status: 503 } }, 'refresh-status--warning', 'The server is in maintenance mode.'],
+				['unreachable', new Error('Network Error'), 'refresh-status--error', 'The server is not reachable'],
+				['failing', { response: { status: 500 } }, 'refresh-status--error', 'Could not refresh conversations'],
+				['maintenance', { response: { status: 503 } }, 'refresh-status--warning', 'The server is in maintenance mode'],
 			])('shows progress after one failed refresh and a message after two when %s', async (_, error, className, message) => {
 				fetchConversationsAction.mockRejectedValueOnce(error)
 				const wrapper = mountComponent()
@@ -268,7 +268,7 @@ describe('LeftSidebar.vue', () => {
 
 				const statusBar = wrapper.find('.refresh-status')
 				expect(statusBar.classes()).toContain('refresh-status--offline')
-				expect(statusBar.text()).toBe('You are offline.')
+				expect(statusBar.text()).toBe('You are offline')
 
 				emit('networkOnline', { success: true })
 				await flushPromises()
