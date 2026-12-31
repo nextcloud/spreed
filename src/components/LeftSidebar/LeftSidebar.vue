@@ -334,7 +334,7 @@
 		<template #list>
 			<RefreshStatusBar
 				:failedAttempts="failedFetchAttempts"
-				:isMaintenance="isServerInMaintenance"
+				:status="failedFetchStatus"
 				:isOffline="isNetworkOffline" />
 
 			<!-- Conversations List -->
@@ -723,7 +723,7 @@ export default {
 			isFetchingConversations: false,
 			areTagsInitialised: false,
 			failedFetchAttempts: 0,
-			isServerInMaintenance: false,
+			failedFetchStatus: 0,
 			isNetworkOffline: false,
 			isCurrentTabLeader: false,
 			isFocused: false,
@@ -956,7 +956,7 @@ export default {
 						break
 					case 'fetch-conversations-failed':
 						this.failedFetchAttempts = event.data.failedAttempts
-						this.isServerInMaintenance = event.data.isMaintenance
+						this.failedFetchStatus = event.data.status
 						break
 					case 'update-nextcloud-talk-hash':
 						this.talkHashStore.setNextcloudTalkHash(event.data.hash)
@@ -1273,11 +1273,11 @@ export default {
 			} catch (error) {
 				console.debug('Error while fetching conversations: ', error)
 				this.failedFetchAttempts++
-				this.isServerInMaintenance = error?.response?.status === 503
+				this.failedFetchStatus = error?.response?.status ?? 0
 				talkBroadcastChannel.postMessage({
 					message: 'fetch-conversations-failed',
 					failedAttempts: this.failedFetchAttempts,
-					isMaintenance: this.isServerInMaintenance,
+					status: this.failedFetchStatus,
 				})
 				this.isFetchingConversations = false
 			}

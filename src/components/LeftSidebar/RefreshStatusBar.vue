@@ -9,7 +9,8 @@ import { computed } from 'vue'
 
 const props = defineProps<{
 	failedAttempts: number
-	isMaintenance: boolean
+	/** HTTP status of the last failed refresh, 0 when the server did not respond */
+	status: number
 	isOffline: boolean
 }>()
 
@@ -20,7 +21,7 @@ const variant = computed(() => {
 	if (props.failedAttempts < 2) {
 		return 'retrying'
 	}
-	return props.isMaintenance ? 'warning' : 'error'
+	return props.status === 503 ? 'warning' : 'error'
 })
 
 const message = computed(() => {
@@ -30,8 +31,11 @@ const message = computed(() => {
 	if (props.failedAttempts < 2) {
 		return ''
 	}
-	return props.isMaintenance
-		? t('spreed', 'The server is in maintenance mode.')
+	if (props.status === 503) {
+		return t('spreed', 'The server is in maintenance mode.')
+	}
+	return props.status
+		? t('spreed', 'Could not refresh conversations.')
 		: t('spreed', 'The server is not reachable.')
 })
 
