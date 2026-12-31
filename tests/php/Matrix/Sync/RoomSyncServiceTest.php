@@ -1717,7 +1717,7 @@ class RoomSyncServiceTest extends TestCase {
 		$this->roomKeys = [['!room:example.org', 'session']];
 		$this->eventMapMapper->method('findWaitingForKey')->willReturn([]);
 		$this->cryptoService->method('getAuthenticatedSenders')->with(self::anything(), '!room:example.org', 'session')->willReturn(['bobkey' => '@bob:example.org']);
-		$this->eventMapMapper->expects(self::once())->method('markAuthenticated')->with('100', 'session', 'bobkey', '@bob:example.org');
+		$this->messageSyncService->expects(self::once())->method('markAuthenticated')->with(self::callback(static fn (MatrixRoom $matrixRoom): bool => $matrixRoom->getId() === '100'), 'session', 'bobkey', '@bob:example.org');
 
 		$this->service->process($this->account(), $this->client, self::batch([]), false);
 	}

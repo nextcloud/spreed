@@ -136,6 +136,27 @@ class EventMapMapper extends QBMapper {
 	}
 
 	/**
+	 * Chat messages of the events that {@see self::markAuthenticated()} would change
+	 *
+	 * @return list<int>
+	 */
+	public function findUnauthenticatedCommentIds(string $matrixRoomId, string $megolmSession, string $megolmSenderKey, string $sender): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('comment_id')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('matrix_room_id', $qb->createNamedParameter($matrixRoomId)))
+			->andWhere($qb->expr()->eq('megolm_session', $qb->createNamedParameter($megolmSession)))
+			->andWhere($qb->expr()->eq('megolm_sender_key', $qb->createNamedParameter($megolmSenderKey)))
+			->andWhere($qb->expr()->eq('sender', $qb->createNamedParameter($sender)))
+			->andWhere($qb->expr()->eq('authenticated', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)))
+			->andWhere($qb->expr()->isNotNull('comment_id'));
+		$result = $qb->executeQuery();
+		$commentIds = array_map(intval(...), $result->fetchFirstColumn());
+		$result->closeCursor();
+		return $commentIds;
+	}
+
+	/**
 	 * Mark the events of the sender decrypted with the session as authenticated,
 	 * once the device that created the session sent it itself. Events of other
 	 * users decrypted with a copy stay as they are.
