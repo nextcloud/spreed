@@ -413,6 +413,25 @@ describe('MessageItem.vue', () => {
 				expect(wrapper.findComponent(NcRichText).exists()).toBe(false)
 			})
 
+			test('renders combined file previews with images in sent order and other files sorted by name', () => {
+				const params = Object.fromEntries(['file10.txt', 'b.jpg', 'file2.txt', 'a.jpg', 'File1.txt'].map((name, index) => [`file-${index + 1}`, {
+					id: String(index + 1),
+					path: `Talk/${name}`,
+					name,
+					type: 'file',
+					...(name.endsWith('.jpg')
+						? { mimetype: 'image/jpeg', 'preview-available': 'yes' }
+						: { mimetype: 'txt/plain' }),
+				}]))
+				messageProps.message.message = '{file-1} {file-2} {file-3} {file-4} {file-5}'
+				messageProps.message.messageParameters = params
+				store.dispatch('processMessage', { token: TOKEN, message: messageProps.message })
+				const wrapper = mountMessage(messageProps)
+
+				expect(wrapper.findAllComponents(FilePreview).map((preview) => preview.props('file').name))
+					.toEqual(['b.jpg', 'a.jpg', 'File1.txt', 'file2.txt', 'file10.txt'])
+			})
+
 			test('renders contact card (text/vcard) via NcRichText', () => {
 				const params = {
 					file: {

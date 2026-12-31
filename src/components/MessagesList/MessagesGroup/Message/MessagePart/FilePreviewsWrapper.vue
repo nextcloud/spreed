@@ -33,7 +33,8 @@ function isImageKey(key: string): boolean {
 }
 
 const imageKeys = computed(() => fileKeys.value.filter(isImageKey))
-const otherKeys = computed(() => fileKeys.value.filter((key) => !isImageKey(key)))
+const otherKeys = computed(() => fileKeys.value.filter((key) => !isImageKey(key))
+	.sort((a, b) => props.message.messageParameters[a].name.localeCompare(props.message.messageParameters[b].name, undefined, { numeric: true })))
 
 // Single non-media file with available preview should be shown in full size
 const rowLayout = computed(() => {
