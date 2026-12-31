@@ -21,6 +21,7 @@ use OCA\Talk\Events\SystemMessageSentEvent;
 use OCA\Talk\Exceptions\InvalidRoomException;
 use OCA\Talk\Exceptions\MessagingNotAllowedException;
 use OCA\Talk\Exceptions\ParticipantNotFoundException;
+use OCA\Talk\Import\ImportedShares;
 use OCA\Talk\Model\Attachment;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Model\Message;
@@ -121,6 +122,7 @@ class ChatManager {
 		private readonly INotificationManager $notificationManager,
 		private readonly IManager $shareManager,
 		private readonly RoomShareProvider $shareProvider,
+		private readonly ImportedShares $importedShares,
 		private readonly ParticipantService $participantService,
 		private readonly RoomService $roomService,
 		private readonly PollService $pollService,
@@ -560,9 +562,10 @@ class ChatManager {
 	 * @param Room $room
 	 * @param Participant $participant
 	 * @param array $messageData
+	 * @param bool $isImported Whether a history import shared the file, its author need not be the share owner
 	 * @throws ShareNotFound
 	 */
-	public function unshareFileOnMessageDelete(Room $room, Participant $participant, IComment $comment, array $messageData): void {
+	public function unshareFileOnMessageDelete(Room $room, Participant $participant, IComment $comment, array $messageData, bool $isImported = false): void {
 		if ($this->moveConversationFolderAttachment($comment, $room->getToken(), $messageData)) {
 			return;
 		}
@@ -581,7 +584,8 @@ class ChatManager {
 
 		$attendee = $participant->getAttendee();
 
-		if (!$participant->hasModeratorPermissions(false)
+		if (!$isImported
+			&& !$participant->hasModeratorPermissions(false)
 			&& !($attendee->getActorType() === Attendee::ACTOR_USERS && $attendee->getActorId() === $share->getShareOwner())) {
 			// Only moderators or the share owner can delete the share
 			return;
@@ -674,7 +678,10 @@ class ChatManager {
 	public function deleteMessage(Room $chat, IComment $comment, Participant $participant, \DateTime $deletionTime): IComment {
 		if ($comment->getVerb() === self::VERB_OBJECT_SHARED) {
 			$messageData = json_decode($comment->getMessage(), true);
-			$this->unshareFileOnMessageDelete($chat, $participant, $comment, $messageData);
+			$inUse = $this->importedShares->release($chat->getId(), (int)($messageData['parameters']['share'] ?? 0), (int)$comment->getId());
+			if ($inUse !== true) {
+				$this->unshareFileOnMessageDelete($chat, $participant, $comment, $messageData, $inUse === false);
+			}
 			$this->removePollOnMessageDelete($chat, $participant, $messageData, $deletionTime);
 		}
 

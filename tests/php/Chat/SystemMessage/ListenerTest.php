@@ -21,6 +21,7 @@ use OCA\Talk\Events\BeforeDuplicateShareSentEvent;
 use OCA\Talk\Events\ParticipantModifiedEvent;
 use OCA\Talk\Events\RoomCreatedEvent;
 use OCA\Talk\Events\RoomModifiedEvent;
+use OCA\Talk\Import\ImportedShares;
 use OCA\Talk\Manager;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Participant;
@@ -62,6 +63,7 @@ class ListenerTest extends TestCase {
 	protected MessageParser&MockObject $messageParser;
 	protected ThreadService&MockObject $threadService;
 	protected PrivateReplyService&MockObject $privateReplyService;
+	protected ImportedShares&MockObject $importedShares;
 	protected LoggerInterface&MockObject $logger;
 	protected ?array $handlers = null;
 	protected ?\DateTime $dummyTime = null;
@@ -90,6 +92,7 @@ class ListenerTest extends TestCase {
 		$this->messageParser = $this->createMock(MessageParser::class);
 		$this->threadService = $this->createMock(ThreadService::class);
 		$this->privateReplyService = $this->createMock(PrivateReplyService::class);
+		$this->importedShares = $this->createMock(ImportedShares::class);
 		$this->logger = $this->createMock(LoggerInterface::class);
 		$l = $this->createMock(IL10N::class);
 		$l->expects($this->any())
@@ -116,6 +119,7 @@ class ListenerTest extends TestCase {
 			$this->messageParser,
 			$this->threadService,
 			$this->privateReplyService,
+			$this->importedShares,
 			$l,
 			$this->logger,
 		);
@@ -763,6 +767,7 @@ class ListenerTest extends TestCase {
 			$this->messageParser,
 			$this->threadService,
 			$this->privateReplyService,
+			$this->importedShares,
 			$l,
 			$this->logger,
 		);

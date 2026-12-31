@@ -89,6 +89,32 @@ class AttachmentMapper extends QBMapper {
 		$query->executeStatement();
 	}
 
+	/**
+	 * @param list<int> $messageIds
+	 */
+	public function deleteByMessageIds(int $roomId, array $messageIds): void {
+		$query = $this->db->getQueryBuilder();
+		$query->delete($this->getTableName())
+			->where($query->expr()->eq('room_id', $query->createNamedParameter($roomId, IQueryBuilder::PARAM_INT)))
+			->andWhere($query->expr()->in('message_id', $query->createParameter('ids')));
+
+		foreach (array_chunk($messageIds, IQueryBuilder::MAX_IN_PARAMETERS) as $chunk) {
+			$query->setParameter('ids', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
+			$query->executeStatement();
+		}
+	}
+
+	public function updateMessageInfo(int $roomId, int $messageId, int $messageTime, string $actorType, string $actorId): void {
+		$query = $this->db->getQueryBuilder();
+		$query->update($this->getTableName())
+			->set('message_time', $query->createNamedParameter($messageTime, IQueryBuilder::PARAM_INT))
+			->set('actor_type', $query->createNamedParameter($actorType))
+			->set('actor_id', $query->createNamedParameter($actorId))
+			->where($query->expr()->eq('room_id', $query->createNamedParameter($roomId, IQueryBuilder::PARAM_INT)))
+			->andWhere($query->expr()->eq('message_id', $query->createNamedParameter($messageId, IQueryBuilder::PARAM_INT)));
+		$query->executeStatement();
+	}
+
 	public function deleteByRoomId(int $roomId): void {
 		$query = $this->db->getQueryBuilder();
 		$query->delete($this->getTableName())

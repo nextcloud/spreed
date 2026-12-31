@@ -120,6 +120,20 @@ class AttachmentService {
 		$this->attachmentMapper->deleteByMessageId($messageId);
 	}
 
+	/**
+	 * @param list<int> $messageIds
+	 */
+	public function deleteAttachmentsByMessageIds(Room $room, array $messageIds): void {
+		$this->attachmentMapper->deleteByMessageIds($room->getId(), $messageIds);
+	}
+
+	/**
+	 * Takes over the time and author of a message into its attachment entries
+	 */
+	public function updateAttachmentEntries(Room $room, IComment $comment): void {
+		$this->attachmentMapper->updateMessageInfo($room->getId(), (int)$comment->getId(), $comment->getCreationDateTime()->getTimestamp(), $comment->getActorType(), $comment->getActorId());
+	}
+
 	public function deleteAttachmentsForRoom(Room $room): void {
 		$this->attachmentMapper->deleteByRoomId($room->getId());
 	}

@@ -25,6 +25,7 @@ use OCA\Talk\Events\ParticipantModifiedEvent;
 use OCA\Talk\Events\RoomCreatedEvent;
 use OCA\Talk\Events\RoomModifiedEvent;
 use OCA\Talk\Exceptions\ParticipantNotFoundException;
+use OCA\Talk\Import\ImportedShares;
 use OCA\Talk\Manager;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Model\BreakoutRoom;
@@ -72,6 +73,7 @@ class Listener implements IEventListener {
 		private readonly MessageParser $messageParser,
 		private readonly ThreadService $threadService,
 		private readonly PrivateReplyService $privateReplyService,
+		private readonly ImportedShares $importedShares,
 		private readonly IL10N $l,
 		private readonly LoggerInterface $logger,
 	) {
@@ -535,6 +537,9 @@ class Listener implements IEventListener {
 			threadId: $threadId,
 		);
 		$messageId = (int)$comment->getId();
+		if ($event instanceof BeforeDuplicateShareSentEvent) {
+			$this->importedShares->recordUseInTalk($room->getId(), (int)$share->getId(), $messageId, $comment->getCreationDateTime()->getTimestamp());
+		}
 
 		if ($threadTitle !== '' && $comment->getTopmostParentId() === '0') {
 			$thread = $this->threadService->createThread($room, $messageId, $threadTitle);

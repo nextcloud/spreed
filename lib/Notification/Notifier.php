@@ -638,9 +638,16 @@ class Notifier implements INotifier {
 				'id' => $mxid,
 				'name' => mb_trim($displayName) !== '' ? $displayName : $mxid,
 			];
+		} elseif ($subjectParameters['userType'] === Attendee::ACTOR_IMPORTED) {
+			$richSubjectUser = [
+				'type' => 'highlight',
+				'id' => Attendee::ACTOR_IMPORTED . '/' . $message->getActorId(),
+				'name' => $message->getActorDisplayName() ?: $l->t('Former member'),
+			];
 		} else {
 			$isGuest = true;
 		}
+		$isOwnMessage = $message->getActorType() !== Attendee::ACTOR_IMPORTED && $message->getActorId() === $participant->getAttendee()->getActorId();
 
 		$richSubjectCall = [
 			'type' => 'call',
@@ -750,7 +757,7 @@ class Notifier implements INotifier {
 				'name' => $shortenMessage,
 			];
 			if ($notification->getSubject() === 'reminder') {
-				if ($message->getActorId() === $notification->getUser()) {
+				if ($isOwnMessage) {
 					// TRANSLATORS Reminder for a message you sent in the conversation {call}
 					$subject = $l->t('Reminder: You in {call}') . "\n{message}";
 				} elseif ($room->getType() === Room::TYPE_ONE_TO_ONE || $room->getType() === Room::TYPE_ONE_TO_ONE_FORMER) {
@@ -851,7 +858,7 @@ class Notifier implements INotifier {
 			}
 		} elseif ($notification->getSubject() === 'reminder') {
 			if ($room->getType() === Room::TYPE_ONE_TO_ONE || $room->getType() === Room::TYPE_ONE_TO_ONE_FORMER) {
-				if ($message->getActorId() === $notification->getUser()) {
+				if ($isOwnMessage) {
 					$subject = $l->t('Reminder: You in private conversation {call}');
 				} elseif ($room->getType() === Room::TYPE_ONE_TO_ONE_FORMER) {
 					$subject = $l->t('Reminder: A deleted user in private conversation {call}');
@@ -859,7 +866,7 @@ class Notifier implements INotifier {
 					$subject = $l->t('Reminder: {user} in private conversation');
 				}
 			} elseif ($richSubjectUser) {
-				if ($message->getActorId() === $notification->getUser()) {
+				if ($isOwnMessage) {
 					$subject = $l->t('Reminder: You in conversation {call}');
 				} else {
 					$subject = $l->t('Reminder: {user} in conversation {call}');
