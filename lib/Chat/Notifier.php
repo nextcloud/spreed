@@ -279,7 +279,8 @@ class Notifier {
 			}
 		}
 
-		$notification = $this->createNotification($chat, $comment, 'chat', threadId: $threadId);
+		/** @var array<int, list<string>> $userIdsByPriority */
+		$userIdsByPriority = [];
 		foreach ($participants as $participant) {
 			$attendeeId = $participant->getAttendee()->getId();
 			$shouldParticipantBeNotified = $this->shouldParticipantBeNotified($participant, $comment, $alreadyNotifiedUsers);
@@ -296,9 +297,7 @@ class Notifier {
 				continue;
 			}
 
-			$notification->setUser($participant->getAttendee()->getActorId());
-			$notification->setPriorityNotification($shouldParticipantBeNotified === self::PRIORITY_IMPORTANT);
-			$this->notificationManager->notify($notification);
+			$userIdsByPriority[$shouldParticipantBeNotified][] = $participant->getAttendee()->getActorId();
 		}
 
 		// Also notify default participants in one-to-one chats or when the admin default is "always"
@@ -310,10 +309,30 @@ class Notifier {
 					continue;
 				}
 
-				$notification->setUser($participant->getAttendee()->getActorId());
-				$notification->setPriorityNotification($shouldParticipantBeNotified === self::PRIORITY_IMPORTANT);
-				$this->notificationManager->notify($notification);
+				$userIdsByPriority[$shouldParticipantBeNotified][] = $participant->getAttendee()->getActorId();
 			}
+		}
+
+		$notification = $this->createNotification($chat, $comment, 'chat', threadId: $threadId);
+		foreach ($userIdsByPriority as $priority => $userIds) {
+			$notification->setPriorityNotification($priority === self::PRIORITY_IMPORTANT);
+			$this->notifyUsers($notification, $userIds);
+		}
+	}
+
+	/**
+	 * @param list<string> $userIds
+	 * @psalm-suppress RedundantCondition
+	 */
+	private function notifyUsers(INotification $notification, array $userIds): void {
+		if (method_exists($this->notificationManager, 'notifyUsers')) {
+			$this->notificationManager->notifyUsers($notification, $userIds);
+			return;
+		}
+
+		foreach ($userIds as $userId) {
+			$notification->setUser($userId);
+			$this->notificationManager->notify($notification);
 		}
 	}
 
