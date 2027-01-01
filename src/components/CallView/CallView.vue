@@ -1067,6 +1067,9 @@ export default {
 	height: 100%;
 	width: 100%;
 	min-height: 0;
+	// Clip the screenshare when it is zoomed in or moved around, so it can
+	// not overlap the participant stripe
+	overflow: hidden;
 
 	&.full-page {
 		// force the promoted remote or local video to cover the whole call view
