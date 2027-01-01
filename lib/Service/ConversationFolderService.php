@@ -360,6 +360,10 @@ class ConversationFolderService {
 			->setSharedWith($token)
 			->setPermissions($permissions)
 			->setMailSend(false);
+		if ($folder->getSize() !== 0) {
+			// Files from an earlier share are only for participants who see the whole history
+			$share->setShareTime(new \DateTime('@0'));
+		}
 
 		try {
 			$this->shareManager->createShare($share);

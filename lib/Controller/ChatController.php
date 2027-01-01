@@ -13,6 +13,7 @@ use OCA\Talk\Authenticator;
 use OCA\Talk\Chat\AutoComplete\SearchPlugin;
 use OCA\Talk\Chat\AutoComplete\Sorter;
 use OCA\Talk\Chat\ChatManager;
+use OCA\Talk\Chat\HistoryVisibility;
 use OCA\Talk\Chat\MessageParser;
 use OCA\Talk\Chat\Notifier;
 use OCA\Talk\Chat\ReactionManager;
@@ -187,6 +188,10 @@ class ChatController extends AEnvironmentAwareOCSController {
 			throw new \InvalidArgumentException('reply-to', Http::STATUS_BAD_REQUEST);
 		}
 
+		if (!HistoryVisibility::isVisible($this->participant, $parent)) {
+			throw new \InvalidArgumentException('reply-to', Http::STATUS_BAD_REQUEST);
+		}
+
 		$parentMessage = $this->messageParser->createMessage($this->room, $this->participant, $parent, $this->l);
 		$this->messageParser->parseMessage($parentMessage);
 
@@ -264,12 +269,7 @@ class ChatController extends AEnvironmentAwareOCSController {
 			return new DataResponse(null, $statusCode, $headers);
 		}
 
-		try {
-			$threadId = (int)$comment->getTopmostParentId() ?: (int)$comment->getId();
-			$thread = $this->threadService->findByThreadId($this->room->getId(), $threadId);
-		} catch (DoesNotExistException) {
-			$thread = null;
-		}
+		$thread = $this->findVisibleThread((int)$comment->getTopmostParentId() ?: (int)$comment->getId());
 		$data = $chatMessage->toArray($this->getResponseFormat(), $thread);
 		if ($parentMessage instanceof Message) {
 			$parentComment = $parentMessage->getComment();
@@ -529,7 +529,7 @@ class ChatController extends AEnvironmentAwareOCSController {
 			$parentMessage = $resolvedReplyTo['parentMessage'];
 		}
 
-		if ($threadId !== 0 && !$this->threadService->validateThread($this->room->getId(), $threadId)) {
+		if ($threadId !== 0 && $this->findVisibleThread($threadId) === null) {
 			return new DataResponse(['error' => 'reply-to'], Http::STATUS_BAD_REQUEST);
 		}
 
@@ -932,7 +932,7 @@ class ChatController extends AEnvironmentAwareOCSController {
 		$currentUser = $this->userManager->get($this->userId);
 		if ($lookIntoFuture) {
 			if ($this->userId !== null && $this->room->getObjectType() === Room::OBJECT_TYPE_MATRIX && $this->talkConfig->isMatrixEnabled()) {
-				$comments = $this->chatManager->waitForNewMessages($this->room, $lastKnownMessageId, $limit, 0, $currentUser, (bool)$includeLastKnown, (bool)$markNotificationsAsRead, $threadId);
+				$comments = $this->chatManager->waitForNewMessages($this->room, $lastKnownMessageId, $limit, 0, $currentUser, (bool)$includeLastKnown, (bool)$markNotificationsAsRead, $threadId, $this->participant->getHistorySince());
 				if ($comments !== []) {
 					return $this->prepareCommentsAsDataResponse($comments, $lastCommonReadId);
 				}
@@ -941,9 +941,9 @@ class ChatController extends AEnvironmentAwareOCSController {
 				$this->matrixSyncService->foregroundSync($this->userId, max(0, $timeout - 5));
 				$timeout = max(0, $timeout - ($this->timeFactory->getTime() - $start));
 			}
-			$comments = $this->chatManager->waitForNewMessages($this->room, $lastKnownMessageId, $limit, $timeout, $currentUser, (bool)$includeLastKnown, (bool)$markNotificationsAsRead, $threadId);
+			$comments = $this->chatManager->waitForNewMessages($this->room, $lastKnownMessageId, $limit, $timeout, $currentUser, (bool)$includeLastKnown, (bool)$markNotificationsAsRead, $threadId, $this->participant->getHistorySince());
 		} else {
-			$comments = $this->chatManager->getHistory($this->room, $lastKnownMessageId, $limit, (bool)$includeLastKnown, $threadId);
+			$comments = $this->chatManager->getHistory($this->room, $lastKnownMessageId, $limit, (bool)$includeLastKnown, $threadId, $this->participant->getHistorySince());
 		}
 
 		return $this->prepareCommentsAsDataResponse($comments, $lastCommonReadId);
@@ -1001,7 +1001,7 @@ class ChatController extends AEnvironmentAwareOCSController {
 
 		$currentUser = $this->userManager->get($this->userId);
 		$batchSize = $this->appConfig->getAppValueInt(Config::AI_UNREAD_SUMMARY_BATCH_SIZE, 500);
-		$comments = $this->chatManager->waitForNewMessages($this->room, $fromMessageId, $batchSize, 0, $currentUser, true, false);
+		$comments = $this->chatManager->waitForNewMessages($this->room, $fromMessageId, $batchSize, 0, $currentUser, true, false, notBefore: $this->participant->getHistorySince());
 		$this->sharePreloader->preloadShares($comments);
 
 		$messages = [];
@@ -1110,7 +1110,7 @@ class ChatController extends AEnvironmentAwareOCSController {
 
 		$this->sharePreloader->preloadShares($comments);
 		$potentialThreadIds = array_map(static fn (IComment $comment) => (int)$comment->getTopmostParentId() ?: (int)$comment->getId(), $comments);
-		$threads = $this->threadService->findByThreadIds($this->room->getId(), $potentialThreadIds);
+		$threads = $this->withoutThreadsBeforeHistory($this->threadService->findByThreadIds($this->room->getId(), $potentialThreadIds));
 
 		$i = 0;
 		$now = $this->timeFactory->getDateTime();
@@ -1286,13 +1286,13 @@ class ChatController extends AEnvironmentAwareOCSController {
 		} else {
 			// Load at least 1 history entry to get the includeLastKnown
 			$historyLimit = max(1, $limit);
-			$commentsHistory = $this->chatManager->getHistory($this->room, $messageId, $historyLimit, true, $threadId);
+			$commentsHistory = $this->chatManager->getHistory($this->room, $messageId, $historyLimit, true, $threadId, $this->participant->getHistorySince());
 			$commentsHistory = array_reverse($commentsHistory);
 			if ($limit === 0) {
 				// No context requested, only the known message
 				$commentsFuture = [];
 			} else {
-				$commentsFuture = $this->chatManager->waitForNewMessages($this->room, $messageId, $limit, 0, $currentUser, false, threadId: $threadId);
+				$commentsFuture = $this->chatManager->waitForNewMessages($this->room, $messageId, $limit, 0, $currentUser, false, threadId: $threadId, notBefore: $this->participant->getHistorySince());
 			}
 		}
 
@@ -1391,7 +1391,7 @@ class ChatController extends AEnvironmentAwareOCSController {
 	 */
 	protected function getFileOfMessage(int $messageId, bool $mediaOnly = false): ?File {
 		try {
-			$comment = $this->chatManager->getComment($this->room, (string)$messageId);
+			$comment = $this->getVisibleComment((string)$messageId);
 		} catch (NotFoundException) {
 			return null;
 		}
@@ -1502,7 +1502,7 @@ class ChatController extends AEnvironmentAwareOCSController {
 		}
 
 		try {
-			$message = $this->chatManager->getComment($this->room, (string)$messageId);
+			$message = $this->getVisibleComment((string)$messageId);
 		} catch (NotFoundException) {
 			return new DataResponse(['error' => 'message'], Http::STATUS_NOT_FOUND);
 		}
@@ -1553,12 +1553,7 @@ class ChatController extends AEnvironmentAwareOCSController {
 		$message = $this->messageParser->createMessage($this->room, $this->participant, $comment, $this->l);
 		$this->messageParser->parseMessage($message);
 
-		try {
-			$threadId = (int)$comment->getTopmostParentId() ?: (int)$comment->getId();
-			$thread = $this->threadService->findByThreadId($this->room->getId(), $threadId);
-		} catch (DoesNotExistException) {
-			$thread = null;
-		}
+		$thread = $this->findVisibleThread((int)$comment->getTopmostParentId() ?: (int)$comment->getId());
 
 		$data = $systemMessage->toArray($this->getResponseFormat(), $thread);
 		$data['parent'] = $message->toArray($this->getResponseFormat(), $thread);
@@ -1618,7 +1613,7 @@ class ChatController extends AEnvironmentAwareOCSController {
 		}
 
 		try {
-			$comment = $this->chatManager->getComment($this->room, (string)$messageId);
+			$comment = $this->getVisibleComment((string)$messageId);
 		} catch (NotFoundException $e) {
 			return new DataResponse(['error' => 'message'], Http::STATUS_NOT_FOUND);
 		}
@@ -1685,12 +1680,7 @@ class ChatController extends AEnvironmentAwareOCSController {
 		$parseMessage = $this->messageParser->createMessage($this->room, $this->participant, $comment, $this->l);
 		$this->messageParser->parseMessage($parseMessage);
 
-		try {
-			$threadId = (int)$comment->getTopmostParentId() ?: (int)$comment->getId();
-			$thread = $this->threadService->findByThreadId($this->room->getId(), $threadId);
-		} catch (DoesNotExistException) {
-			$thread = null;
-		}
+		$thread = $this->findVisibleThread((int)$comment->getTopmostParentId() ?: (int)$comment->getId());
 
 		$data = $systemMessage->toArray($this->getResponseFormat(), $thread);
 		$data['parent'] = $parseMessage->toArray($this->getResponseFormat(), $thread);
@@ -1955,7 +1945,7 @@ class ChatController extends AEnvironmentAwareOCSController {
 		}
 
 		try {
-			$this->chatManager->getComment($this->room, (string)$messageId);
+			$this->getVisibleComment((string)$messageId);
 		} catch (NotFoundException $e) {
 			throw new DoesNotExistException($e->getMessage());
 		}
@@ -2107,7 +2097,8 @@ class ChatController extends AEnvironmentAwareOCSController {
 					$this->room,
 					(int)$message->getId(),
 					[ChatManager::VERB_MESSAGE, ChatManager::VERB_OBJECT_SHARED],
-					$message->getVerb() === ChatManager::VERB_MESSAGE || $message->getVerb() === ChatManager::VERB_OBJECT_SHARED
+					$message->getVerb() === ChatManager::VERB_MESSAGE || $message->getVerb() === ChatManager::VERB_OBJECT_SHARED,
+					$this->participant->getHistorySince(),
 				);
 				return $this->setReadMarker((int)$previousMessage->getId());
 			} catch (NotFoundException) {
@@ -2120,6 +2111,7 @@ class ChatController extends AEnvironmentAwareOCSController {
 					(int)$message->getId(),
 					1,
 					false,
+					notBefore: $this->participant->getHistorySince(),
 				);
 
 				if (empty($messages)) {
@@ -2202,7 +2194,7 @@ class ChatController extends AEnvironmentAwareOCSController {
 		$messageIdsByType = [];
 		// Get all attachments
 		foreach ($objectTypes as $objectType) {
-			$attachments = $this->attachmentService->getAttachmentsByType($this->room, $objectType, 0, $limit);
+			$attachments = $this->attachmentService->getAttachmentsByType($this->room, $objectType, 0, $limit, $this->participant->getHistorySince());
 			$messageIdsByType[$objectType] = array_map(static fn (Attachment $attachment): int => $attachment->getMessageId(), $attachments);
 		}
 
@@ -2274,7 +2266,7 @@ class ChatController extends AEnvironmentAwareOCSController {
 		$offset = max(0, $lastKnownMessageId);
 		$limit = min(200, max(1, $limit));
 
-		$attachments = $this->attachmentService->getAttachmentsByType($this->room, $objectType, $offset, $limit);
+		$attachments = $this->attachmentService->getAttachmentsByType($this->room, $objectType, $offset, $limit, $this->participant->getHistorySince());
 		$messageIds = array_map(static fn (Attachment $attachment): int => $attachment->getMessageId(), $attachments);
 
 		$messages = $this->getMessagesForRoom($messageIds);
@@ -2324,7 +2316,7 @@ class ChatController extends AEnvironmentAwareOCSController {
 		}
 
 		try {
-			$comment = $this->chatManager->getComment($this->room, (string)$messageId);
+			$comment = $this->getVisibleComment((string)$messageId);
 		} catch (NotFoundException) {
 			return new DataResponse(['error' => 'message'], Http::STATUS_NOT_FOUND);
 		}
@@ -2374,7 +2366,7 @@ class ChatController extends AEnvironmentAwareOCSController {
 		}
 
 		try {
-			$comment = $this->chatManager->getComment($this->room, (string)$messageId);
+			$comment = $this->getVisibleComment((string)$messageId);
 		} catch (NotFoundException) {
 			return new DataResponse(['error' => 'message'], Http::STATUS_NOT_FOUND);
 		}
@@ -2412,13 +2404,58 @@ class ChatController extends AEnvironmentAwareOCSController {
 	}
 
 	/**
+	 * A message of the conversation the participant may see
+	 *
+	 * @throws NotFoundException
+	 */
+	protected function getVisibleComment(string $messageId): IComment {
+		$comment = $this->chatManager->getComment($this->room, $messageId);
+		if (!HistoryVisibility::isVisible($this->participant, $comment)) {
+			throw new NotFoundException('Message is from before the history the participant may see');
+		}
+		return $comment;
+	}
+
+	/**
+	 * The thread of the conversation when the participant may see its
+	 * first message
+	 */
+	protected function findVisibleThread(int $threadId): ?Thread {
+		try {
+			$thread = $this->threadService->findByThreadId($this->room->getId(), $threadId);
+		} catch (DoesNotExistException) {
+			return null;
+		}
+		return $this->withoutThreadsBeforeHistory([$threadId => $thread])[$threadId] ?? null;
+	}
+
+	/**
+	 * Drops threads whose first message is from before the history the
+	 * participant may see, so their title is not shown on later replies
+	 *
+	 * @param array<int, Thread> $threads
+	 * @return array<int, Thread>
+	 */
+	protected function withoutThreadsBeforeHistory(array $threads): array {
+		if ($threads === [] || $this->participant->getHistorySince() === null) {
+			return $threads;
+		}
+		$roots = $this->chatManager->getMessagesById(array_keys($threads));
+		return array_filter(
+			$threads,
+			fn (int $threadId): bool => isset($roots[$threadId]) && HistoryVisibility::isVisible($this->participant, $roots[$threadId]),
+			ARRAY_FILTER_USE_KEY,
+		);
+	}
+
+	/**
 	 * @return array<int, TalkChatMessage>
 	 */
 	protected function getMessagesForRoom(array $messageIds): array {
 		$comments = $this->chatManager->getMessagesForRoomById($this->room, $messageIds);
 		$this->sharePreloader->preloadShares($comments);
 		$potentialThreadIds = array_map(static fn (IComment $comment) => (int)$comment->getTopmostParentId() ?: (int)$comment->getId(), $comments);
-		$threads = $this->threadService->findByThreadIds($this->room->getId(), $potentialThreadIds);
+		$threads = $this->withoutThreadsBeforeHistory($this->threadService->findByThreadIds($this->room->getId(), $potentialThreadIds));
 
 		$messages = [];
 		$comments = $this->chatManager->filterCommentsWithNonExistingFiles($comments);
@@ -2810,7 +2847,7 @@ class ChatController extends AEnvironmentAwareOCSController {
 			}
 		} elseif ($replyToId !== null) {
 			try {
-				$replyToComment = $this->chatManager->getComment($this->room, (string)$replyToId);
+				$replyToComment = $this->getVisibleComment((string)$replyToId);
 			} catch (\Exception) {
 				// Invalid replyTo — ignore.
 			}

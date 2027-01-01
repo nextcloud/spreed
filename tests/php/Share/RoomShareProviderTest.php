@@ -349,7 +349,7 @@ class RoomShareProviderTest extends TestCase {
 		$this->assertNull($this->session->get('public_link_authenticated'));
 	}
 
-	protected function mockFederatedAttendee(string $actorType = Attendee::ACTOR_FEDERATED_USERS): Attendee {
+	protected function mockFederatedAttendee(string $actorType = Attendee::ACTOR_FEDERATED_USERS, ?\DateTimeImmutable $historySince = null): Attendee {
 		$attendee = Attendee::fromRow([
 			'id' => 42,
 			'actor_type' => $actorType,
@@ -358,6 +358,7 @@ class RoomShareProviderTest extends TestCase {
 		]);
 		$participant = $this->createMock(Participant::class);
 		$participant->method('getAttendee')->willReturn($attendee);
+		$participant->method('getHistorySince')->willReturn($historySince);
 
 		$this->participantService->method('getParticipant')
 			->willThrowException(new ParticipantNotFoundException());
@@ -398,6 +399,30 @@ class RoomShareProviderTest extends TestCase {
 			['sharetoken' => $hash],
 			json_decode($this->session->get(PublicShareController::DAV_AUTHENTICATED_FRONTEND), true),
 		);
+	}
+
+	public function testGetShareByTokenInGroupRoomBeforeHistoryOfFederatedUser(): void {
+		$this->mockRoom('', Room::TYPE_GROUP);
+		$this->createShare(IShare::TYPE_ROOM, 'roomtoken', null, 'sharetoken');
+		$attendee = $this->mockFederatedAttendee(historySince: new \DateTimeImmutable('+1 day'));
+
+		$this->request->method('getParam')
+			->willReturn($this->provider->getFederationAuthValue($attendee, 'sharetoken'));
+
+		$this->expectException(ShareNotFound::class);
+		$this->provider->getShareByToken('sharetoken');
+	}
+
+	public function testGetShareByTokenWithRoomPasswordBeforeHistory(): void {
+		$hash = Server::get(IHasher::class)->hash('secret');
+		$this->mockRoom($hash);
+		$this->createShare(IShare::TYPE_ROOM, 'roomtoken', null, 'sharetoken', $hash);
+		$participant = $this->createMock(Participant::class);
+		$participant->method('getHistorySince')->willReturn(new \DateTimeImmutable('+1 day'));
+		$this->participantService->method('getParticipant')->willReturn($participant);
+
+		$this->assertTrue($this->provider->getShareByToken('sharetoken')->isPasswordProtected());
+		$this->assertNull($this->session->get(PublicShareController::DAV_AUTHENTICATED_FRONTEND));
 	}
 
 	public static function dataGetShareByTokenInGroupRoomForInvalidFederationAuth(): array {
@@ -605,9 +630,9 @@ class RoomShareProviderTest extends TestCase {
 	 */
 	#[DataProvider('dataGetSharedWithByPathWithoutUserRoomShare')]
 	public function testGetSharedWithByPathWithoutUserRoomShare(array $shares, array $expected): void {
-		$this->manager->method('getRoomTokensWithAttachmentsForUser')
+		$this->manager->method('getRoomsWithAttachmentsForUser')
 			->with('alice')
-			->willReturn(['token123']);
+			->willReturn(['token123' => 0]);
 		$this->config->method('getAttachmentFolder')
 			->with('alice')
 			->willReturn('/Talk');

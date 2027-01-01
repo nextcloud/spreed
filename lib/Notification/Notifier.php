@@ -13,6 +13,7 @@ use OCA\FederatedFileSharing\AddressHandler;
 use OCA\Talk\AppInfo\Application;
 use OCA\Talk\Chat\ChatManager;
 use OCA\Talk\Chat\CommentsManager;
+use OCA\Talk\Chat\HistoryVisibility;
 use OCA\Talk\Chat\MessageParser;
 use OCA\Talk\Config;
 use OCA\Talk\Exceptions\ParticipantNotFoundException;
@@ -654,6 +655,9 @@ class Notifier implements INotifier {
 			'token' => $room->getToken(),
 			'_fragment' => 'message_' . $message->getMessageId(),
 		];
+		if (isset($messageParameters['threadId']) && !$this->isThreadVisible($participant, (int)$messageParameters['threadId'])) {
+			unset($messageParameters['threadId']);
+		}
 		if (isset($messageParameters['threadId'])) {
 			$urlParams['threadId'] = $messageParameters['threadId'];
 		}
@@ -1038,6 +1042,20 @@ class Notifier implements INotifier {
 			'id' => $actorId,
 			'name' => $name,
 		];
+	}
+
+	/**
+	 * Whether the participant may see the first message of the thread
+	 */
+	protected function isThreadVisible(Participant $participant, int $threadId): bool {
+		if ($participant->getHistorySince() === null) {
+			return true;
+		}
+		try {
+			return HistoryVisibility::isVisible($participant, $this->commentManager->get((string)$threadId));
+		} catch (NotFoundException) {
+			return false;
+		}
 	}
 
 	/**

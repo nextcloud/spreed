@@ -10,6 +10,7 @@ namespace OCA\Talk\Search;
 
 use OCA\Talk\AppInfo\Application;
 use OCA\Talk\Chat\ChatManager;
+use OCA\Talk\Chat\HistoryVisibility;
 use OCA\Talk\Chat\MessageParser;
 use OCA\Talk\Config;
 use OCA\Talk\Exceptions\ParticipantNotFoundException;
@@ -24,6 +25,7 @@ use OCA\Talk\Webinary;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Comments\IComment;
+use OCP\Comments\NotFoundException;
 use OCP\IL10N;
 use OCP\IURLGenerator;
 use OCP\IUser;
@@ -143,6 +145,7 @@ class MessageSearch implements IProvider, IFilteringProvider {
 	 */
 	public function performSearch(IUser $user, ISearchQuery $query, string $title, array $rooms, bool $isCurrentMessageSearch = false): SearchResult {
 		$roomMap = [];
+		$notBeforeByRoomId = [];
 		foreach ($rooms as $room) {
 			if (!$isCurrentMessageSearch
 				&& $room->getType() === Room::TYPE_CHANGELOG) {
@@ -167,6 +170,15 @@ class MessageSearch implements IProvider, IFilteringProvider {
 			}
 
 			$roomMap[$room->getId()] = $room;
+
+			try {
+				$historySince = $this->participantService->getParticipant($room, $user->getUID(), false)->getHistorySince();
+			} catch (ParticipantNotFoundException) {
+				$historySince = null;
+			}
+			if ($historySince !== null) {
+				$notBeforeByRoomId[$room->getId()] = $historySince;
+			}
 		}
 
 		if (empty($roomMap)) {
@@ -204,7 +216,8 @@ class MessageSearch implements IProvider, IFilteringProvider {
 			$actorType,
 			$actorId,
 			$offset,
-			$query->getLimit()
+			$query->getLimit(),
+			$notBeforeByRoomId,
 		);
 
 		$result = [];
@@ -287,9 +300,15 @@ class MessageSearch implements IProvider, IFilteringProvider {
 		$threadId = (int)$comment->getTopmostParentId() ?: (int)$comment->getId();
 		try {
 			$thread = $this->threadService->findByThreadId($room->getId(), $threadId);
-			$urlParams['threadId'] = $thread->getId();
-		} catch (DoesNotExistException) {
+			if ($participant->getHistorySince() !== null
+				&& !HistoryVisibility::isVisible($participant, $this->chatManager->getComment($room, (string)$threadId))) {
+				$thread = null;
+			}
+		} catch (DoesNotExistException|NotFoundException) {
 			$thread = null;
+		}
+		if ($thread !== null) {
+			$urlParams['threadId'] = $thread->getId();
 		}
 
 		$entry = new SearchResultEntry(

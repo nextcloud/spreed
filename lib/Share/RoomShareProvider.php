@@ -10,6 +10,7 @@ namespace OCA\Talk\Share;
 
 use OC\Files\Cache\Cache;
 use OC\User\LazyUser;
+use OCA\Talk\Chat\HistoryVisibility;
 use OCA\Talk\Config;
 use OCA\Talk\Events\BeforeDuplicateShareSentEvent;
 use OCA\Talk\Exceptions\ParticipantNotFoundException;
@@ -180,6 +181,7 @@ class RoomShareProvider implements IShareProvider, IPartialShareProvider, IShare
 				$share->getToken(),
 				$share->getExpirationDate(),
 				$room->getPassword(),
+				$share->getShareTime()?->getTimestamp(),
 			);
 
 			return $this->getRawShare($shareId);
@@ -203,6 +205,7 @@ class RoomShareProvider implements IShareProvider, IPartialShareProvider, IShare
 	 * @param string $token
 	 * @param \DateTime|null $expirationDate
 	 * @param string $passwordHash
+	 * @param ?int $shareTime Unix time of the share, now when null
 	 * @return int
 	 */
 	private function addShareToDB(
@@ -217,6 +220,7 @@ class RoomShareProvider implements IShareProvider, IPartialShareProvider, IShare
 		?\DateTime $expirationDate,
 		#[SensitiveParameter]
 		string $passwordHash,
+		?int $shareTime = null,
 	): int {
 		$insert = $this->dbConnection->getQueryBuilder();
 		$insert->insert('share')
@@ -231,7 +235,7 @@ class RoomShareProvider implements IShareProvider, IPartialShareProvider, IShare
 			->setValue('permissions', $insert->createNamedParameter($permissions))
 			->setValue('token', $insert->createNamedParameter($token))
 			->setValue('password', $insert->createNamedParameter($passwordHash))
-			->setValue('stime', $insert->createNamedParameter($this->timeFactory->getTime()));
+			->setValue('stime', $insert->createNamedParameter($shareTime ?? $this->timeFactory->getTime()));
 
 		if ($expirationDate !== null) {
 			$insert->setValue('expiration', $insert->createNamedParameter($expirationDate, 'datetime'));
@@ -747,6 +751,13 @@ class RoomShareProvider implements IShareProvider, IPartialShareProvider, IShare
 		$cursor->closeCursor();
 
 		if ($recipientId !== null) {
+			$historySince = $this->manager->getRoomsWithAttachmentsForUser($recipientId);
+			$shares = array_filter(
+				$shares,
+				fn (IShare $share): bool => $share->getShareOwner() === $recipientId
+					|| $share->getSharedBy() === $recipientId
+					|| !$this->isBeforeHistory($historySince, $share->getSharedWith(), $share->getShareTime()->getTimestamp()),
+			);
 			return $this->resolveSharesForRecipient($shares, $recipientId);
 		} else {
 			return array_values($shares);
@@ -845,7 +856,8 @@ class RoomShareProvider implements IShareProvider, IPartialShareProvider, IShare
 	 */
 	#[\Override]
 	public function getSharedWith($userId, $shareType, $node, $limit, $offset): array {
-		$allRooms = $this->manager->getRoomTokensWithAttachmentsForUser($userId);
+		$historySince = $this->manager->getRoomsWithAttachmentsForUser($userId);
+		$allRooms = array_map(strval(...), array_keys($historySince));
 
 		if (empty($allRooms)) {
 			return [];
@@ -891,6 +903,10 @@ class RoomShareProvider implements IShareProvider, IPartialShareProvider, IShare
 				}
 
 				if (!$this->isAccessibleResult($data)) {
+					continue;
+				}
+
+				if ($this->isBeforeHistory($historySince, (string)$data['share_with'], (int)$data['stime'])) {
 					continue;
 				}
 
@@ -949,7 +965,7 @@ class RoomShareProvider implements IShareProvider, IPartialShareProvider, IShare
 
 			// The self join excludes shares with a userroom share, their target is matched above
 			$qb = $this->dbConnection->getQueryBuilder();
-			$qb->select('s.id', 's.share_with')
+			$qb->select('s.id', 's.share_with', 's.stime')
 				->from('share', 's')
 				->leftJoin('s', 'share', 'sc', $qb->expr()->andX(
 					$qb->expr()->eq('sc.parent', 's.id'),
@@ -970,10 +986,11 @@ class RoomShareProvider implements IShareProvider, IPartialShareProvider, IShare
 
 			// Joining talk_rooms and talk_attendees above would save this query,
 			// but would duplicate the membership logic of the Manager
-			$rooms = $this->manager->getRoomTokensWithAttachmentsForUser($userId);
+			$rooms = $this->manager->getRoomsWithAttachmentsForUser($userId);
 			$shareIds = [];
 			foreach ($potentialShares as $potentialShare) {
-				if (in_array($potentialShare['share_with'], $rooms, true)) {
+				if (isset($rooms[$potentialShare['share_with']])
+					&& !$this->isBeforeHistory($rooms, (string)$potentialShare['share_with'], (int)$potentialShare['stime'])) {
 					$shareIds[] = $potentialShare['id'];
 				}
 			}
@@ -989,7 +1006,8 @@ class RoomShareProvider implements IShareProvider, IPartialShareProvider, IShare
 			);
 		}
 
-		$allRooms = $this->manager->getRoomTokensWithAttachmentsForUser($userId);
+		$historySince = $this->manager->getRoomsWithAttachmentsForUser($userId);
+		$allRooms = array_map(strval(...), array_keys($historySince));
 
 		if (empty($allRooms)) {
 			return [];
@@ -1067,6 +1085,10 @@ class RoomShareProvider implements IShareProvider, IPartialShareProvider, IShare
 					continue;
 				}
 
+				if ($this->isBeforeHistory($historySince, (string)$data['share_with'], (int)$data['stime'])) {
+					continue;
+				}
+
 				if ($offset > 0) {
 					$offset--;
 					continue;
@@ -1093,6 +1115,16 @@ class RoomShareProvider implements IShareProvider, IPartialShareProvider, IShare
 			$shares,
 			fn (IShare $share): bool => $share->getShareOwner() !== $userId && $share->getSharedBy() !== $userId,
 		));
+	}
+
+	/**
+	 * Whether a share of a conversation is older than the history the user
+	 * may see in it ({@see \OCA\Talk\Model\Attendee::getHistorySince()})
+	 *
+	 * @param array<string, int> $historySince history start by conversation token
+	 */
+	private function isBeforeHistory(array $historySince, string $roomToken, int $shareTime): bool {
+		return ($historySince[$roomToken] ?? 0) > $shareTime;
 	}
 
 	private function isAccessibleResult(array $data): bool {
@@ -1148,7 +1180,9 @@ class RoomShareProvider implements IShareProvider, IPartialShareProvider, IShare
 			return $share;
 		}
 
-		if ($this->getCurrentParticipant($room) === null && !$this->isFederationAuthenticated($room, $token)) {
+		$participant = $this->getCurrentParticipant($room) ?? $this->getFederatedParticipant($room, $token);
+		if ($participant === null
+			|| (!HistoryVisibility::isVisibleAt($participant, (int)$data['stime']) && !$this->isShareOf($participant, $data))) {
 			if ($room->getType() !== Room::TYPE_PUBLIC) {
 				throw new ShareNotFound();
 			}
@@ -1174,7 +1208,7 @@ class RoomShareProvider implements IShareProvider, IPartialShareProvider, IShare
 	 * The signature is remembered in the session so follow-up requests of the
 	 * public share page work, but it is re-validated against the attendee each time.
 	 */
-	private function isFederationAuthenticated(Room $room, string $shareToken): bool {
+	private function getFederatedParticipant(Room $room, string $shareToken): ?Participant {
 		$stored = $this->session->get(self::SESSION_FEDERATION_AUTH);
 		if (!is_array($stored)) {
 			$stored = [];
@@ -1182,20 +1216,21 @@ class RoomShareProvider implements IShareProvider, IPartialShareProvider, IShare
 
 		$value = $this->request->getParam(self::FEDERATION_AUTH_PARAMETER) ?? $stored[$shareToken] ?? null;
 		if (!is_string($value) || !str_contains($value, '.')) {
-			return false;
+			return null;
 		}
 
 		[$attendeeId] = explode('.', $value, 2);
 		try {
-			$attendee = $this->participantService->getParticipantByAttendeeId($room, (int)$attendeeId)->getAttendee();
+			$participant = $this->participantService->getParticipantByAttendeeId($room, (int)$attendeeId);
 		} catch (ParticipantNotFoundException) {
-			return false;
+			return null;
 		}
+		$attendee = $participant->getAttendee();
 
 		if ($attendee->getActorType() !== Attendee::ACTOR_FEDERATED_USERS
 			|| !$attendee->getAccessToken()
 			|| !hash_equals($this->getFederationAuthValue($attendee, $shareToken), $value)) {
-			return false;
+			return null;
 		}
 
 		if (($stored[$shareToken] ?? null) !== $value) {
@@ -1207,7 +1242,7 @@ class RoomShareProvider implements IShareProvider, IPartialShareProvider, IShare
 			}
 		}
 
-		return true;
+		return $participant;
 	}
 
 	/**
@@ -1222,6 +1257,15 @@ class RoomShareProvider implements IShareProvider, IPartialShareProvider, IShare
 			->where($update->expr()->eq('share_type', $update->createNamedParameter(IShare::TYPE_ROOM)))
 			->andWhere($update->expr()->eq('share_with', $update->createNamedParameter($roomToken)));
 		$update->executeStatement();
+	}
+
+	/**
+	 * Whether the participant owns or created the share
+	 */
+	private function isShareOf(Participant $participant, array $data): bool {
+		$attendee = $participant->getAttendee();
+		return $attendee->getActorType() === Attendee::ACTOR_USERS
+			&& in_array($attendee->getActorId(), [$data['uid_owner'], $data['uid_initiator']], true);
 	}
 
 	private function getCurrentParticipant(Room $room): ?Participant {
@@ -1326,7 +1370,7 @@ class RoomShareProvider implements IShareProvider, IPartialShareProvider, IShare
 			$types[] = self::SHARE_TYPE_USERROOM;
 		}
 
-		$qb->select('id', 'parent', 'share_type', 'share_with', 'file_source', 'file_target', 'permissions')
+		$qb->select('id', 'parent', 'share_type', 'share_with', 'file_source', 'file_target', 'permissions', 'stime')
 			->from('share')
 			->where($qb->expr()->in('share_type', $qb->createNamedParameter($types, IQueryBuilder::PARAM_INT_ARRAY)))
 			->andWhere($qb->expr()->in('file_source', $qb->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)))
@@ -1347,7 +1391,10 @@ class RoomShareProvider implements IShareProvider, IPartialShareProvider, IShare
 					continue;
 				}
 
-				$userList = $this->participantService->getParticipantUserIds($room);
+				$userList = array_diff(
+					$this->participantService->getParticipantUserIds($room),
+					$this->participantService->getUserIdsWithHistoryAfter($room, (int)$row['stime']),
+				);
 				foreach ($userList as $uid) {
 					$users[$uid] ??= [];
 					$users[$uid][$row['id']] = $row;
@@ -1573,12 +1620,15 @@ class RoomShareProvider implements IShareProvider, IPartialShareProvider, IShare
 			return [];
 		}
 
+		$hidden = $this->participantService->getUserIdsWithHistoryAfter($room, $share->getShareTime()->getTimestamp());
+
 		if ($room->getType() === Room::TYPE_ONE_TO_ONE) {
-			return array_map(fn (string $userId): IUser => new LazyUser($userId, $this->userManager), json_decode($room->getName(), true));
+			$userIds = array_diff(json_decode($room->getName(), true), $hidden);
+			return array_map(fn (string $userId): IUser => new LazyUser($userId, $this->userManager), array_values($userIds));
 		}
 
 		// Get all user ids for the room
-		$userIds = $this->participantService->getParticipantUserIds($room);
-		return array_map(fn (string $userId): IUser => new LazyUser($userId, $this->userManager), $userIds);
+		$userIds = array_diff($this->participantService->getParticipantUserIds($room), $hidden);
+		return array_map(fn (string $userId): IUser => new LazyUser($userId, $this->userManager), array_values($userIds));
 	}
 }

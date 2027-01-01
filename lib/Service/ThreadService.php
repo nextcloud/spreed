@@ -131,12 +131,15 @@ class ThreadService {
 	 * @param int<1, 50> $limit
 	 * @return list<Thread>
 	 */
-	public function getRecentByRoomId(Room $room, int $limit): array {
+	public function getRecentByRoomId(Room $room, int $limit, ?\DateTimeInterface $notBefore = null): array {
 		$limit = min(50, max(1, $limit));
-		return $this->threadMapper->getRecentByRoomId($room->getId(), $limit);
+		return $this->threadMapper->getRecentByRoomId($room->getId(), $limit, $notBefore);
 	}
 
 	/**
+	 * Followed threads of the actor, without those from before the history
+	 * they may see
+	 *
 	 * @param int<1, 100> $limit
 	 * @param non-negative-int $offset
 	 */
@@ -160,6 +163,10 @@ class ThreadService {
 			->addOrderBy($query->func()->greatest('t.last_message_id', 't.id'), 'DESC')
 			->setMaxResults($limit);
 
+		foreach (array_chunk($this->getFollowedThreadIdsBeforeHistory($actorType, $actorId), IQueryBuilder::MAX_IN_PARAMETERS) as $threadIds) {
+			$query->andWhere($query->expr()->notIn('t.id', $query->createNamedParameter($threadIds, IQueryBuilder::PARAM_INT_ARRAY)));
+		}
+
 		if ($offset > 0) {
 			$query->setFirstResult($offset);
 		}
@@ -176,6 +183,39 @@ class ThreadService {
 		$result->closeCursor();
 
 		return $results;
+	}
+
+	/**
+	 * Followed threads whose first message is from before the history the
+	 * actor may see in the conversation ({@see Attendee::getHistorySince()})
+	 *
+	 * @return list<int>
+	 */
+	private function getFollowedThreadIdsBeforeHistory(string $actorType, string $actorId): array {
+		$query = $this->connection->getQueryBuilder();
+		$query->select('ta.thread_id', 'a.history_since', 'c.creation_timestamp')
+			->from('talk_attendees', 'a')
+			->join('a', 'talk_thread_attendees', 'ta', $query->expr()->andX(
+				$query->expr()->eq('ta.room_id', 'a.room_id'),
+				$query->expr()->eq('ta.actor_type', 'a.actor_type'),
+				$query->expr()->eq('ta.actor_id', 'a.actor_id'),
+			))
+			->leftJoin('ta', 'comments', 'c', $query->expr()->eq('c.id', 'ta.thread_id'))
+			->where($query->expr()->eq('a.actor_type', $query->createNamedParameter($actorType)))
+			->andWhere($query->expr()->eq('a.actor_id', $query->createNamedParameter($actorId)))
+			->andWhere($query->expr()->gt('a.history_since', $query->createNamedParameter(0, IQueryBuilder::PARAM_INT)));
+
+		$threadIds = [];
+		$result = $query->executeQuery();
+		while ($row = $result->fetchAssociative()) {
+			if ($row['creation_timestamp'] === null
+				|| (new \DateTime($row['creation_timestamp']))->getTimestamp() < (int)$row['history_since']) {
+				$threadIds[] = (int)$row['thread_id'];
+			}
+		}
+		$result->closeCursor();
+
+		return $threadIds;
 	}
 
 	/**

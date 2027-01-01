@@ -2199,6 +2199,42 @@ class ParticipantService {
 	}
 
 	/**
+	 * Users of the conversation whose history starts after the time
+	 * ({@see Attendee::getHistorySince()})
+	 *
+	 * @return list<string>
+	 */
+	public function getUserIdsWithHistoryAfter(Room $room, int $time): array {
+		$query = $this->connection->getQueryBuilder();
+		$query->select('actor_id')
+			->from('talk_attendees')
+			->where($query->expr()->eq('room_id', $query->createNamedParameter($room->getId(), IQueryBuilder::PARAM_INT)))
+			->andWhere($query->expr()->eq('actor_type', $query->createNamedParameter(Attendee::ACTOR_USERS)))
+			->andWhere($query->expr()->gt('history_since', $query->createNamedParameter($time, IQueryBuilder::PARAM_INT)));
+
+		$result = $query->executeQuery();
+		$userIds = array_map(strval(...), $result->fetchFirstColumn());
+		$result->closeCursor();
+		return $userIds;
+	}
+
+	/**
+	 * The latest history start of the attendees of the conversation, 0 when
+	 * all of them may see the whole history ({@see Attendee::getHistorySince()})
+	 */
+	public function getLatestHistorySince(Room $room): int {
+		$query = $this->connection->getQueryBuilder();
+		$query->select($query->func()->max('history_since'))
+			->from('talk_attendees')
+			->where($query->expr()->eq('room_id', $query->createNamedParameter($room->getId(), IQueryBuilder::PARAM_INT)));
+
+		$result = $query->executeQuery();
+		$historySince = (int)$result->fetchOne();
+		$result->closeCursor();
+		return $historySince;
+	}
+
+	/**
 	 * @return string[]
 	 */
 	public function getParticipantUserIdsAndFederatedUserCloudIds(Room $room, ?\DateTime $maxLastJoined = null): array {
