@@ -5,7 +5,17 @@
 
 import type { Participant } from '../types/index.ts'
 
-import { ATTENDEE } from '../constants.ts'
+import { ATTENDEE, PARTICIPANT } from '../constants.ts'
+
+export const MODERATOR_TYPES: number[] = [PARTICIPANT.TYPE.OWNER, PARTICIPANT.TYPE.MODERATOR, PARTICIPANT.TYPE.GUEST_MODERATOR]
+
+// Options to filter the participants of a conversation by their permissions
+export const PARTICIPANT_FILTERS: Record<string, (participant: Pick<Participant, 'attendeePermissions' | 'permissions' | 'participantType'>) => boolean> = {
+	CUSTOM: (participant) => participant.attendeePermissions !== PARTICIPANT.PERMISSIONS.DEFAULT,
+	NONE: (participant) => (participant.permissions & ~PARTICIPANT.PERMISSIONS.CUSTOM) === 0,
+	LOBBY: (participant) => !MODERATOR_TYPES.includes(participant.participantType)
+		&& (participant.permissions & PARTICIPANT.PERMISSIONS.LOBBY_IGNORE) !== 0,
+}
 
 /**
  * Whether a participant is counted as an individual (not a group, team, bot or bridge)
