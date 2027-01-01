@@ -15,12 +15,15 @@ import { useVirtualList } from '@vueuse/core'
 import { computed } from 'vue'
 import NcAppNavigationCaption from '@nextcloud/vue/components/NcAppNavigationCaption'
 import NcListItem from '@nextcloud/vue/components/NcListItem'
+import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import IconChatPlusOutline from 'vue-material-design-icons/ChatPlusOutline.vue'
+import IconMessageOutline from 'vue-material-design-icons/MessageOutline.vue'
 import AvatarWrapper from '../../AvatarWrapper/AvatarWrapper.vue'
 import ConversationIcon from '../../ConversationIcon.vue'
 import SearchMessageItem from '../../RightSidebar/SearchMessages/SearchMessageItem.vue'
 import NavigationHint from '../../UIShared/NavigationHint.vue'
 import ConversationItem from '../ConversationsList/ConversationItem.vue'
+import LeftSidebarButton from '../LeftSidebarButton.vue'
 import { ATTENDEE, AVATAR, CONVERSATION } from '../../../constants.ts'
 import { getTalkConfig, hasServerAppCapabilities } from '../../../services/CapabilitiesManager.ts'
 import { useSettingsStore } from '../../../stores/settings.ts'
@@ -31,15 +34,18 @@ import { getPreloadedUserStatus } from '../../../utils/userStatus.ts'
 const props = defineProps<{
 	searchText: string
 	conversationsList: Conversation[]
-	searchResultsLoading: boolean
+	searchResultsLoading: { conversations: boolean, messages: boolean }
 	searchFilters: string[]
 	searchResultsListedConversations: Conversation[]
 	searchResults: ParticipantSearchResult[]
 	searchResultsMessages: UnifiedSearchResultEntryWithRouterLink[]
+	searchResultsMessagesHasMore: boolean
+	searchResultsMessagesLoadingMore: boolean
 }>()
 
 const emit = defineEmits<{
 	abortSearch: []
+	loadMoreMessages: []
 	createNewConversation: [searchText: string]
 	createAndJoinConversation: [item: Conversation | ParticipantSearchResult]
 }>()
@@ -86,6 +92,7 @@ type VirtualListItem =
 	| { type: 'conversation', id: string, object: Conversation }
 	| { type: 'open_conversation', id: string, object: Conversation }
 	| { type: 'message', id: string, object: UnifiedSearchResultEntryWithRouterLink }
+	| { type: 'load_more_messages', id: string }
 	| { type: 'action', id: string, name: string, subname: string }
 	| { type: 'user' | 'group' | 'circle' | 'federated', id: string, object: ParticipantSearchResult, icon: Record<string, unknown> }
 
@@ -125,7 +132,7 @@ const searchResultsVirtual = computed<VirtualListItem[]>(() => {
 	}
 
 	// Add 'Loading' message if there are no results received from the server yet
-	if (showConversations && props.searchResultsLoading && !props.searchResultsListedConversations.length && !props.searchResults.length) {
+	if (showConversations && props.searchResultsLoading.conversations && !props.searchResultsListedConversations.length && !props.searchResults.length) {
 		virtualList.push({ type: 'caption', id: 'loading_results_caption', name: t('spreed', 'Other sources') })
 		virtualList.push({ type: 'hint', id: 'loading_results_hint', hint: t('spreed', 'Loading …') })
 		return virtualList
@@ -214,12 +221,15 @@ function getMessagesSection(): VirtualListItem[] {
 		items.push({
 			type: 'hint',
 			id: 'hint_messages',
-			hint: props.searchResultsLoading ? t('spreed', 'Loading …') : t('spreed', 'No matches found'),
+			hint: props.searchResultsLoading.messages ? t('spreed', 'Loading …') : t('spreed', 'No matches found'),
 		})
 	} else {
 		props.searchResultsMessages.forEach((item: UnifiedSearchResultEntryWithRouterLink) => {
 			items.push({ type: 'message', id: `message_${item.attributes.messageId}`, object: item })
 		})
+		if (props.searchResultsMessagesHasMore) {
+			items.push({ type: 'load_more_messages', id: 'messages_load_more' })
+		}
 	}
 
 	return items
@@ -385,6 +395,21 @@ const iconSize = computed(() => isCompact.value ? AVATAR.SIZE.COMPACT : AVATAR.S
 					:to="item.data.object.to"
 					:compact="isCompact"
 					@click="emit('abortSearch')" />
+				<li
+					v-else-if="item.data.type === 'load_more_messages'"
+					class="load-more"
+					:style="{ height: itemHeight + 'px' }">
+					<LeftSidebarButton
+						:data-nav-id="item.data.id"
+						data-nav-load-more
+						@click="emit('loadMoreMessages')">
+						<template #icon>
+							<NcLoadingIcon v-if="searchResultsMessagesLoadingMore" :size="20" />
+							<IconMessageOutline v-else :size="20" />
+						</template>
+						{{ t('spreed', 'Show more messages') }}
+					</LeftSidebarButton>
+				</li>
 				<NcAppNavigationCaption
 					v-else-if="item.data.type === 'caption'"
 					:name="item.data.name"
@@ -467,6 +492,12 @@ const iconSize = computed(() => isCompact.value ? AVATAR.SIZE.COMPACT : AVATAR.S
 </template>
 
 <style lang="scss" scoped>
+.load-more {
+	display: flex;
+	align-items: center;
+	padding-inline: var(--default-grid-baseline);
+}
+
 // Overwrite NcListItem styles
 // TOREMOVE: get rid of it or find better approach
 :deep(.list-item) {

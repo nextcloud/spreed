@@ -28,3 +28,17 @@ export function mapMessageResultEntry(entry: UnifiedSearchResultEntry): UnifiedS
 		},
 	}
 }
+
+/**
+ * Add a page of unified search entries to the known message results.
+ * Results are paged by offset, so known ones are returned again if a message was sent meanwhile
+ *
+ * @param knownResults results of the previous pages
+ * @param entries entries of the received page
+ */
+export function appendMessageResults(knownResults: UnifiedSearchResultEntryWithRouterLink[], entries: UnifiedSearchResultEntry[]): UnifiedSearchResultEntryWithRouterLink[] {
+	const knownMessageIds = new Set(knownResults.map((entry) => entry.attributes.messageId))
+	return knownResults.concat(entries
+		.filter((entry) => !knownMessageIds.has(entry.attributes.messageId))
+		.map(mapMessageResultEntry))
+}
