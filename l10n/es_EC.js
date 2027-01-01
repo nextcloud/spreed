@@ -743,6 +743,7 @@ OC.L10N.register(
     "Add participant \"{user}\"" : "Agregar participante \"{user}\"",
     "Now" : "Ahora",
     "Invite {user}" : "Invitar a {user}",
+    "Loading …" : "Cargando …",
     "From" : "De",
     "To" : "A",
     "Calendar" : "Calendario",

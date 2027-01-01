@@ -1798,6 +1798,7 @@ OC.L10N.register(
     "The participant will not be notified about new messages" : "Účastník nebude upozornený na nové správy",
     "Participants will not be notified about new messages" : "Účastníci nebudú upozornení na nové správy",
     "Message will be sent {datetimeString}" : "Správa bude odoslaná {datetimeString}",
+    "Message will expire in {duration}" : "Platnosť správy uplynie o {duration}",
     "This will notify all participants." : "Týmto dostanú upozornenie všetci účastníci.",
     "_This will notify %n participant._::_This will notify %n participants._" : ["Počet účastníkov, ktorým sa odošle upozornenie: %n","Počet účastníkov, ktorým sa odošle upozornenie: %n","Počet účastníkov, ktorým sa odošle upozornenie: %n","Počet účastníkov, ktorým sa odošle upozornenie: %n"],
     "Thread title is required" : "Názov vlákna je povinný",
