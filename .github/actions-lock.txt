@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 b94c760c43cf8db9c847a762380de876 appstore-build-publish.yml
 f6872b1c1bc4b11e1c8e3387032e9ea9 block-unconventional-commits.yml
-5e4688cb6f4def1f540fd45a7aa600f2 command-openapi.yml
+9042aa4c85ba9d1957d18faec0e7bde2 command-openapi.yml
 9dad14cb3593202357410f219a1e1e1d dependabot-approve-merge.yml
 0ff0efd6f3f30dba409986cfa0855be3 fixup.yml
 c19a590abea036b5134419d8a045539a lint-eslint.yml
@@ -10,7 +10,7 @@ c19a590abea036b5134419d8a045539a lint-eslint.yml
 e51c2e19a3f71eb21dbe34048aa33d86 lint-php-cs.yml
 5876e5c57a6f6df7d13e1754960f1dea lint-php.yml
 18ae44b562ad5a1665ba718d072a2393 lint-stylelint.yml
-7f5c338bf6313e616fc490eb0fce6046 node-test.yml
+c6629e38af651e2e7931247b487097a2 node-test.yml
 03759c9dc0fa748cb927b9f9cadf2925 node.yml
 d390d57a1a0b1eb1ad51f90539a96e4c openapi.yml
 649f4671fc2f7388a2b4e29c0203985c phpunit-mariadb.yml
@@ -22,12 +22,12 @@ c0309c46b2599b0b071961a28fa3e3e8 pr-feedback.yml
 af807299ccbec9756fe722607648bd46 psalm.yml
 5e9f2d17ce026870ff3644530d2405f6 reuse.yml
 abcb8206c3f6c5a9dc86cccf57846bfc update-nextcloud-ocp-approve-merge.yml
-96ff5f59dd2566b52a1c8b073441d09f update-nextcloud-ocp.yml
+f49fadcc0705a0f1a0ddd5335f8f1484 update-nextcloud-ocp.yml
 2ff49b0d4dcd3ea8228967b1724f3784 update-stable-titles.yml
 88abd55c0334861cf7af07faa693dff0 lint-typescript.yml
-b98678f4eb572e57fe3e06eee6196b0c sync-workflow-templates.yml
+0763e50ddc1eb00829aa73441854b6a2 sync-workflow-templates.yml
 ea52a16c71081514a41df3e15364ef82 ai-policy.yml
 24eeefce30ee7ccc4c1b14c41b8adbeb npm-build.yml
-de2fc85a56fcd839e4889132014516ad npm-audit-fix.yml
-b2c8f08ab0fb8ae3769f461a56689fc1 rector-apply.yml
-3e3f2e8c60b239e731d4ebe4508aca65 release-relay.yml
+313bdbb14cc774be3e9d4ec3cf94ec7c npm-audit-fix.yml
+4d9093262d8e4cd6b49eb1b2fca074ca rector-apply.yml
+7ba4e6b584196dc093441c7a7c86d13c release-relay.yml
