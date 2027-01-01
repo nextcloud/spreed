@@ -24,6 +24,8 @@ use OCP\Calendar\Events\CalendarObjectCreatedEvent;
 use OCP\Calendar\Events\CalendarObjectDeletedEvent;
 use OCP\Calendar\Events\CalendarObjectUpdatedEvent;
 use OCP\IL10N;
+use OCP\IUser;
+use OCP\IUserSession;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -42,6 +44,7 @@ class CalDavEventListenerTest extends TestCase {
 	private string $userId;
 	private string $userUri;
 	private IL10N&MockObject $l10n;
+	private IUserSession&MockObject $userSession;
 	private CalDavEventListener $listener;
 
 	public static function roomUrl() {
@@ -66,6 +69,7 @@ class CalDavEventListenerTest extends TestCase {
 		$this->userId = '123';
 		$this->userUri = 'principals/users/' . $this->userId;
 		$this->l10n = $this->createMock(IL10N::class);
+		$this->userSession = $this->createMock(IUserSession::class);
 		$this->calData = <<<EOD
 BEGIN:VCALENDAR
 PRODID:-//IDN nextcloud.com//Calendar app 5.2.0-dev.1//EN
@@ -115,6 +119,7 @@ EOD;
 			$this->timezoneService,
 			$this->participantService,
 			$this->l10n,
+			$this->userSession,
 		);
 	}
 
@@ -838,6 +843,145 @@ EOF;
 			->method('debug');
 		$this->logger->expects(self::never())
 			->method('warning');
+
+		$this->listener->handle($event);
+	}
+
+	private function mockSessionUser(?string $uid): void {
+		if ($uid === null) {
+			$this->userSession->method('getUser')->willReturn(null);
+			return;
+		}
+		$user = $this->createMock(IUser::class);
+		$user->method('getUID')->willReturn($uid);
+		$this->userSession->method('getUser')->willReturn($user);
+	}
+
+	private function participantOfType(int $type): Participant&MockObject {
+		$attendee = new Attendee();
+		$attendee->setParticipantType($type);
+		$participant = $this->createMock(Participant::class);
+		$participant->method('getAttendee')->willReturn($attendee);
+		return $participant;
+	}
+
+	public static function sharedCalendarRoomLookup(): iterable {
+		// Calendar owner cannot find the room (private room of the acting user)
+		yield 'owner cannot find room' => [true];
+		// Calendar owner can see the room but is not a participant (public room)
+		yield 'owner not participant' => [false];
+	}
+
+	#[DataProvider('sharedCalendarRoomLookup')]
+	public function testSharedCalendarUsesActingUserWhoOwnsRoom(bool $ownerLookupFails): void {
+		$calData = str_replace('{{{LOCATION}}}', 'http://talk.example.com/call/12345', $this->calData);
+		$event = new CalendarObjectCreatedEvent(1, ['principaluri' => $this->userUri], [], ['calendardata' => $calData]);
+		$room = $this->createMock(Room::class);
+		$room->method('getObjectType')->willReturn(Room::OBJECT_TYPE_EVENT);
+		$this->mockSessionUser('acting');
+
+		$this->manager->expects(self::exactly(2))
+			->method('getRoomForUserByToken')
+			->willReturnCallback(function (string $token, ?string $userId) use ($ownerLookupFails, $room) {
+				self::assertSame('12345', $token);
+				if ($userId === $this->userId && $ownerLookupFails) {
+					throw new RoomNotFoundException();
+				}
+				self::assertContains($userId, [$this->userId, 'acting']);
+				return $room;
+			});
+		$this->participantService->method('getParticipant')
+			->willReturnCallback(function (Room $room, ?string $userId) {
+				if ($userId === 'acting') {
+					return $this->participantOfType(Participant::OWNER);
+				}
+				throw new ParticipantNotFoundException();
+			});
+		$this->roomService->expects(self::once())
+			->method('hasExistingCalendarEvents')
+			->with($room, $this->userId, '4d336aa1-a29e-4015-b1dd-98e1dae802db')
+			->willReturn(false);
+		$this->roomService->expects(self::once())
+			->method('setName')
+			->with($room, 'Test');
+		$this->roomService->expects(self::once())
+			->method('setObject')
+			->with($room, Room::OBJECT_TYPE_EVENT, self::anything());
+
+		$this->listener->handle($event);
+	}
+
+	public static function actingUserWithoutOwnership(): iterable {
+		yield 'acting user not participant' => [null];
+		yield 'acting user is moderator only' => [Participant::MODERATOR];
+		yield 'acting user is regular participant' => [Participant::USER];
+		yield 'acting user cannot find room' => [-1];
+	}
+
+	#[DataProvider('actingUserWithoutOwnership')]
+	public function testSharedCalendarIgnoresActingUserWhoDoesNotOwnRoom(?int $actingType): void {
+		$calData = str_replace('{{{LOCATION}}}', 'http://talk.example.com/call/12345', $this->calData);
+		$event = new CalendarObjectCreatedEvent(1, ['principaluri' => $this->userUri], [], ['calendardata' => $calData]);
+		$room = $this->createMock(Room::class);
+		$this->mockSessionUser('acting');
+
+		$this->manager->expects(self::exactly(2))
+			->method('getRoomForUserByToken')
+			->willReturnCallback(function (string $token, ?string $userId) use ($actingType, $room) {
+				if ($userId === 'acting' && $actingType === -1) {
+					throw new RoomNotFoundException();
+				}
+				return $room;
+			});
+		$this->participantService->method('getParticipant')
+			->willReturnCallback(function (Room $room, ?string $userId) use ($actingType) {
+				if ($userId === 'acting' && $actingType !== null && $actingType !== -1) {
+					return $this->participantOfType($actingType);
+				}
+				throw new ParticipantNotFoundException();
+			});
+		$this->roomService->expects(self::never())->method('setName');
+		$this->roomService->expects(self::never())->method('setDescription');
+		$this->roomService->expects(self::never())->method('setObject');
+		$this->roomService->expects(self::never())->method('resetObject');
+
+		$this->listener->handle($event);
+	}
+
+	public function testSharedCalendarIgnoresActingUserWhenNoSession(): void {
+		$calData = str_replace('{{{LOCATION}}}', 'http://talk.example.com/call/12345', $this->calData);
+		$event = new CalendarObjectCreatedEvent(1, ['principaluri' => $this->userUri], [], ['calendardata' => $calData]);
+		$this->mockSessionUser(null);
+
+		$this->manager->expects(self::once())
+			->method('getRoomForUserByToken')
+			->with('12345', $this->userId)
+			->willThrowException(new RoomNotFoundException());
+		$this->logger->expects(self::once())->method('warning');
+		$this->roomService->expects(self::never())->method('setObject');
+
+		$this->listener->handle($event);
+	}
+
+	public function testCalendarOwnerWhoOwnsRoomDoesNotConsultActingUser(): void {
+		$calData = str_replace('{{{LOCATION}}}', 'http://talk.example.com/call/12345', $this->calData);
+		$event = new CalendarObjectCreatedEvent(1, ['principaluri' => $this->userUri], [], ['calendardata' => $calData]);
+		$room = $this->createMock(Room::class);
+		$room->method('getObjectType')->willReturn(Room::OBJECT_TYPE_EVENT);
+		$this->userSession->expects(self::never())->method('getUser');
+
+		$this->manager->expects(self::once())
+			->method('getRoomForUserByToken')
+			->with('12345', $this->userId)
+			->willReturn($room);
+		$this->participantService->expects(self::once())
+			->method('getParticipant')
+			->willReturn($this->participant);
+		$this->roomService->expects(self::once())
+			->method('hasExistingCalendarEvents')
+			->willReturn(false);
+		$this->roomService->expects(self::once())
+			->method('setObject');
 
 		$this->listener->handle($event);
 	}

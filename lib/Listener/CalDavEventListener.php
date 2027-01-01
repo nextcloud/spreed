@@ -23,6 +23,7 @@ use OCP\Calendar\Events\CalendarObjectDeletedEvent;
 use OCP\Calendar\Events\CalendarObjectUpdatedEvent;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
+use OCP\IUserSession;
 use OCP\IL10N;
 use Psr\Log\LoggerInterface;
 use Sabre\VObject\ParseException;
@@ -40,6 +41,7 @@ class CalDavEventListener implements IEventListener {
 		private readonly TimezoneService $timezoneService,
 		private readonly ParticipantService $participantService,
 		private readonly IL10N $l10n,
+		private readonly IUserSession $userSession,
 	) {
 
 	}
@@ -110,14 +112,41 @@ class CalDavEventListener implements IEventListener {
 		try {
 			$room = $this->manager->getRoomForUserByToken($roomToken, $userId);
 		} catch (RoomNotFoundException) {
+			$room = null;
+		}
+
+		$participant = null;
+		if ($room !== null) {
+			try {
+				$participant = $this->participantService->getParticipant($room, $userId, false);
+			} catch (ParticipantNotFoundException) {
+			}
+		}
+
+		// On a shared calendar the principal is the calendar owner, while the room
+		// may have been created by the user who is editing the calendar.
+		if ($participant === null || $participant->getAttendee()->getParticipantType() !== Participant::OWNER) {
+			$actingUserId = $this->userSession->getUser()?->getUID();
+			if ($actingUserId !== null && $actingUserId !== $userId) {
+				try {
+					$actingRoom = $this->manager->getRoomForUserByToken($roomToken, $actingUserId);
+					$actingParticipant = $this->participantService->getParticipant($actingRoom, $actingUserId, false);
+					if ($actingParticipant->getAttendee()->getParticipantType() === Participant::OWNER) {
+						$room = $actingRoom;
+						$participant = $actingParticipant;
+					}
+				} catch (RoomNotFoundException|ParticipantNotFoundException) {
+				}
+			}
+		}
+
+		if ($room === null) {
 			// Change log level if log is spammed too much
 			$this->logger->warning('Room with ' . $roomToken . ' not found for calendar event integration');
 			return;
 		}
 
-		try {
-			$participant = $this->participantService->getParticipant($room, $userId, false);
-		} catch (ParticipantNotFoundException) {
+		if ($participant === null) {
 			$this->logger->debug('Room with ' . $roomToken . ' not found for user ' . $userId . ' for calendar event integration');
 			return;
 		}
