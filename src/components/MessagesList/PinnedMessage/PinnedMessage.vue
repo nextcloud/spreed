@@ -5,11 +5,15 @@
 <script setup lang="ts">
 
 import { t } from '@nextcloud/l10n'
-import { computed, onMounted } from 'vue'
+import { vResizeObserver } from '@vueuse/components'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useStore } from 'vuex'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
+import NcButton from '@nextcloud/vue/components/NcButton'
 import NcListItem from '@nextcloud/vue/components/NcListItem'
+import NcRichText from '@nextcloud/vue/components/NcRichText'
+import IconChevronDown from 'vue-material-design-icons/ChevronDown.vue'
 import IconClose from 'vue-material-design-icons/Close.vue'
 import IconPin from 'vue-material-design-icons/Pin.vue'
 import IconPinOff from 'vue-material-design-icons/PinOffOutline.vue'
@@ -18,12 +22,17 @@ import { EventBus } from '../../../services/EventBus.ts'
 import { useActorStore } from '../../../stores/actor.ts'
 import { useSharedItemsStore } from '../../../stores/sharedItems.ts'
 import { parseToSimpleMessage } from '../../../utils/textParse.ts'
+import { getRichParameters } from '../MessagesGroup/Message/getRichParameters.ts'
+
+const emit = defineEmits<{ resize: [height: number] }>()
 
 const store = useStore()
 const actorStore = useActorStore()
 const route = useRoute()
 const token = useGetToken()
 const sharedItemsStore = useSharedItemsStore()
+const expanded = ref(false)
+const toggleLabel = computed(() => expanded.value ? t('spreed', 'Collapse') : t('spreed', 'Expand'))
 const conversation = computed(() => store.getters.conversation(token.value))
 const richSubline = computed(() => {
 	if (!pinnedMessage.value) {
@@ -58,6 +67,10 @@ const pinnedMessage = computed(() => {
 	return item.id !== conversation.value.hiddenPinnedId ? item : null
 })
 
+watch([token, () => pinnedMessage.value?.id], () => {
+	expanded.value = false
+})
+
 // Display name for the pinned message
 const displayNameDetails = computed(() => {
 	if (!pinnedMessage.value?.metaData) {
@@ -84,6 +97,9 @@ const displayNameDetails = computed(() => {
 	})
 })
 
+// Attachments are shown by name: their previews belong to the message in the chat
+const richParameters = computed(() => getRichParameters(pinnedMessage.value!, { mentionOnly: true }))
+
 const isModerator = computed(() => store.getters.isModerator)
 const isInThread = computed(() => pinnedMessage.value?.isThread && pinnedMessage.value.threadId !== pinnedMessage.value.id)
 const to = computed(() => ({
@@ -94,9 +110,20 @@ const to = computed(() => ({
 }))
 
 /**
+ * Keep sticky date headers and avatars below the pin
+ *
+ * @param entries Observed banner size
+ */
+function onResize(entries: ResizeObserverEntry[]) {
+	emit('resize', entries[0].target.getBoundingClientRect().height)
+}
+
+/**
  * Handle click on pinned message
  */
 function handlePinClick() {
+	// The expanded pin would cover the message
+	expanded.value = false
 	if (pinnedMessage.value?.id && route.hash === '#message_' + pinnedMessage.value.id) {
 		// Already on this message route, just trigger highlight
 		EventBus.emit('focus-message', { messageId: pinnedMessage.value.id })
@@ -120,7 +147,7 @@ onMounted(() => {
 </script>
 
 <template>
-	<div v-if="pinnedMessage" class="pin_wrapper">
+	<div v-if="pinnedMessage" v-resize-observer="onResize" class="pin_wrapper">
 		<NcListItem
 			:title="richSubline"
 			:active="false"
@@ -134,7 +161,7 @@ onMounted(() => {
 					{{ displayNameDetails }}
 				</span>
 			</template>
-			<template #subname>
+			<template v-if="!expanded" #subname>
 				{{ richSubline }}
 			</template>
 			<template #actions>
@@ -159,10 +186,52 @@ onMounted(() => {
 				</NcActionButton>
 			</template>
 		</NcListItem>
+		<NcButton
+			variant="tertiary"
+			:title="toggleLabel"
+			:aria-label="toggleLabel"
+			@click="expanded = !expanded">
+			<template #icon>
+				<IconChevronDown :class="{ 'pin-chevron--expanded': expanded }" :size="20" />
+			</template>
+		</NcButton>
+		<div
+			v-if="expanded"
+			class="pinned-message">
+			<NcRichText
+				:text="pinnedMessage.message"
+				:arguments="richParameters"
+				dir="auto"
+				:useExtendedMarkdown="pinnedMessage.markdown" />
+		</div>
 	</div>
 </template>
 
 <style scoped lang="scss">
+@use '../../../assets/markdown.scss' as *;
+
+.pinned-message {
+	padding: calc(var(--default-grid-baseline) * 2);
+	padding-inline-start: calc(var(--default-grid-baseline) * 4);
+	flex-basis: 100%;
+	max-height: 40cqh;
+	overflow: auto;
+
+	:deep(.rich-text--wrapper) {
+		@include markdown;
+	}
+}
+
+.pin-chevron--expanded {
+	transform: rotate(180deg);
+}
+
+.pin_wrapper {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	padding-inline-end: var(--default-grid-baseline);
+}
 
 .pin_wrapper:before {
 	content: '';
@@ -196,6 +265,8 @@ onMounted(() => {
 }
 
 :deep(.list-item__wrapper) {
+	flex: 1;
+	min-width: 0;
 	padding: 0 !important;
 }
 

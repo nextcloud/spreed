@@ -7,6 +7,7 @@
 	<div
 		ref="scroller"
 		class="scroller messages-list__scroller"
+		:style="{ '--pin-height': pinnedHeight + 'px' }"
 		:class="{
 			'scroller--chatScrolledToBottom': isChatScrolledToBottom,
 			'scroller--isScrolling': isScrolling,
@@ -15,7 +16,8 @@
 		@scrollend="endScroll">
 		<PinnedMessage
 			v-if="showPinnedMessages"
-			class="message__pinned" />
+			class="message__pinned"
+			@resize="pinnedHeight = $event" />
 		<template v-if="isInitialisingMessages">
 			<LoadingPlaceholder
 				type="messages"
@@ -230,6 +232,7 @@ export default {
 
 	data() {
 		return {
+			pinnedHeight: 0,
 			/**
 			 * A list of messages grouped by same day and then by author and time.
 			 */
@@ -335,6 +338,13 @@ export default {
 	},
 
 	watch: {
+		// Expanding or collapsing the pin resizes the content, not the scroller itself
+		pinnedHeight(height, oldHeight) {
+			if (oldHeight) {
+				this.updateSize()
+			}
+		},
+
 		isChatVisible(visible) {
 			if (visible) {
 				this.onWindowFocus()
@@ -1105,8 +1115,8 @@ export default {
 			if (!this.$refs.scroller) {
 				return
 			}
-			const tasksDoneCount = this.$refs.scroller.querySelectorAll('.checkbox-content__icon--checked')?.length
-			const tasksCount = this.$refs.scroller.querySelectorAll('.task-list-item')?.length
+			const tasksDoneCount = this.$refs.scroller.querySelectorAll('.scroller__content .checkbox-content__icon--checked')?.length
+			const tasksCount = this.$refs.scroller.querySelectorAll('.scroller__content .task-list-item')?.length
 			this.chatExtrasStore.setTasksCounters({ tasksCount, tasksDoneCount })
 		},
 
@@ -1314,7 +1324,7 @@ export default {
 }
 
 .message__pinned ~ .scroller__content > .messages-date {
-	top: calc(var(--default-grid-baseline) * 4 + 53px);
+	top: calc(var(--default-grid-baseline) * 4 + var(--pin-height));
 }
 
 .message__pinned {
@@ -1328,6 +1338,6 @@ export default {
 	margin-bottom: calc(var(--default-grid-baseline) * 3);
 	background-color: var(--color-primary-element-light);
 	box-shadow: 0px 0px 5px var(--color-box-shadow);
-	height: $pinned-message-banner-height;
+	min-height: $pinned-message-banner-height;
 }
 </style>

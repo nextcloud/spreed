@@ -249,7 +249,7 @@ export default {
 		top: 0;
 
 		&--offseted {
-			top: calc($pinned-message-banner-height + var(--default-grid-baseline) * 2);
+			top: calc(var(--pin-height) + var(--default-grid-baseline) * 2);
 		}
 	}
 
