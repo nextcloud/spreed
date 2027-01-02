@@ -13,7 +13,7 @@ use OCA\Talk\Federation\CloudFederationProviderTalk;
 use OCA\Talk\Federation\FederationManager;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
-use OCP\OCM\Events\ResourceTypeRegisterEvent;
+use OCP\OCM\Events\LocalOCMDiscoveryEvent;
 
 /**
  * @template-implements IEventListener<Event>
@@ -28,7 +28,7 @@ class ResourceTypeRegisterListener implements IEventListener {
 
 	#[\Override]
 	public function handle(Event $event): void {
-		if (!$event instanceof ResourceTypeRegisterEvent) {
+		if (!$event instanceof LocalOCMDiscoveryEvent) {
 			// Unrelated
 			return;
 		}
