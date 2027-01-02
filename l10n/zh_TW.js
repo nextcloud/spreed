@@ -800,7 +800,7 @@ OC.L10N.register(
     "Turkey" : "土耳其",
     "Trinidad and Tobago" : "千里達及托巴哥",
     "Tuvalu" : "吐瓦魯",
-    "Taiwan, Province of China" : "中華民國台灣",
+    "Taiwan, Province of China" : "中華民國臺灣",
     "Tanzania, United Republic of" : "坦尚尼亞",
     "Ukraine" : "烏克蘭",
     "Uganda" : "烏干達",
