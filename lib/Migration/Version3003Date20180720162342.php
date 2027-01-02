@@ -9,7 +9,7 @@ declare(strict_types=1);
 namespace OCA\Talk\Migration;
 
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\AddIndex;
 use OCP\Migration\Attributes\ColumnType;
@@ -36,12 +36,12 @@ class Version3003Date20180720162342 extends SimpleMigrationStep {
 		$table = $schema->getTable('talk_rooms');
 
 		if (!$table->hasColumn('object_type')) {
-			$table->addColumn('object_type', Types::STRING, [
+			$table->addColumn('object_type', SchemaColumnType::String, [
 				'notnull' => false,
 				'length' => 64,
 				'default' => '',
 			]);
-			$table->addColumn('object_id', Types::STRING, [
+			$table->addColumn('object_id', SchemaColumnType::String, [
 				'notnull' => false,
 				'length' => 64,
 				'default' => '',

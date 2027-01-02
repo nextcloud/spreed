@@ -276,7 +276,7 @@ class Manager {
 
 		$query->setMaxResults($limit)
 			->setFirstResult($offset)
-			->orderBy('r.token', 'ASC');
+			->orderBy('r.token', \SortDirection::Ascending);
 		$result = $query->executeQuery();
 
 		$rooms = [];
@@ -303,7 +303,7 @@ class Manager {
 		$query->from('talk_rooms', 'r')
 			->where($query->expr()->isNotNull('r.active_since'))
 			->andWhere($query->expr()->lte('r.active_since', $query->createNamedParameter($maxActiveSince, IQueryBuilder::PARAM_DATETIME_MUTABLE)))
-			->orderBy('r.id', 'ASC');
+			->orderBy('r.id', \SortDirection::Ascending);
 		$result = $query->executeQuery();
 
 		$rooms = [];
@@ -331,7 +331,7 @@ class Manager {
 				$query->expr()->isNull('r.object_type'),
 				$query->expr()->neq('r.object_type', $query->createNamedParameter(Room::OBJECT_TYPE_MATRIX)),
 			))
-			->orderBy('r.id', 'ASC');
+			->orderBy('r.id', \SortDirection::Ascending);
 		$result = $query->executeQuery();
 
 		$rooms = [];
@@ -543,7 +543,7 @@ class Manager {
 			->where($query->expr()->isNull('a.id'))
 			->andWhere($query->expr()->in('r.type', $query->createNamedParameter($allowedRoomTypes, IQueryBuilder::PARAM_INT_ARRAY)))
 			->andWhere($query->expr()->in('r.listable', $query->createNamedParameter($allowedListedTypes, IQueryBuilder::PARAM_INT_ARRAY)))
-			->orderBy('r.id', 'ASC');
+			->orderBy('r.id', \SortDirection::Ascending);
 
 		if ($term !== '') {
 			// Allow fuzzy search
@@ -968,7 +968,7 @@ class Manager {
 		$query->from('talk_rooms', 'r')
 			->where($query->expr()->eq('r.object_type', $query->createNamedParameter($objectType)))
 			->andWhere($query->expr()->eq('r.object_id', $query->createNamedParameter($objectId)))
-			->orderBy('r.id', 'ASC');
+			->orderBy('r.id', \SortDirection::Ascending);
 
 		$result = $query->executeQuery();
 		$row = $result->fetchAssociative();
@@ -998,7 +998,7 @@ class Manager {
 			->andWhere($query->expr()->eq('r.object_id', $query->createNamedParameter($objectId)));
 
 		if ($orderById) {
-			$query->orderBy('id', 'ASC');
+			$query->orderBy('id', \SortDirection::Ascending);
 		}
 
 		$result = $query->executeQuery();

@@ -13,11 +13,11 @@ use OCA\Talk\Matrix\Client\Crypto\Wire;
 
 /** Megolm message format (version 3): body || MAC(8) || Ed25519 signature(64). */
 final class MegolmMessage {
-	public const VERSION = 0x03;
-	public const MAC_LENGTH = 8;
-	public const SIGNATURE_LENGTH = 64;
-	private const TAG_INDEX = 0x08;
-	private const TAG_CIPHERTEXT = 0x12;
+	public const int VERSION = 0x03;
+	public const int MAC_LENGTH = 8;
+	public const int SIGNATURE_LENGTH = 64;
+	private const int TAG_INDEX = 0x08;
+	private const int TAG_CIPHERTEXT = 0x12;
 
 	public static function encodeBody(int $index, string $ciphertext): string {
 		return chr(self::VERSION) . Wire::int(self::TAG_INDEX, $index) . Wire::bytes(self::TAG_CIPHERTEXT, $ciphertext);

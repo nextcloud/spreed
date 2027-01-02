@@ -11,7 +11,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
@@ -31,7 +31,7 @@ class Version23000Date20251218142903 extends SimpleMigrationStep {
 		$schema = $schemaClosure();
 
 		$table = $schema->getTable('talk_attendees');
-		$table->addColumn('has_scheduled_messages', TYPES::INTEGER, [
+		$table->addColumn('has_scheduled_messages', SchemaColumnType::Integer, [
 			'notnull' => true,
 			'default' => 0,
 		]);

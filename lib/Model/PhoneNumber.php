@@ -9,7 +9,7 @@ declare(strict_types=1);
 namespace OCA\Talk\Model;
 
 use OCP\AppFramework\Db\Entity;
-use OCP\DB\Types;
+use OCP\DB\Schema\ColumnType;
 
 /**
  * @psalm-method int<1, max> getId()
@@ -23,7 +23,7 @@ class PhoneNumber extends Entity {
 	protected string $actorId = '';
 
 	public function __construct() {
-		$this->addType('phoneNumber', Types::STRING);
-		$this->addType('actorId', Types::STRING);
+		$this->addType('phoneNumber', ColumnType::String);
+		$this->addType('actorId', ColumnType::String);
 	}
 }

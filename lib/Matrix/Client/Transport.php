@@ -28,9 +28,9 @@ use Psr\Http\Message\StreamInterface;
  */
 final class Transport {
 	/** Retries of PUT requests, which are idempotent through their transaction id */
-	public const MAX_RETRIES = 2;
+	public const int MAX_RETRIES = 2;
 	/** Milliseconds to wait at most before a retry */
-	public const MAX_RETRY_DELAY = 2000;
+	public const int MAX_RETRY_DELAY = 2000;
 
 	private string $baseUrl;
 	private ?string $accessToken = null;

@@ -11,7 +11,7 @@ namespace OCA\Talk\Model;
 
 use OCA\Talk\ResponseDefinitions;
 use OCP\AppFramework\Db\Entity;
-use OCP\DB\Types;
+use OCP\DB\Schema\ColumnType;
 
 /**
  * @method void setLocalToken(string $localToken)
@@ -66,20 +66,20 @@ class ProxyCacheMessage extends Entity implements \JsonSerializable {
 	protected ?string $metaData = null;
 
 	public function __construct() {
-		$this->addType('localToken', Types::STRING);
-		$this->addType('remoteServerUrl', Types::STRING);
-		$this->addType('remoteToken', Types::STRING);
-		$this->addType('remoteMessageId', Types::BIGINT);
-		$this->addType('actorType', Types::STRING);
-		$this->addType('actorId', Types::STRING);
-		$this->addType('actorDisplayName', Types::STRING);
-		$this->addType('messageType', Types::STRING);
-		$this->addType('systemMessage', Types::STRING);
-		$this->addType('expirationDatetime', Types::DATETIME);
-		$this->addType('message', Types::TEXT);
-		$this->addType('messageParameters', Types::TEXT);
-		$this->addType('creationDatetime', Types::DATETIME);
-		$this->addType('metaData', Types::TEXT);
+		$this->addType('localToken', ColumnType::String);
+		$this->addType('remoteServerUrl', ColumnType::String);
+		$this->addType('remoteToken', ColumnType::String);
+		$this->addType('remoteMessageId', ColumnType::Bigint);
+		$this->addType('actorType', ColumnType::String);
+		$this->addType('actorId', ColumnType::String);
+		$this->addType('actorDisplayName', ColumnType::String);
+		$this->addType('messageType', ColumnType::String);
+		$this->addType('systemMessage', ColumnType::String);
+		$this->addType('expirationDatetime', ColumnType::Datetime);
+		$this->addType('message', ColumnType::Text);
+		$this->addType('messageParameters', ColumnType::Text);
+		$this->addType('creationDatetime', ColumnType::Datetime);
+		$this->addType('metaData', ColumnType::Text);
 	}
 
 	public function getParsedMessageParameters(): array {

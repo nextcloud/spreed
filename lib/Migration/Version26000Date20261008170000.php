@@ -10,7 +10,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
+use OCP\DB\Schema\ColumnType;
 use OCP\Migration\Attributes\CreateTable;
 use OCP\Migration\IOutput;
 use OCP\Migration\SimpleMigrationStep;
@@ -37,12 +37,12 @@ class Version26000Date20261008170000 extends SimpleMigrationStep {
 		}
 
 		$table = $schema->createTable('talk_matrix_events');
-		$table->addColumn('id', Types::BIGINT, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
-		$table->addColumn('matrix_room_id', Types::BIGINT, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
-		$table->addColumn('event_id', Types::STRING, ['notnull' => true, 'length' => 255]);
-		$table->addColumn('event_type', Types::STRING, ['notnull' => true, 'length' => 128]);
-		$table->addColumn('sender', Types::STRING, ['notnull' => true, 'length' => 255]);
-		$table->addColumn('comment_id', Types::BIGINT, ['notnull' => false, 'unsigned' => true, 'length' => 20]);
+		$table->addColumn('id', ColumnType::Bigint, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
+		$table->addColumn('matrix_room_id', ColumnType::Bigint, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
+		$table->addColumn('event_id', ColumnType::String, ['notnull' => true, 'length' => 255]);
+		$table->addColumn('event_type', ColumnType::String, ['notnull' => true, 'length' => 128]);
+		$table->addColumn('sender', ColumnType::String, ['notnull' => true, 'length' => 255]);
+		$table->addColumn('comment_id', ColumnType::Bigint, ['notnull' => false, 'unsigned' => true, 'length' => 20]);
 		$table->setPrimaryKey(['id']);
 		$table->addUniqueIndex(['event_id'], 'tme_event_id');
 		$table->addIndex(['matrix_room_id'], 'tme_room');

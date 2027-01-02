@@ -19,7 +19,7 @@ use SensitiveParameter;
  * "pickle", not libolm's).
  */
 final class Account {
-	public const MAX_ONE_TIME_KEYS = 100;
+	public const int MAX_ONE_TIME_KEYS = 100;
 
 	/** @var array{public: string, secret: string} */
 	private array $identity;

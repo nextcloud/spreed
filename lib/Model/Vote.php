@@ -11,7 +11,7 @@ namespace OCA\Talk\Model;
 
 use OCA\Talk\ResponseDefinitions;
 use OCP\AppFramework\Db\Entity;
-use OCP\DB\Types;
+use OCP\DB\Schema\ColumnType;
 
 /**
  * @method void setPollId(int $pollId)
@@ -38,12 +38,12 @@ class Vote extends Entity {
 	protected ?int $optionId = null;
 
 	public function __construct() {
-		$this->addType('pollId', Types::BIGINT);
-		$this->addType('roomId', Types::BIGINT);
-		$this->addType('actorType', Types::STRING);
-		$this->addType('actorId', Types::STRING);
-		$this->addType('displayName', Types::STRING);
-		$this->addType('optionId', Types::INTEGER);
+		$this->addType('pollId', ColumnType::Bigint);
+		$this->addType('roomId', ColumnType::Bigint);
+		$this->addType('actorType', ColumnType::String);
+		$this->addType('actorId', ColumnType::String);
+		$this->addType('displayName', ColumnType::String);
+		$this->addType('optionId', ColumnType::Integer);
 	}
 
 	/**

@@ -155,9 +155,9 @@ class ThreadService {
 			->andWhere($query->expr()->eq('a.actor_id', $query->createNamedParameter($actorId)))
 			->andWhere($query->expr()->neq('a.notification_level', $query->createNamedParameter(Participant::NOTIFY_NEVER)))
 			// FIXME ORDER BY last_activity and subscription moment of the user for better sorting?
-			->orderBy('t.last_activity', 'DESC')
+			->orderBy('t.last_activity', \SortDirection::Descending)
 			// last_activity has second precision, so tie on the newest message (last_message_id is 0 until the first reply)
-			->addOrderBy($query->func()->greatest('t.last_message_id', 't.id'), 'DESC')
+			->addOrderBy($query->func()->greatest('t.last_message_id', 't.id'), \SortDirection::Descending)
 			->setMaxResults($limit);
 
 		if ($offset > 0) {

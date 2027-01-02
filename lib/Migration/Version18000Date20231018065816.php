@@ -11,7 +11,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
+use OCP\DB\Schema\ColumnType;
 use OCP\Migration\Attributes\CreateTable;
 use OCP\Migration\IOutput;
 use OCP\Migration\SimpleMigrationStep;
@@ -31,23 +31,23 @@ class Version18000Date20231018065816 extends SimpleMigrationStep {
 
 		if (!$schema->hasTable('talk_consent')) {
 			$table = $schema->createTable('talk_consent');
-			$table->addColumn('id', Types::BIGINT, [
+			$table->addColumn('id', ColumnType::Bigint, [
 				'autoincrement' => true,
 				'notnull' => true,
 			]);
-			$table->addColumn('token', Types::STRING, [
+			$table->addColumn('token', ColumnType::String, [
 				'notnull' => true,
 				'length' => 64,
 			]);
-			$table->addColumn('actor_type', Types::STRING, [
+			$table->addColumn('actor_type', ColumnType::String, [
 				'notnull' => true,
 				'length' => 64,
 			]);
-			$table->addColumn('actor_id', Types::STRING, [
+			$table->addColumn('actor_id', ColumnType::String, [
 				'notnull' => true,
 				'length' => 64,
 			]);
-			$table->addColumn('date_time', Types::DATETIME, [
+			$table->addColumn('date_time', ColumnType::Datetime, [
 				'notnull' => false,
 			]);
 

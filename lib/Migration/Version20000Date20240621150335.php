@@ -10,7 +10,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
+use OCP\DB\Schema\ColumnType;
 use OCP\Migration\Attributes\CreateTable;
 use OCP\Migration\IOutput;
 use OCP\Migration\SimpleMigrationStep;
@@ -34,42 +34,42 @@ class Version20000Date20240621150335 extends SimpleMigrationStep {
 
 		if (!$schema->hasTable('talk_bans')) {
 			$table = $schema->createTable('talk_bans');
-			$table->addColumn('id', Types::BIGINT, [
+			$table->addColumn('id', ColumnType::Bigint, [
 				'autoincrement' => true,
 				'notnull' => true,
 				'length' => 20,
 			]);
-			$table->addColumn('moderator_actor_type', Types::STRING, [
+			$table->addColumn('moderator_actor_type', ColumnType::String, [
 				'notnull' => true,
 				'length' => 32,
 			]);
-			$table->addColumn('moderator_actor_id', Types::STRING, [
+			$table->addColumn('moderator_actor_id', ColumnType::String, [
 				'notnull' => true,
 				'length' => 255,
 			]);
-			$table->addColumn('moderator_displayname', Types::STRING, [
+			$table->addColumn('moderator_displayname', ColumnType::String, [
 				'notnull' => false,
 				'length' => 255,
 			]);
-			$table->addColumn('banned_actor_type', Types::STRING, [
+			$table->addColumn('banned_actor_type', ColumnType::String, [
 				'notnull' => true,
 				'length' => 32,
 			]);
-			$table->addColumn('banned_actor_id', Types::STRING, [
+			$table->addColumn('banned_actor_id', ColumnType::String, [
 				'notnull' => true,
 				'length' => 255,
 			]);
-			$table->addColumn('banned_displayname', Types::STRING, [
+			$table->addColumn('banned_displayname', ColumnType::String, [
 				'notnull' => false,
 				'length' => 255,
 			]);
-			$table->addColumn('room_id', Types::BIGINT, [
+			$table->addColumn('room_id', ColumnType::Bigint, [
 				'unsigned' => true,
 			]);
-			$table->addColumn('banned_time', Types::DATETIME, [
+			$table->addColumn('banned_time', ColumnType::Datetime, [
 				'notnull' => false,
 			]);
-			$table->addColumn('internal_note', Types::TEXT, [
+			$table->addColumn('internal_note', ColumnType::Text, [
 				'notnull' => false,
 			]);
 

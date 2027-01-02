@@ -9,7 +9,6 @@ declare(strict_types=1);
 
 namespace OCA\Talk\Migration;
 
-use Doctrine\DBAL\Schema\SchemaException;
 use OCP\DB\ISchemaWrapper;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
@@ -68,7 +67,7 @@ class Version7000Date20190724121137 extends SimpleMigrationStep {
 	 * @param \Closure $schemaClosure The `\Closure` returns a `ISchemaWrapper`
 	 * @param array $options
 	 * @return null|ISchemaWrapper
-	 * @throws SchemaException
+	 * @throws \OCP\DB\Schema\SchemaException
 	 * @since 13.0.0
 	 */
 	#[\Override]

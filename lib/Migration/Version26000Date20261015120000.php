@@ -10,7 +10,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
@@ -38,8 +38,8 @@ class Version26000Date20261015120000 extends SimpleMigrationStep {
 		if ($table->hasColumn('rotation_period_ms')) {
 			return null;
 		}
-		$table->addColumn('rotation_period_ms', Types::BIGINT, ['notnull' => false, 'unsigned' => true, 'length' => 20]);
-		$table->addColumn('rotation_period_msgs', Types::BIGINT, ['notnull' => false, 'unsigned' => true, 'length' => 20]);
+		$table->addColumn('rotation_period_ms', SchemaColumnType::Bigint, ['notnull' => false, 'unsigned' => true, 'length' => 20]);
+		$table->addColumn('rotation_period_msgs', SchemaColumnType::Bigint, ['notnull' => false, 'unsigned' => true, 'length' => 20]);
 		return $schema;
 	}
 }

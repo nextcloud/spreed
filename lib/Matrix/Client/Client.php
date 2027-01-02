@@ -214,7 +214,7 @@ class Client {
 			$body['fallback_keys'] = $fallbackKeys;
 		}
 		$counts = $this->transport->post(self::PREFIX . '/keys/upload', $body)['one_time_key_counts'] ?? [];
-		return is_array($counts) ? array_map('intval', $counts) : [];
+		return is_array($counts) ? array_map(intval(...), $counts) : [];
 	}
 
 	/**

@@ -10,7 +10,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
@@ -31,7 +31,7 @@ class Version18000Date20231005091416 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_rooms');
 		if (!$table->hasColumn('recording_consent')) {
-			$table->addColumn('recording_consent', Types::SMALLINT, [
+			$table->addColumn('recording_consent', SchemaColumnType::Smallint, [
 				'default' => 0,
 				'unsigned' => true,
 			]);

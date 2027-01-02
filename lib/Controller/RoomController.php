@@ -782,9 +782,7 @@ class RoomController extends AEnvironmentAwareOCSController {
 			} else {
 				$sourceV2 = 'groups';
 			}
-			if (!isset($participants[$sourceV2])) {
-				$participants[$sourceV2] = [];
-			}
+			$participants[$sourceV2] ??= [];
 			$participants[$sourceV2][] = $invite;
 			$participants[$sourceV2] = array_values(array_unique($participants[$sourceV2]));
 		}

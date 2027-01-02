@@ -48,7 +48,7 @@ use Psr\Log\LoggerInterface;
  */
 class AvatarController extends AEnvironmentAwareOCSController {
 
-	private const MATRIX_AVATAR_TYPES = ['image/gif', 'image/jpeg', 'image/png', 'image/webp'];
+	private const array MATRIX_AVATAR_TYPES = ['image/gif', 'image/jpeg', 'image/png', 'image/webp'];
 
 	public function __construct(
 		string $appName,

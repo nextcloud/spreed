@@ -37,7 +37,7 @@ class PhoneNumberMapper extends QBMapper {
 		$query->select('*')
 			->from($this->getTableName())
 			->where($query->expr()->eq('phone_number', $query->createNamedParameter($phoneNumber, IQueryBuilder::PARAM_STR)))
-			->orderBy('id', 'ASC');
+			->orderBy('id', \SortDirection::Ascending);
 
 		return $this->findEntity($query);
 	}

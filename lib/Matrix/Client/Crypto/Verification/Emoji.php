@@ -16,7 +16,7 @@ namespace OCA\Talk\Matrix\Client\Crypto\Verification;
  */
 final class Emoji {
 	/** Some Nextcloud language codes differ from Matrix language codes */
-	private const LANGUAGE_CODE_TRANSLATIONS = [
+	private const array LANGUAGE_CODE_TRANSLATIONS = [
 		'nb' => 'nb_NO',
 		'pt_PT' => 'pt',
 		'zh_CN' => 'zh_Hans',

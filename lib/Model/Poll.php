@@ -12,7 +12,7 @@ namespace OCA\Talk\Model;
 use OCA\Talk\Exceptions\PollPropertyException;
 use OCA\Talk\ResponseDefinitions;
 use OCP\AppFramework\Db\Entity;
-use OCP\DB\Types;
+use OCP\DB\Schema\ColumnType;
 
 /**
  * @psalm-method int<1, max> getId()
@@ -74,18 +74,18 @@ class Poll extends Entity {
 	protected ?\DateTime $expireDate = null;
 
 	public function __construct() {
-		$this->addType('roomId', Types::BIGINT);
-		$this->addType('question', Types::TEXT);
-		$this->addType('options', Types::TEXT);
-		$this->addType('votes', Types::TEXT);
-		$this->addType('numVoters', Types::BIGINT);
-		$this->addType('actorType', Types::STRING);
-		$this->addType('actorId', Types::STRING);
-		$this->addType('displayName', Types::STRING);
-		$this->addType('status', Types::SMALLINT);
-		$this->addType('resultMode', Types::SMALLINT);
-		$this->addType('maxVotes', Types::INTEGER);
-		$this->addType('expireDate', Types::DATETIME);
+		$this->addType('roomId', ColumnType::Bigint);
+		$this->addType('question', ColumnType::Text);
+		$this->addType('options', ColumnType::Text);
+		$this->addType('votes', ColumnType::Text);
+		$this->addType('numVoters', ColumnType::Bigint);
+		$this->addType('actorType', ColumnType::String);
+		$this->addType('actorId', ColumnType::String);
+		$this->addType('displayName', ColumnType::String);
+		$this->addType('status', ColumnType::Smallint);
+		$this->addType('resultMode', ColumnType::Smallint);
+		$this->addType('maxVotes', ColumnType::Integer);
+		$this->addType('expireDate', ColumnType::Datetime);
 	}
 
 	/**

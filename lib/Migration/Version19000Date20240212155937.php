@@ -11,7 +11,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
@@ -36,11 +36,11 @@ class Version19000Date20240212155937 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_invitations');
 		if (!$table->hasColumn('inviter_cloud_id')) {
-			$table->addColumn('inviter_cloud_id', Types::STRING, [
+			$table->addColumn('inviter_cloud_id', SchemaColumnType::String, [
 				'notnull' => false,
 				'length' => 255,
 			]);
-			$table->addColumn('inviter_display_name', Types::STRING, [
+			$table->addColumn('inviter_display_name', SchemaColumnType::String, [
 				'notnull' => false,
 				'length' => 255,
 			]);

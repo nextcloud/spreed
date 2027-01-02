@@ -10,7 +10,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\Attributes\DropColumn;
@@ -39,19 +39,19 @@ class Version13000Date20210921142733 extends SimpleMigrationStep {
 		}
 
 		if (!$table->hasColumn('permissions')) {
-			$table->addColumn('permissions', Types::INTEGER, [
+			$table->addColumn('permissions', SchemaColumnType::Integer, [
 				'default' => 0,
 			]);
 		}
 
 		$table = $schema->getTable('talk_rooms');
 		if (!$table->hasColumn('default_permissions')) {
-			$table->addColumn('default_permissions', Types::INTEGER, [
+			$table->addColumn('default_permissions', SchemaColumnType::Integer, [
 				'default' => 0,
 			]);
 		}
 		if (!$table->hasColumn('call_permissions')) {
-			$table->addColumn('call_permissions', Types::INTEGER, [
+			$table->addColumn('call_permissions', SchemaColumnType::Integer, [
 				'default' => 0,
 			]);
 		}

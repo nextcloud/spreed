@@ -9,7 +9,7 @@ declare(strict_types=1);
 namespace OCA\Talk\Matrix\Model;
 
 use OCP\AppFramework\Db\SnowflakeAwareEntity;
-use OCP\DB\Types;
+use OCP\DB\Schema\ColumnType;
 
 /**
  * A Nextcloud user's linked Matrix account, Talk is one device of it
@@ -77,22 +77,22 @@ class Account extends SnowflakeAwareEntity implements \JsonSerializable {
 	protected ?string $failedRooms = null;
 
 	public function __construct() {
-		$this->addType('userId', Types::STRING);
-		$this->addType('homeserverId', Types::STRING);
-		$this->addType('mxid', Types::STRING);
-		$this->addType('accessToken', Types::STRING);
-		$this->addType('deviceId', Types::STRING);
-		$this->addType('status', Types::SMALLINT);
-		$this->addType('lastError', Types::STRING);
-		$this->addType('nextBatch', Types::STRING);
-		$this->addType('filterId', Types::STRING);
-		$this->addType('lastSync', Types::BIGINT);
-		$this->addType('lockUntil', Types::BIGINT);
-		$this->addType('olmAccount', Types::TEXT);
-		$this->addType('verification', Types::TEXT);
-		$this->addType('backupKey', Types::TEXT);
-		$this->addType('masterKey', Types::STRING);
-		$this->addType('failedRooms', Types::TEXT);
+		$this->addType('userId', ColumnType::String);
+		$this->addType('homeserverId', ColumnType::String);
+		$this->addType('mxid', ColumnType::String);
+		$this->addType('accessToken', ColumnType::String);
+		$this->addType('deviceId', ColumnType::String);
+		$this->addType('status', ColumnType::Smallint);
+		$this->addType('lastError', ColumnType::String);
+		$this->addType('nextBatch', ColumnType::String);
+		$this->addType('filterId', ColumnType::String);
+		$this->addType('lastSync', ColumnType::Bigint);
+		$this->addType('lockUntil', ColumnType::Bigint);
+		$this->addType('olmAccount', ColumnType::Text);
+		$this->addType('verification', ColumnType::Text);
+		$this->addType('backupKey', ColumnType::Text);
+		$this->addType('masterKey', ColumnType::String);
+		$this->addType('failedRooms', ColumnType::Text);
 	}
 
 	/**

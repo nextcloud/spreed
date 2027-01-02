@@ -10,7 +10,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\AddIndex;
 use OCP\Migration\Attributes\ColumnType;
@@ -52,12 +52,12 @@ class Version26000Date20261207120000 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_matrix_megolm_in');
 		if (!$table->hasColumn('authenticated')) {
-			$table->addColumn('claimed_ed25519', Types::STRING, ['notnull' => false, 'length' => 64]);
-			$table->addColumn('authenticated', Types::BOOLEAN, ['notnull' => false, 'default' => false]);
+			$table->addColumn('claimed_ed25519', SchemaColumnType::String, ['notnull' => false, 'length' => 64]);
+			$table->addColumn('authenticated', SchemaColumnType::Boolean, ['notnull' => false, 'default' => false]);
 
 			$events = $schema->getTable('talk_matrix_events');
-			$events->addColumn('megolm_sender_key', Types::STRING, ['notnull' => false, 'length' => 64]);
-			$events->addColumn('authenticated', Types::BOOLEAN, ['notnull' => false, 'default' => false]);
+			$events->addColumn('megolm_sender_key', SchemaColumnType::String, ['notnull' => false, 'length' => 64]);
+			$events->addColumn('authenticated', SchemaColumnType::Boolean, ['notnull' => false, 'default' => false]);
 			$changed = true;
 		}
 		if (!$table->hasIndex('tmmi_claimed_session')) {
@@ -72,7 +72,7 @@ class Version26000Date20261207120000 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_matrix_olm_sessions');
 		if (!$table->hasColumn('mxid')) {
-			$table->addColumn('mxid', Types::STRING, ['notnull' => false, 'length' => 255]);
+			$table->addColumn('mxid', SchemaColumnType::String, ['notnull' => false, 'length' => 255]);
 			if ($table->hasIndex('tmos_session')) {
 				$table->dropIndex('tmos_session');
 			}

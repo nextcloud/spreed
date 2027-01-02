@@ -10,7 +10,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
@@ -39,8 +39,8 @@ class Version26000Date20261008150000 extends SimpleMigrationStep {
 			return null;
 		}
 
-		$table->addColumn('status', Types::SMALLINT, ['notnull' => true, 'default' => 0, 'unsigned' => true]);
-		$table->addColumn('last_error', Types::TEXT, ['notnull' => false, 'default' => null]);
+		$table->addColumn('status', SchemaColumnType::Smallint, ['notnull' => true, 'default' => 0, 'unsigned' => true]);
+		$table->addColumn('last_error', SchemaColumnType::Text, ['notnull' => false, 'default' => null]);
 		return $schema;
 	}
 }

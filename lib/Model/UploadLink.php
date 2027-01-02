@@ -10,7 +10,7 @@ declare(strict_types=1);
 namespace OCA\Talk\Model;
 
 use OCP\AppFramework\Db\SnowflakeAwareEntity;
-use OCP\DB\Types;
+use OCP\DB\Schema\ColumnType;
 
 /**
  * A temporary link through which a participant without storage uploads into
@@ -38,11 +38,11 @@ class UploadLink extends SnowflakeAwareEntity {
 	protected ?\DateTime $expiresAt = null;
 
 	public function __construct() {
-		$this->addType('roomId', Types::BIGINT);
-		$this->addType('attendeeId', Types::BIGINT);
-		$this->addType('ownerId', Types::STRING);
-		$this->addType('shareId', Types::STRING);
-		$this->addType('folderId', Types::BIGINT);
-		$this->addType('expiresAt', Types::DATETIME);
+		$this->addType('roomId', ColumnType::Bigint);
+		$this->addType('attendeeId', ColumnType::Bigint);
+		$this->addType('ownerId', ColumnType::String);
+		$this->addType('shareId', ColumnType::String);
+		$this->addType('folderId', ColumnType::Bigint);
+		$this->addType('expiresAt', ColumnType::Datetime);
 	}
 }

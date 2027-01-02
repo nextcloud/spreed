@@ -12,7 +12,7 @@ namespace OCA\Talk\Migration;
 use Closure;
 use OCP\DB\ISchemaWrapper;
 use OCP\DB\QueryBuilder\IQueryBuilder;
-use OCP\DB\Types;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\IDBConnection;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
@@ -46,7 +46,7 @@ class Version22000Date20250803160923 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_rooms');
 		if (!$table->hasColumn('has_attachments')) {
-			$table->addColumn('has_attachments', Types::SMALLINT, [
+			$table->addColumn('has_attachments', SchemaColumnType::Smallint, [
 				'notnull' => false,
 				'default' => 0,
 			]);

@@ -44,9 +44,9 @@ use OCP\L10N\IFactory;
  */
 class MatrixAccountController extends OCSController {
 	/** Seconds to wait for answers of the other device when the state is polled */
-	private const VERIFICATION_SYNC_BUDGET = 5;
+	private const int VERIFICATION_SYNC_BUDGET = 5;
 	/** Seconds to sync when the device has no keys yet */
-	private const KEYS_SYNC_BUDGET = 10;
+	private const int KEYS_SYNC_BUDGET = 10;
 
 	public function __construct(
 		string $appName,
@@ -85,7 +85,7 @@ class MatrixAccountController extends OCSController {
 		$homeservers = [];
 		if ($canLink) {
 			$homeservers = array_values(array_map(
-				fn (Homeserver $homeserver): array => $this->formatLinkHomeserver($homeserver),
+				$this->formatLinkHomeserver(...),
 				array_filter($this->homeserverService->getAll(), static fn (Homeserver $homeserver): bool => $homeserver->getEnabled()),
 			));
 		}

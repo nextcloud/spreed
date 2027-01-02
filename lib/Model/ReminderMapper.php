@@ -34,7 +34,7 @@ class ReminderMapper extends QBMapper {
 		$query->select('*')
 			->from($this->getTableName())
 			->where($query->expr()->eq('user_id', $query->createNamedParameter($userId, IQueryBuilder::PARAM_STR)))
-			->orderBy('date_time', 'ASC')
+			->orderBy('date_time', \SortDirection::Ascending)
 			->setMaxResults($limit);
 
 		return $this->findEntities($query);

@@ -10,7 +10,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
@@ -37,7 +37,7 @@ class Version26000Date20261014120000 extends SimpleMigrationStep {
 		if ($table->hasColumn('verified')) {
 			return null;
 		}
-		$table->addColumn('verified', Types::BOOLEAN, ['notnull' => false, 'default' => false]);
+		$table->addColumn('verified', SchemaColumnType::Boolean, ['notnull' => false, 'default' => false]);
 		return $schema;
 	}
 }

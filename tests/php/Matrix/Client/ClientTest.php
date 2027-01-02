@@ -37,9 +37,9 @@ class ClientTest extends TestCase {
 
 	protected function setUp(): void {
 		parent::setUp();
-		$http = new class($this) implements ClientInterface {
+		$http = new readonly class($this) implements ClientInterface {
 			public function __construct(
-				private readonly ClientTest $test,
+				private ClientTest $test,
 			) {
 			}
 

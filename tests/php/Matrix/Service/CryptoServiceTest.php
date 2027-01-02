@@ -51,8 +51,8 @@ use Test\TestCase;
 
 class CryptoServiceTest extends TestCase {
 	/** See BackupTest for the known answers */
-	private const RECOVERY_KEY = 'EsSz ykH7 LCZx 7Cae cmKD wcmY JRXi Ybtu 8iQ3 t8Ez nRwK pUY1';
-	private const BACKUP_PUBLIC_KEY = 'E75P6uryBMf9M1j8nAByGIHRdCeBKCJ+xnTzf3/pe20';
+	private const string RECOVERY_KEY = 'EsSz ykH7 LCZx 7Cae cmKD wcmY JRXi Ybtu 8iQ3 t8Ez nRwK pUY1';
+	private const string BACKUP_PUBLIC_KEY = 'E75P6uryBMf9M1j8nAByGIHRdCeBKCJ+xnTzf3/pe20';
 	private Client&MockObject $client;
 	private MatrixDeviceMapper&MockObject $deviceMapper;
 	private VerificationService&MockObject $verificationService;

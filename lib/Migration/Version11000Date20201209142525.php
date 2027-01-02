@@ -10,7 +10,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
+use OCP\DB\Schema\ColumnType;
 use OCP\Migration\Attributes\CreateTable;
 use OCP\Migration\IOutput;
 use OCP\Migration\SimpleMigrationStep;
@@ -34,23 +34,23 @@ class Version11000Date20201209142525 extends SimpleMigrationStep {
 			$table = $schema->createTable('talk_internalsignaling');
 
 			// Auto increment id
-			$table->addColumn('id', Types::BIGINT, [
+			$table->addColumn('id', ColumnType::Bigint, [
 				'autoincrement' => true,
 				'notnull' => true,
 			]);
 
-			$table->addColumn('sender', Types::STRING, [
+			$table->addColumn('sender', ColumnType::String, [
 				'notnull' => true,
 				'length' => 255,
 			]);
-			$table->addColumn('recipient', Types::STRING, [
+			$table->addColumn('recipient', ColumnType::String, [
 				'notnull' => true,
 				'length' => 255,
 			]);
-			$table->addColumn('message', Types::TEXT, [
+			$table->addColumn('message', ColumnType::Text, [
 				'notnull' => true,
 			]);
-			$table->addColumn('timestamp', Types::INTEGER, [
+			$table->addColumn('timestamp', ColumnType::Integer, [
 				'notnull' => true,
 				'length' => 11,
 			]);
@@ -65,16 +65,16 @@ class Version11000Date20201209142525 extends SimpleMigrationStep {
 			$table = $schema->createTable('talk_guestnames');
 
 			// Auto increment id
-			$table->addColumn('id', Types::BIGINT, [
+			$table->addColumn('id', ColumnType::Bigint, [
 				'autoincrement' => true,
 				'notnull' => true,
 			]);
 
-			$table->addColumn('session_hash', Types::STRING, [
+			$table->addColumn('session_hash', ColumnType::String, [
 				'notnull' => false,
 				'length' => 64,
 			]);
-			$table->addColumn('display_name', Types::STRING, [
+			$table->addColumn('display_name', ColumnType::String, [
 				'notnull' => false,
 				'length' => 64,
 				'default' => '',

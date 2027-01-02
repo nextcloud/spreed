@@ -11,7 +11,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
+use OCP\DB\Schema\ColumnType;
 use OCP\Migration\Attributes\CreateTable;
 use OCP\Migration\IOutput;
 use OCP\Migration\SimpleMigrationStep;
@@ -38,35 +38,35 @@ class Version18000Date20231024141627 extends SimpleMigrationStep {
 
 		if (!$schema->hasTable('talk_invitations')) {
 			$table = $schema->createTable('talk_invitations');
-			$table->addColumn('id', Types::BIGINT, [
+			$table->addColumn('id', ColumnType::Bigint, [
 				'autoincrement' => true,
 				'notnull' => true,
 			]);
-			$table->addColumn('user_id', Types::STRING, [
+			$table->addColumn('user_id', ColumnType::String, [
 				'notnull' => true,
 				'length' => 255,
 			]);
-			$table->addColumn('state', Types::SMALLINT, [
+			$table->addColumn('state', ColumnType::Smallint, [
 				'default' => 0,
 				'unsigned' => true,
 			]);
-			$table->addColumn('local_room_id', Types::BIGINT, [
+			$table->addColumn('local_room_id', ColumnType::Bigint, [
 				'notnull' => true,
 				'unsigned' => true,
 			]);
-			$table->addColumn('access_token', Types::STRING, [
+			$table->addColumn('access_token', ColumnType::String, [
 				'notnull' => true,
 				'length' => 64,
 			]);
-			$table->addColumn('remote_server_url', Types::STRING, [
+			$table->addColumn('remote_server_url', ColumnType::String, [
 				'notnull' => true,
 				'length' => 512,
 			]);
-			$table->addColumn('remote_token', Types::STRING, [
+			$table->addColumn('remote_token', ColumnType::String, [
 				'notnull' => true,
 				'length' => 32,
 			]);
-			$table->addColumn('remote_attendee_id', Types::BIGINT, [
+			$table->addColumn('remote_attendee_id', ColumnType::Bigint, [
 				'notnull' => true,
 				'unsigned' => true,
 			]);

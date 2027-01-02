@@ -12,7 +12,7 @@ namespace OCA\Talk\Model;
 use OCA\Talk\ResponseDefinitions;
 use OCA\Talk\Room;
 use OCP\AppFramework\Db\Entity;
-use OCP\DB\Types;
+use OCP\DB\Schema\ColumnType;
 
 /**
  * @method void setRoomId(int $roomId)
@@ -37,11 +37,11 @@ class Thread extends Entity {
 	protected string $name = '';
 
 	public function __construct() {
-		$this->addType('roomId', Types::BIGINT);
-		$this->addType('lastMessageId', Types::BIGINT);
-		$this->addType('numReplies', Types::BIGINT);
-		$this->addType('lastActivity', Types::DATETIME);
-		$this->addType('name', Types::STRING);
+		$this->addType('roomId', ColumnType::Bigint);
+		$this->addType('lastMessageId', ColumnType::Bigint);
+		$this->addType('numReplies', ColumnType::Bigint);
+		$this->addType('lastActivity', ColumnType::Datetime);
+		$this->addType('name', ColumnType::String);
 	}
 
 	public static function createFromRow(array $row): Thread {

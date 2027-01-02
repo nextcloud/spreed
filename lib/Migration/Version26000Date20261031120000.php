@@ -10,7 +10,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\AddIndex;
 use OCP\Migration\Attributes\ColumnType;
@@ -47,7 +47,7 @@ class Version26000Date20261031120000 extends SimpleMigrationStep {
 				continue;
 			}
 
-			$table->addColumn('expire_date', Types::DATETIME, [
+			$table->addColumn('expire_date', SchemaColumnType::Datetime, [
 				'notnull' => false,
 			]);
 			$table->addIndex(['expire_date'], $indexName);

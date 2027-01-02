@@ -15,15 +15,15 @@ use OCA\Talk\Matrix\Client\Crypto\Keys;
 use SensitiveParameter;
 
 /** A Megolm session we send with. */
-final class OutboundSession {
-	public const KEYS_INFO = 'MEGOLM_KEYS';
-	public const SESSION_KEY_VERSION = 0x02;
+final readonly class OutboundSession {
+	public const string KEYS_INFO = 'MEGOLM_KEYS';
+	public const int SESSION_KEY_VERSION = 0x02;
 
 	private function __construct(
 		private Ratchet $ratchet,
 		/** @var array{public: string, secret: string} */
-		private readonly array $signing,
-		private readonly int $createdAt,
+		private array $signing,
+		private int $createdAt,
 	) {
 	}
 

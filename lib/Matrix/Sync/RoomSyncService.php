@@ -258,7 +258,7 @@ class RoomSyncService {
 			if ($matrixRoom->getRoomId() === 0) {
 				continue;
 			}
-			$events = array_map(static fn (EventMap $eventMap): Event => self::waitingEvent($eventMap), $this->eventMapMapper->findWaitingForKey((string)$matrixRoom->getId()));
+			$events = array_map(self::waitingEvent(...), $this->eventMapMapper->findWaitingForKey((string)$matrixRoom->getId()));
 			if ($events === []) {
 				continue;
 			}

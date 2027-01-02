@@ -47,7 +47,7 @@ class Version26000Date20261127120000 extends SimpleMigrationStep {
 
 		$result = $query->executeQuery();
 		$attendeeIds = [];
-		while ($row = $result->fetch()) {
+		while ($row = $result->fetchAssociative()) {
 			$attendeeIds[] = (int)$row['id'];
 		}
 		$result->closeCursor();

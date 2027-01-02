@@ -9,7 +9,7 @@ declare(strict_types=1);
 namespace OCA\Talk\Model;
 
 use OCP\AppFramework\Db\Entity;
-use OCP\DB\Types;
+use OCP\DB\Schema\ColumnType;
 
 /**
  * @method void setBotId(int $botId)
@@ -25,9 +25,9 @@ class BotConversation extends Entity implements \JsonSerializable {
 	protected int $state = Bot::STATE_DISABLED;
 
 	public function __construct() {
-		$this->addType('bot_id', Types::BIGINT);
-		$this->addType('token', Types::STRING);
-		$this->addType('state', Types::SMALLINT);
+		$this->addType('bot_id', ColumnType::Bigint);
+		$this->addType('token', ColumnType::String);
+		$this->addType('state', ColumnType::Smallint);
 	}
 
 	#[\Override]

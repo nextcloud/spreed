@@ -10,7 +10,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
+use OCP\DB\Schema\ColumnType;
 use OCP\Migration\Attributes\CreateTable;
 use OCP\Migration\IOutput;
 use OCP\Migration\SimpleMigrationStep;
@@ -34,22 +34,22 @@ class Version18000Date20230808120823 extends SimpleMigrationStep {
 
 		if (!$schema->hasTable('talk_reminders')) {
 			$table = $schema->createTable('talk_reminders');
-			$table->addColumn('id', Types::BIGINT, [
+			$table->addColumn('id', ColumnType::Bigint, [
 				'autoincrement' => true,
 				'notnull' => true,
 				'length' => 20,
 			]);
-			$table->addColumn('user_id', Types::STRING, [
+			$table->addColumn('user_id', ColumnType::String, [
 				'length' => 64,
 			]);
-			$table->addColumn('token', Types::STRING, [
+			$table->addColumn('token', ColumnType::String, [
 				'length' => 64,
 			]);
-			$table->addColumn('message_id', Types::BIGINT, [
+			$table->addColumn('message_id', ColumnType::Bigint, [
 				'notnull' => true,
 				'unsigned' => true,
 			]);
-			$table->addColumn('date_time', Types::DATETIME, [
+			$table->addColumn('date_time', ColumnType::Datetime, [
 				'notnull' => false,
 			]);
 

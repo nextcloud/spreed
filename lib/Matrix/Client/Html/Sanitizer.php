@@ -15,7 +15,7 @@ namespace OCA\Talk\Matrix\Client\Html;
  */
 final class Sanitizer {
 	/** @var array<string, list<string>> tag → allowed attributes */
-	public const ALLOWED = [
+	public const array ALLOWED = [
 		'font' => ['data-mx-bg-color', 'data-mx-color', 'color'],
 		'del' => [], 's' => [], 'h1' => [], 'h2' => [], 'h3' => [], 'h4' => [], 'h5' => [], 'h6' => [],
 		'blockquote' => [], 'p' => [], 'a' => ['name', 'target', 'href'], 'ul' => [], 'ol' => ['start'],
@@ -26,7 +26,7 @@ final class Sanitizer {
 		'img' => ['width', 'height', 'alt', 'title', 'src'], 'details' => [], 'summary' => [],
 	];
 
-	public const ALLOWED_URL_SCHEMES = ['https', 'http', 'ftp', 'mailto', 'magnet', 'matrix'];
+	public const array ALLOWED_URL_SCHEMES = ['https', 'http', 'ftp', 'mailto', 'magnet', 'matrix'];
 
 	/**
 	 * Returns sanitised HTML. `mx-reply` fallback blocks are removed.

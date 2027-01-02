@@ -21,21 +21,21 @@ use SensitiveParameter;
  * Steps: request → ready → start → accept → key ↔ key → (user compares) → mac ↔ mac → done.
  */
 final class SasVerification {
-	public const STATE_REQUESTED = 'requested';
-	public const STATE_READY = 'ready';
-	public const STATE_STARTED = 'started';
-	public const STATE_ACCEPTED = 'accepted';
-	public const STATE_KEYS_EXCHANGED = 'keys_exchanged';
-	public const STATE_MAC_SENT = 'mac_sent';
-	public const STATE_DONE = 'done';
-	public const STATE_CANCELLED = 'cancelled';
+	public const string STATE_REQUESTED = 'requested';
+	public const string STATE_READY = 'ready';
+	public const string STATE_STARTED = 'started';
+	public const string STATE_ACCEPTED = 'accepted';
+	public const string STATE_KEYS_EXCHANGED = 'keys_exchanged';
+	public const string STATE_MAC_SENT = 'mac_sent';
+	public const string STATE_DONE = 'done';
+	public const string STATE_CANCELLED = 'cancelled';
 
 	public string $state = self::STATE_REQUESTED;
 	public ?string $theirDeviceId = null;
 	public ?string $cancelReason = null;
 	/** @var list<array{type: string, content: array<string, mixed>}> */
 	private array $outgoing = [];
-	private Sas $sas;
+	private readonly Sas $sas;
 	private bool $weStarted = false;
 	/** Canonical JSON of the content of the start event, as the other device hashes it for the commitment */
 	private ?string $startContent = null;
@@ -301,7 +301,7 @@ final class SasVerification {
 	private function verifyTheirMac(array $content): bool {
 		$macs = is_array($content['mac'] ?? null) ? $content['mac'] : [];
 		$theirDevice = (string)$this->theirDeviceId;
-		$keyIds = array_map('strval', array_keys($macs));
+		$keyIds = array_map(strval(...), array_keys($macs));
 		sort($keyIds);
 		if (!is_string($content['keys'] ?? null) || !$this->sas->macMatches($content['keys'], implode(',', $keyIds), $this->userId, $theirDevice, $this->userId, $this->ourDeviceId, $this->transactionId, 'KEY_IDS')) {
 			return false;
@@ -371,7 +371,7 @@ final class SasVerification {
 		$v->theirPublicKey = $d['theirKey'];
 		$v->theirMacVerified = (bool)$d['theirMac'];
 		$v->ourMacSent = (bool)$d['ourMac'];
-		$v->verifiedKeys = is_array($d['verifiedKeys'] ?? null) ? array_values(array_filter($d['verifiedKeys'], 'is_string')) : [];
+		$v->verifiedKeys = is_array($d['verifiedKeys'] ?? null) ? array_values(array_filter($d['verifiedKeys'], is_string(...))) : [];
 		$v->outgoing = $d['outgoing'] ?? [];
 		return $v;
 	}

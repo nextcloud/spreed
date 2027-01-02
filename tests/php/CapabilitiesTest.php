@@ -592,7 +592,7 @@ class CapabilitiesTest extends TestCase {
 		foreach ($configFeatures as $feature) {
 			foreach (array_keys($configDefinition[$feature]['properties']) as $config) {
 				$suffix = '';
-				if (in_array($config, Capabilities::LOCAL_CONFIGS[$feature])) {
+				if (in_array($config, Capabilities::LOCAL_CONFIGS[$feature], true)) {
 					$suffix = ' (local)';
 				}
 				$this->assertCapabilityIsDocumented("`config => $feature => $config`" . $suffix . ' - ');

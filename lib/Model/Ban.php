@@ -10,7 +10,7 @@ namespace OCA\Talk\Model;
 
 use OCA\Talk\ResponseDefinitions;
 use OCP\AppFramework\Db\Entity;
-use OCP\DB\Types;
+use OCP\DB\Schema\ColumnType;
 
 /**
  * @psalm-import-type TalkBan from ResponseDefinitions
@@ -50,16 +50,16 @@ class Ban extends Entity implements \JsonSerializable {
 	protected ?string $internalNote = null;
 
 	public function __construct() {
-		$this->addType('id', Types::BIGINT);
-		$this->addType('moderatorActorType', Types::STRING);
-		$this->addType('moderatorActorId', Types::STRING);
-		$this->addType('moderatorDisplayname', Types::STRING);
-		$this->addType('roomId', Types::BIGINT);
-		$this->addType('bannedActorType', Types::STRING);
-		$this->addType('bannedActorId', Types::STRING);
-		$this->addType('bannedDisplayname', Types::STRING);
-		$this->addType('bannedTime', Types::DATETIME);
-		$this->addType('internalNote', Types::TEXT);
+		$this->addType('id', ColumnType::Bigint);
+		$this->addType('moderatorActorType', ColumnType::String);
+		$this->addType('moderatorActorId', ColumnType::String);
+		$this->addType('moderatorDisplayname', ColumnType::String);
+		$this->addType('roomId', ColumnType::Bigint);
+		$this->addType('bannedActorType', ColumnType::String);
+		$this->addType('bannedActorId', ColumnType::String);
+		$this->addType('bannedDisplayname', ColumnType::String);
+		$this->addType('bannedTime', ColumnType::Datetime);
+		$this->addType('internalNote', ColumnType::Text);
 	}
 
 	/**

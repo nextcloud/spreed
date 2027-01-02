@@ -50,7 +50,7 @@ class IndexLinkAttachments extends QueuedJob {
 			->where($query->expr()->eq('object_type', $query->createNamedParameter('chat')))
 			->andWhere($query->expr()->eq('verb', $query->createNamedParameter(ChatManager::VERB_MESSAGE)))
 			->andWhere($query->expr()->lt('id', $query->createNamedParameter($beforeId, IQueryBuilder::PARAM_INT)))
-			->orderBy('id', 'DESC')
+			->orderBy('id', \SortDirection::Descending)
 			->setMaxResults(static::CHUNK_SIZE);
 
 		$result = $query->executeQuery();

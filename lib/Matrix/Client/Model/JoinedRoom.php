@@ -11,7 +11,7 @@ namespace OCA\Talk\Matrix\Client\Model;
 /**
  * One entry of `rooms.join` in a /sync response
  */
-final class JoinedRoom {
+final readonly class JoinedRoom {
 	/**
 	 * @param list<Event> $stateEvents State changes up to the end of the timeline (`state_after`, or the
 	 *                                 state block followed by the state events of the timeline)
@@ -22,15 +22,15 @@ final class JoinedRoom {
 	 * @param array<string, list<string>> $readReceipts Matrix user ids that read up to an event, indexed by event id
 	 */
 	public function __construct(
-		public readonly string $roomId,
-		public readonly array $stateEvents,
-		public readonly array $timeline = [],
-		public readonly ?array $heroes = null,
-		public readonly ?int $joinedMemberCount = null,
-		public readonly ?int $invitedMemberCount = null,
-		public readonly bool $limited = false,
-		public readonly ?string $prevBatch = null,
-		public readonly array $readReceipts = [],
+		public string $roomId,
+		public array $stateEvents,
+		public array $timeline = [],
+		public ?array $heroes = null,
+		public ?int $joinedMemberCount = null,
+		public ?int $invitedMemberCount = null,
+		public bool $limited = false,
+		public ?string $prevBatch = null,
+		public array $readReceipts = [],
 	) {
 	}
 
@@ -64,7 +64,7 @@ final class JoinedRoom {
 		$summary = is_array($raw['summary'] ?? null) ? $raw['summary'] : [];
 		$heroes = null;
 		if (is_array($summary['m.heroes'] ?? null)) {
-			$heroes = array_values(array_filter($summary['m.heroes'], 'is_string'));
+			$heroes = array_values(array_filter($summary['m.heroes'], is_string(...)));
 		}
 
 		$readReceipts = [];

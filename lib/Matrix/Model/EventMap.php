@@ -9,7 +9,7 @@ declare(strict_types=1);
 namespace OCA\Talk\Matrix\Model;
 
 use OCP\AppFramework\Db\SnowflakeAwareEntity;
-use OCP\DB\Types;
+use OCP\DB\Schema\ColumnType;
 
 /**
  * A Matrix event that was mirrored, recorded before the chat message is
@@ -63,17 +63,17 @@ class EventMap extends SnowflakeAwareEntity {
 	protected int $originServerTs = 0;
 
 	public function __construct() {
-		$this->addType('matrixRoomId', Types::STRING);
-		$this->addType('eventId', Types::STRING);
-		$this->addType('eventType', Types::STRING);
-		$this->addType('sender', Types::STRING);
-		$this->addType('commentId', Types::BIGINT);
-		$this->addType('megolmSession', Types::STRING);
-		$this->addType('megolmIndex', Types::BIGINT);
-		$this->addType('megolmSenderKey', Types::STRING);
-		$this->addType('authenticated', Types::BOOLEAN);
-		$this->addType('ciphertext', Types::TEXT);
-		$this->addType('mediaKeys', Types::TEXT);
-		$this->addType('originServerTs', Types::BIGINT);
+		$this->addType('matrixRoomId', ColumnType::String);
+		$this->addType('eventId', ColumnType::String);
+		$this->addType('eventType', ColumnType::String);
+		$this->addType('sender', ColumnType::String);
+		$this->addType('commentId', ColumnType::Bigint);
+		$this->addType('megolmSession', ColumnType::String);
+		$this->addType('megolmIndex', ColumnType::Bigint);
+		$this->addType('megolmSenderKey', ColumnType::String);
+		$this->addType('authenticated', ColumnType::Boolean);
+		$this->addType('ciphertext', ColumnType::Text);
+		$this->addType('mediaKeys', ColumnType::Text);
+		$this->addType('originServerTs', ColumnType::Bigint);
 	}
 }

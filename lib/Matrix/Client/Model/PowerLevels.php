@@ -11,15 +11,15 @@ namespace OCA\Talk\Matrix\Client\Model;
 /**
  * Content of m.room.power_levels with the defaults of the spec applied
  */
-final class PowerLevels {
+final readonly class PowerLevels {
 	/** Level of users without special rights, the spec default for users and messages */
-	public const LEVEL_USER = 0;
+	public const int LEVEL_USER = 0;
 	/** Level of moderators, the spec default for state events, kicking, banning and redacting */
-	public const LEVEL_MODERATOR = 50;
+	public const int LEVEL_MODERATOR = 50;
 	/** Level of administrators and of the room creator while the room has no power levels */
-	public const LEVEL_ADMIN = 100;
+	public const int LEVEL_ADMIN = 100;
 	/** Level of the room creators since room version 12, above every other level */
-	public const LEVEL_CREATOR = PHP_INT_MAX;
+	public const int LEVEL_CREATOR = PHP_INT_MAX;
 
 	/**
 	 * @param array<string, mixed> $content
@@ -27,9 +27,9 @@ final class PowerLevels {
 	 * @param list<string> $creators Creators since room version 12, which have the creator level and are not part of the content
 	 */
 	public function __construct(
-		private readonly array $content,
-		private readonly string $creator = '',
-		private readonly array $creators = [],
+		private array $content,
+		private string $creator = '',
+		private array $creators = [],
 	) {
 	}
 

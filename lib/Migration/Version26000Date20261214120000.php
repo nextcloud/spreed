@@ -11,7 +11,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
@@ -47,25 +47,25 @@ class Version26000Date20261214120000 extends SimpleMigrationStep {
 		$changed = false;
 		$table = $schema->getTable('talk_matrix_rooms');
 		if (!$table->hasColumn('room_type')) {
-			$table->addColumn('room_type', Types::STRING, ['notnull' => false, 'length' => 255]);
-			$table->addColumn('heroes', Types::TEXT, ['notnull' => false]);
-			$table->addColumn('joined_member_count', Types::INTEGER, ['notnull' => false, 'unsigned' => true]);
-			$table->addColumn('invited_member_count', Types::INTEGER, ['notnull' => false, 'unsigned' => true]);
+			$table->addColumn('room_type', SchemaColumnType::String, ['notnull' => false, 'length' => 255]);
+			$table->addColumn('heroes', SchemaColumnType::Text, ['notnull' => false]);
+			$table->addColumn('joined_member_count', SchemaColumnType::Integer, ['notnull' => false, 'unsigned' => true]);
+			$table->addColumn('invited_member_count', SchemaColumnType::Integer, ['notnull' => false, 'unsigned' => true]);
 			$changed = true;
 		}
 		if (!$table->hasColumn('held_back')) {
-			$table->addColumn('held_back', Types::BOOLEAN, ['notnull' => false, 'default' => false]);
+			$table->addColumn('held_back', SchemaColumnType::Boolean, ['notnull' => false, 'default' => false]);
 			$changed = true;
 		}
 
 		$table = $schema->getTable('talk_matrix_accounts');
 		if (!$table->hasColumn('failed_rooms')) {
-			$table->addColumn('failed_rooms', Types::TEXT, ['notnull' => false]);
+			$table->addColumn('failed_rooms', SchemaColumnType::Text, ['notnull' => false]);
 			$changed = true;
 		}
 		$table = $schema->getTable('talk_matrix_events');
 		if (!$table->hasColumn('origin_server_ts')) {
-			$table->addColumn('origin_server_ts', Types::BIGINT, ['notnull' => true, 'default' => 0, 'unsigned' => true]);
+			$table->addColumn('origin_server_ts', SchemaColumnType::Bigint, ['notnull' => true, 'default' => 0, 'unsigned' => true]);
 			$changed = true;
 		}
 		return $changed ? $schema : null;

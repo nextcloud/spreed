@@ -88,12 +88,12 @@ class CryptoService {
 	/** The user has no cross-signing keys, so the device can not be verified */
 	public const VERIFICATION_NO_CROSS_SIGNING = 'no-cross-signing';
 
-	private ICache $verifiedCache;
-	private ICache $unwedgeCache;
-	private ICache $keyRequestCache;
-	private ICache $noOlmCache;
-	private ICache $keyRerequestCache;
-	private ICache $withheldCache;
+	private readonly ICache $verifiedCache;
+	private readonly ICache $unwedgeCache;
+	private readonly ICache $keyRequestCache;
+	private readonly ICache $noOlmCache;
+	private readonly ICache $keyRerequestCache;
+	private readonly ICache $withheldCache;
 	/** @var array<string, list<array{roomId: string, sessionId: string, sender: string, code: string}>> Withheld room keys of the current sync, indexed by account id */
 	private array $receivedWithheld = [];
 
@@ -904,7 +904,7 @@ class CryptoService {
 			$verification = $this->verificationService->handle(
 				$account, $client, $type, $content,
 				fn (string $deviceId): ?string => $findDevice($deviceId)?->getEd25519(),
-				fn (): array => array_map('strval', array_keys($this->getDevices($account, $client, [$account->getMxid()])[$account->getMxid()])),
+				fn (): array => array_map(strval(...), array_keys($this->getDevices($account, $client, [$account->getMxid()])[$account->getMxid()])),
 				$canonicalContent,
 			);
 			if ($verification?->state !== SasVerification::STATE_DONE) {

@@ -86,7 +86,7 @@ class AccountMapper extends QBMapper {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')
 			->from($this->getTableName())
-			->orderBy('user_id', 'ASC')
+			->orderBy('user_id', \SortDirection::Ascending)
 			->setMaxResults($limit);
 		if ($offset !== '') {
 			$qb->andWhere($qb->expr()->gt('user_id', $qb->createNamedParameter($offset)));
@@ -130,7 +130,7 @@ class AccountMapper extends QBMapper {
 			->from($this->getTableName())
 			->where($qb->expr()->eq('status', $qb->createNamedParameter(Account::STATUS_ACTIVE, IQueryBuilder::PARAM_INT)))
 			->andWhere($qb->expr()->lt('last_sync', $qb->createNamedParameter($syncedBefore, IQueryBuilder::PARAM_INT)))
-			->orderBy('last_sync', 'ASC')
+			->orderBy('last_sync', \SortDirection::Ascending)
 			->setMaxResults($limit);
 		return $this->findEntities($qb);
 	}
@@ -152,7 +152,7 @@ class AccountMapper extends QBMapper {
 			->from($this->getTableName())
 			->where($qb->expr()->eq('status', $qb->createNamedParameter(Account::STATUS_ACTIVE, IQueryBuilder::PARAM_INT)))
 			->andWhere($qb->expr()->in('id', $qb->createFunction($rooms->getSQL())))
-			->orderBy('id', 'ASC')
+			->orderBy('id', \SortDirection::Ascending)
 			->setMaxResults($limit);
 		return $this->findEntities($qb);
 	}

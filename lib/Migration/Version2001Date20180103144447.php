@@ -10,7 +10,7 @@ namespace OCA\Talk\Migration;
 
 use OCP\AppFramework\Services\IAppConfig;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\IDBConnection;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
@@ -51,10 +51,10 @@ class Version2001Date20180103144447 extends SimpleMigrationStep {
 		$table = $schema->getTable('talk_rooms');
 
 		if (!$table->hasColumn('active_since')) {
-			$table->addColumn('active_since', Types::DATETIME, [
+			$table->addColumn('active_since', SchemaColumnType::Datetime, [
 				'notnull' => false,
 			]);
-			$table->addColumn('active_guests', Types::INTEGER, [
+			$table->addColumn('active_guests', SchemaColumnType::Integer, [
 				'notnull' => true,
 				'length' => 4,
 				'default' => 0,
@@ -65,34 +65,34 @@ class Version2001Date20180103144447 extends SimpleMigrationStep {
 		$table = $schema->getTable('talk_participants');
 
 		if (!$table->hasColumn('user_id')) {
-			$table->addColumn('user_id', Types::STRING, [
+			$table->addColumn('user_id', SchemaColumnType::String, [
 				'notnull' => false,
 				'length' => 255,
 			]);
-			$table->addColumn('room_id', Types::INTEGER, [
+			$table->addColumn('room_id', SchemaColumnType::Integer, [
 				'notnull' => true,
 				'length' => 11,
 				'default' => 0,
 				'unsigned' => true,
 			]);
-			$table->addColumn('last_ping', Types::INTEGER, [
+			$table->addColumn('last_ping', SchemaColumnType::Integer, [
 				'notnull' => true,
 				'length' => 11,
 				'default' => 0,
 				'unsigned' => true,
 			]);
-			$table->addColumn('session_id', Types::STRING, [
+			$table->addColumn('session_id', SchemaColumnType::String, [
 				'notnull' => true,
 				'length' => 255,
 				'default' => '0',
 			]);
-			$table->addColumn('participant_type', Types::SMALLINT, [
+			$table->addColumn('participant_type', SchemaColumnType::Smallint, [
 				'notnull' => true,
 				'length' => 6,
 				'default' => 0,
 				'unsigned' => true,
 			]);
-			$table->addColumn('in_call', Types::BOOLEAN, [
+			$table->addColumn('in_call', SchemaColumnType::Boolean, [
 				'default' => 0,
 			]);
 		}

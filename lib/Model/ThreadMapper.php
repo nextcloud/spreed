@@ -104,9 +104,9 @@ class ThreadMapper extends QBMapper {
 				$query->createNamedParameter($roomId, IQueryBuilder::PARAM_INT),
 				IQueryBuilder::PARAM_INT,
 			))
-			->orderBy('last_activity', 'DESC')
+			->orderBy('last_activity', \SortDirection::Descending)
 			// last_activity has second precision, so tie on the newest message (last_message_id is 0 until the first reply)
-			->addOrderBy($query->func()->greatest('last_message_id', 'id'), 'DESC')
+			->addOrderBy($query->func()->greatest('last_message_id', 'id'), \SortDirection::Descending)
 			->setMaxResults($limit);
 
 		return $this->findEntities($query);

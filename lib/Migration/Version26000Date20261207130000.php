@@ -10,7 +10,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
@@ -42,12 +42,12 @@ class Version26000Date20261207130000 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_matrix_rooms');
 		if (!$table->hasColumn('encryption_algorithm')) {
-			$table->addColumn('encryption_algorithm', Types::STRING, ['notnull' => false, 'length' => 255]);
+			$table->addColumn('encryption_algorithm', SchemaColumnType::String, ['notnull' => false, 'length' => 255]);
 		}
 
 		$table = $schema->getTable('talk_matrix_accounts');
 		if (!$table->hasColumn('master_key')) {
-			$table->addColumn('master_key', Types::STRING, ['notnull' => false, 'length' => 64]);
+			$table->addColumn('master_key', SchemaColumnType::String, ['notnull' => false, 'length' => 64]);
 		}
 
 		return $schema;

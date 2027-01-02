@@ -11,28 +11,28 @@ namespace OCA\Talk\Matrix\Client\Model;
 /**
  * A room event (timeline or state)
  */
-final class Event {
+final readonly class Event {
 	/**
 	 * @param array<string, mixed> $content
 	 */
 	public function __construct(
-		public readonly string $eventId,
-		public readonly string $type,
-		public readonly string $sender,
-		public readonly array $content,
-		public readonly ?string $stateKey = null,
-		public readonly int $originServerTs = 0,
+		public string $eventId,
+		public string $type,
+		public string $sender,
+		public array $content,
+		public ?string $stateKey = null,
+		public int $originServerTs = 0,
 		/** Event removed by a redaction event */
-		public readonly ?string $redacts = null,
+		public ?string $redacts = null,
 		/** Megolm session and message index of a decrypted event */
-		public readonly ?string $megolmSession = null,
-		public readonly ?int $megolmIndex = null,
+		public ?string $megolmSession = null,
+		public ?int $megolmIndex = null,
 		/** Identity key of the device of the Megolm session */
-		public readonly ?string $megolmSenderKey = null,
+		public ?string $megolmSenderKey = null,
 		/** Whether the Megolm session was sent by that device itself */
-		public readonly bool $authenticated = false,
+		public bool $authenticated = false,
 		/** Canonical JSON of the content as sent, for hashes over it to guarantee signature validation */
-		public readonly ?string $canonicalContent = null,
+		public ?string $canonicalContent = null,
 	) {
 	}
 

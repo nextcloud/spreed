@@ -10,7 +10,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
@@ -31,7 +31,7 @@ class Version18000Date20230920182747 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_sessions');
 		if (!$table->hasColumn('state')) {
-			$table->addColumn('state', Types::SMALLINT, [
+			$table->addColumn('state', SchemaColumnType::Smallint, [
 				'default' => 1, // active
 				'unsigned' => true,
 			]);
