@@ -44,6 +44,7 @@ final class Transport {
 		private readonly StreamFactoryInterface $streamFactory,
 	) {
 		$this->baseUrl = rtrim($baseUrl, '/');
+		/** @psalm-suppress TaintedSleep The delay is capped to MAX_RETRY_DELAY */
 		$this->sleep = static fn (int $milliseconds) => usleep($milliseconds * 1000);
 	}
 

@@ -94,6 +94,7 @@ final class Attachment {
 			if ($chunk === '') {
 				break;
 			}
+			/** @psalm-suppress TaintedHardcodedSecret Only the counter half of the IV is fixed, as the Matrix specification asks for */
 			$out = openssl_encrypt($chunk, 'aes-256-ctr', $key, OPENSSL_RAW_DATA, $iv);
 			if ($out === false) {
 				throw new CryptoException('AES-CTR failed');

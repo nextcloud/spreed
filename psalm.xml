@@ -82,11 +82,14 @@
 		</UndefinedDocblockClass>
 	</issueHandlers>
 	<stubs>
+		<file name="tests/stubs/oc_authentication_token_iprovider.php" />
 		<file name="tests/stubs/oc_comments_comment.php" />
 		<file name="tests/stubs/oc_comments_manager.php" />
 		<file name="tests/stubs/oc_core_command_base.php" />
+		<file name="tests/stubs/oc_files.php" />
 		<file name="tests/stubs/oc_hooks_emitter.php" />
 		<file name="tests/stubs/oc_http_client_response.php" />
+		<file name="tests/stubs/oc_image.php" />
 		<file name="tests/stubs/oc_memcache.php" />
 		<file name="tests/stubs/oc_user_lazyuser.php" />
 		<file name="tests/stubs/oca_circles.php" />
@@ -101,6 +104,7 @@
 		<file name="tests/stubs/GuzzleHttp_Psr7_HttpFactory.php" />
 		<file name="tests/stubs/GuzzleHttp_Psr7_Response.php" />
 		<file name="tests/stubs/GuzzleHttp_Psr7_Stream.php" />
+		<file name="tests/stubs/sabre_vobject.php" />
 	</stubs>
 	<plugins>
 		<pluginClass class="Nextcloud\Psalm\Plugin"/>
