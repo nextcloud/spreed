@@ -12,6 +12,7 @@ use OCA\Talk\Chat\ChatManager;
 use OCA\Talk\Chat\MessageParser;
 use OCA\Talk\Config;
 use OCA\Talk\Events\ARoomModifiedEvent;
+use OCA\Talk\Events\AttendeesAddedEvent;
 use OCA\Talk\Events\BeforeRoomDeletedEvent;
 use OCA\Talk\Events\ChatMessageSentEvent;
 use OCA\Talk\Events\GuestsCleanedUpEvent;
@@ -813,5 +814,50 @@ class ListenerTest extends TestCase {
 			]);
 
 		$this->listener->handle($event);
+	}
+
+	public static function dataAttendeesAddedInternalSignaling(): array {
+		return [
+			'federated user' => [[Attendee::ACTOR_FEDERATED_USERS], 1],
+			'two federated users' => [[Attendee::ACTOR_FEDERATED_USERS, Attendee::ACTOR_FEDERATED_USERS], 1],
+			'local and federated user' => [[Attendee::ACTOR_USERS, Attendee::ACTOR_FEDERATED_USERS], 1],
+			'local user' => [[Attendee::ACTOR_USERS], 0],
+		];
+	}
+
+	#[DataProvider('dataAttendeesAddedInternalSignaling')]
+	public function testAttendeesAddedInternalSignaling(array $actorTypes, int $expectedRefreshes): void {
+		$room = $this->createStub(Room::class);
+
+		$attendees = [];
+		foreach ($actorTypes as $actorType) {
+			$attendee = new Attendee();
+			$attendee->setActorType($actorType);
+			$attendees[] = $attendee;
+		}
+
+		$config = $this->createMock(Config::class);
+		$config->method('getSignalingMode')->willReturn(Config::SIGNALING_INTERNAL);
+
+		$messages = $this->createMock(Messages::class);
+		$messages->expects($this->exactly($expectedRefreshes))
+			->method('addMessageForAllParticipants')
+			->with($room, 'refresh-participant-list');
+
+		$listener = new Listener(
+			$config,
+			$messages,
+			$this->backendNotifier,
+			$this->manager,
+			$this->participantService,
+			$this->sessionService,
+			$this->timeFactory,
+			$this->messageParser,
+			$this->threadService,
+			$this->l10nFactory,
+			$this->pollService,
+		);
+
+		$listener->handle(new AttendeesAddedEvent($room, $attendees));
 	}
 }
