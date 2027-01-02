@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace OCA\Talk\Model;
 
 use OCP\AppFramework\Db\Entity;
+use OCP\DB\Schema\ColumnType;
 
 /**
  * @method void setRoomId(int $roomId)
@@ -159,39 +160,39 @@ class Attendee extends Entity {
 	protected int $muteUntil = 0;
 
 	public function __construct() {
-		$this->addType('roomId', \OCP\DB\Schema\ColumnType::Bigint);
-		$this->addType('actorType', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('actorId', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('displayName', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('pin', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('participantType', \OCP\DB\Schema\ColumnType::Smallint);
-		$this->addType('favorite', \OCP\DB\Schema\ColumnType::Boolean);
-		$this->addType('archived', \OCP\DB\Schema\ColumnType::Boolean);
-		$this->addType('important', \OCP\DB\Schema\ColumnType::Boolean);
-		$this->addType('sensitive', \OCP\DB\Schema\ColumnType::Boolean);
-		$this->addType('notificationLevel', \OCP\DB\Schema\ColumnType::Integer);
-		$this->addType('notificationCalls', \OCP\DB\Schema\ColumnType::Integer);
-		$this->addType('lastJoinedCall', \OCP\DB\Schema\ColumnType::Integer);
-		$this->addType('lastReadMessage', \OCP\DB\Schema\ColumnType::Integer);
-		$this->addType('lastMentionMessage', \OCP\DB\Schema\ColumnType::Integer);
-		$this->addType('lastMentionDirect', \OCP\DB\Schema\ColumnType::Bigint);
-		$this->addType('readPrivacy', \OCP\DB\Schema\ColumnType::Smallint);
-		$this->addType('permissions', \OCP\DB\Schema\ColumnType::Integer);
-		$this->addType('accessToken', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('remoteId', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('invitedCloudId', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('phoneNumber', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('callId', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('state', \OCP\DB\Schema\ColumnType::Smallint);
-		$this->addType('unreadMessages', \OCP\DB\Schema\ColumnType::Bigint);
-		$this->addType('lastAttendeeActivity', \OCP\DB\Schema\ColumnType::Bigint);
-		$this->addType('hasUnreadThreads', \OCP\DB\Schema\ColumnType::Boolean);
-		$this->addType('hasUnreadThreadMentions', \OCP\DB\Schema\ColumnType::Boolean);
-		$this->addType('hasUnreadThreadDirects', \OCP\DB\Schema\ColumnType::Boolean);
-		$this->addType('tagIds', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('hiddenPinnedId', \OCP\DB\Schema\ColumnType::Bigint);
-		$this->addType('hasScheduledMessages', \OCP\DB\Schema\ColumnType::Integer);
-		$this->addType('muteUntil', \OCP\DB\Schema\ColumnType::Bigint);
+		$this->addType('roomId', ColumnType::Bigint);
+		$this->addType('actorType', ColumnType::String);
+		$this->addType('actorId', ColumnType::String);
+		$this->addType('displayName', ColumnType::String);
+		$this->addType('pin', ColumnType::String);
+		$this->addType('participantType', ColumnType::Smallint);
+		$this->addType('favorite', ColumnType::Boolean);
+		$this->addType('archived', ColumnType::Boolean);
+		$this->addType('important', ColumnType::Boolean);
+		$this->addType('sensitive', ColumnType::Boolean);
+		$this->addType('notificationLevel', ColumnType::Integer);
+		$this->addType('notificationCalls', ColumnType::Integer);
+		$this->addType('lastJoinedCall', ColumnType::Integer);
+		$this->addType('lastReadMessage', ColumnType::Integer);
+		$this->addType('lastMentionMessage', ColumnType::Integer);
+		$this->addType('lastMentionDirect', ColumnType::Bigint);
+		$this->addType('readPrivacy', ColumnType::Smallint);
+		$this->addType('permissions', ColumnType::Integer);
+		$this->addType('accessToken', ColumnType::String);
+		$this->addType('remoteId', ColumnType::String);
+		$this->addType('invitedCloudId', ColumnType::String);
+		$this->addType('phoneNumber', ColumnType::String);
+		$this->addType('callId', ColumnType::String);
+		$this->addType('state', ColumnType::Smallint);
+		$this->addType('unreadMessages', ColumnType::Bigint);
+		$this->addType('lastAttendeeActivity', ColumnType::Bigint);
+		$this->addType('hasUnreadThreads', ColumnType::Boolean);
+		$this->addType('hasUnreadThreadMentions', ColumnType::Boolean);
+		$this->addType('hasUnreadThreadDirects', ColumnType::Boolean);
+		$this->addType('tagIds', ColumnType::String);
+		$this->addType('hiddenPinnedId', ColumnType::Bigint);
+		$this->addType('hasScheduledMessages', ColumnType::Integer);
+		$this->addType('muteUntil', ColumnType::Bigint);
 	}
 
 	public function getDisplayName(): string {

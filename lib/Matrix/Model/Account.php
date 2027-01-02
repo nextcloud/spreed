@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace OCA\Talk\Matrix\Model;
 
 use OCP\AppFramework\Db\SnowflakeAwareEntity;
+use OCP\DB\Schema\ColumnType;
 
 /**
  * A Nextcloud user's linked Matrix account, Talk is one device of it
@@ -76,22 +77,22 @@ class Account extends SnowflakeAwareEntity implements \JsonSerializable {
 	protected ?string $failedRooms = null;
 
 	public function __construct() {
-		$this->addType('userId', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('homeserverId', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('mxid', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('accessToken', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('deviceId', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('status', \OCP\DB\Schema\ColumnType::Smallint);
-		$this->addType('lastError', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('nextBatch', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('filterId', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('lastSync', \OCP\DB\Schema\ColumnType::Bigint);
-		$this->addType('lockUntil', \OCP\DB\Schema\ColumnType::Bigint);
-		$this->addType('olmAccount', \OCP\DB\Schema\ColumnType::Text);
-		$this->addType('verification', \OCP\DB\Schema\ColumnType::Text);
-		$this->addType('backupKey', \OCP\DB\Schema\ColumnType::Text);
-		$this->addType('masterKey', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('failedRooms', \OCP\DB\Schema\ColumnType::Text);
+		$this->addType('userId', ColumnType::String);
+		$this->addType('homeserverId', ColumnType::String);
+		$this->addType('mxid', ColumnType::String);
+		$this->addType('accessToken', ColumnType::String);
+		$this->addType('deviceId', ColumnType::String);
+		$this->addType('status', ColumnType::Smallint);
+		$this->addType('lastError', ColumnType::String);
+		$this->addType('nextBatch', ColumnType::String);
+		$this->addType('filterId', ColumnType::String);
+		$this->addType('lastSync', ColumnType::Bigint);
+		$this->addType('lockUntil', ColumnType::Bigint);
+		$this->addType('olmAccount', ColumnType::Text);
+		$this->addType('verification', ColumnType::Text);
+		$this->addType('backupKey', ColumnType::Text);
+		$this->addType('masterKey', ColumnType::String);
+		$this->addType('failedRooms', ColumnType::Text);
 	}
 
 	/**

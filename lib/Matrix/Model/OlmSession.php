@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace OCA\Talk\Matrix\Model;
 
 use OCP\AppFramework\Db\SnowflakeAwareEntity;
+use OCP\DB\Schema\ColumnType;
 
 /**
  * Olm session of an account with another device, used for to-device messages
@@ -38,11 +39,11 @@ class OlmSession extends SnowflakeAwareEntity {
 	protected int $lastUsed = 0;
 
 	public function __construct() {
-		$this->addType('accountId', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('mxid', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('senderKey', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('sessionId', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('pickle', \OCP\DB\Schema\ColumnType::Text);
-		$this->addType('lastUsed', \OCP\DB\Schema\ColumnType::Bigint);
+		$this->addType('accountId', ColumnType::String);
+		$this->addType('mxid', ColumnType::String);
+		$this->addType('senderKey', ColumnType::String);
+		$this->addType('sessionId', ColumnType::String);
+		$this->addType('pickle', ColumnType::Text);
+		$this->addType('lastUsed', ColumnType::Bigint);
 	}
 }

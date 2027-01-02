@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace OCA\Talk\Model;
 
 use OCP\AppFramework\Db\Entity;
+use OCP\DB\Schema\ColumnType;
 
 /**
  * @method void setRemoteServer(string $remoteServer)
@@ -38,12 +39,12 @@ class RetryNotification extends Entity {
 	protected string $notification = '';
 
 	public function __construct() {
-		$this->addType('remoteServer', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('numAttempts', \OCP\DB\Schema\ColumnType::Integer);
-		$this->addType('nextRetry', \OCP\DB\Schema\ColumnType::Datetime);
-		$this->addType('notificationType', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('resourceType', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('providerId', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('notification', \OCP\DB\Schema\ColumnType::Text);
+		$this->addType('remoteServer', ColumnType::String);
+		$this->addType('numAttempts', ColumnType::Integer);
+		$this->addType('nextRetry', ColumnType::Datetime);
+		$this->addType('notificationType', ColumnType::String);
+		$this->addType('resourceType', ColumnType::String);
+		$this->addType('providerId', ColumnType::String);
+		$this->addType('notification', ColumnType::Text);
 	}
 }

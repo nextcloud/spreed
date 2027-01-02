@@ -11,6 +11,7 @@ namespace OCA\Talk\Model;
 
 use OCA\Talk\ResponseDefinitions;
 use OCP\AppFramework\Db\Entity;
+use OCP\DB\Schema\ColumnType;
 
 /**
  * @method void setLocalToken(string $localToken)
@@ -65,20 +66,20 @@ class ProxyCacheMessage extends Entity implements \JsonSerializable {
 	protected ?string $metaData = null;
 
 	public function __construct() {
-		$this->addType('localToken', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('remoteServerUrl', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('remoteToken', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('remoteMessageId', \OCP\DB\Schema\ColumnType::Bigint);
-		$this->addType('actorType', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('actorId', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('actorDisplayName', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('messageType', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('systemMessage', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('expirationDatetime', \OCP\DB\Schema\ColumnType::Datetime);
-		$this->addType('message', \OCP\DB\Schema\ColumnType::Text);
-		$this->addType('messageParameters', \OCP\DB\Schema\ColumnType::Text);
-		$this->addType('creationDatetime', \OCP\DB\Schema\ColumnType::Datetime);
-		$this->addType('metaData', \OCP\DB\Schema\ColumnType::Text);
+		$this->addType('localToken', ColumnType::String);
+		$this->addType('remoteServerUrl', ColumnType::String);
+		$this->addType('remoteToken', ColumnType::String);
+		$this->addType('remoteMessageId', ColumnType::Bigint);
+		$this->addType('actorType', ColumnType::String);
+		$this->addType('actorId', ColumnType::String);
+		$this->addType('actorDisplayName', ColumnType::String);
+		$this->addType('messageType', ColumnType::String);
+		$this->addType('systemMessage', ColumnType::String);
+		$this->addType('expirationDatetime', ColumnType::Datetime);
+		$this->addType('message', ColumnType::Text);
+		$this->addType('messageParameters', ColumnType::Text);
+		$this->addType('creationDatetime', ColumnType::Datetime);
+		$this->addType('metaData', ColumnType::Text);
 	}
 
 	public function getParsedMessageParameters(): array {

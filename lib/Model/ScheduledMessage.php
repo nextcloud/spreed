@@ -13,6 +13,7 @@ use OCA\Talk\Chat\ChatManager;
 use OCA\Talk\ResponseDefinitions;
 use OCP\AppFramework\Db\SnowflakeAwareEntity;
 use OCP\Comments\MessageTooLongException;
+use OCP\DB\Schema\ColumnType;
 
 /**
  * @method void setRoomId(int $roomId)
@@ -51,15 +52,15 @@ class ScheduledMessage extends SnowflakeAwareEntity {
 	protected ?\DateTime $sendAt = null;
 
 	public function __construct() {
-		$this->addType('room_id', \OCP\DB\Schema\ColumnType::Bigint);
-		$this->addType('actorId', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('actorType', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('threadId', \OCP\DB\Schema\ColumnType::Bigint);
-		$this->addType('parentId', \OCP\DB\Schema\ColumnType::Bigint);
-		$this->addType('message', \OCP\DB\Schema\ColumnType::Text);
-		$this->addType('messageType', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('metaData', \OCP\DB\Schema\ColumnType::Text);
-		$this->addType('sendAt', \OCP\DB\Schema\ColumnType::Datetime);
+		$this->addType('room_id', ColumnType::Bigint);
+		$this->addType('actorId', ColumnType::String);
+		$this->addType('actorType', ColumnType::String);
+		$this->addType('threadId', ColumnType::Bigint);
+		$this->addType('parentId', ColumnType::Bigint);
+		$this->addType('message', ColumnType::Text);
+		$this->addType('messageType', ColumnType::String);
+		$this->addType('metaData', ColumnType::Text);
+		$this->addType('sendAt', ColumnType::Datetime);
 	}
 
 	/**

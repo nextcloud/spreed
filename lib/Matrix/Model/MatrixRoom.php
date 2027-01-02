@@ -11,6 +11,7 @@ namespace OCA\Talk\Matrix\Model;
 use OCA\Talk\Matrix\Client\Crypto\MegolmEnvelope;
 use OCA\Talk\Matrix\Client\Model\PowerLevels;
 use OCP\AppFramework\Db\SnowflakeAwareEntity;
+use OCP\DB\Schema\ColumnType;
 
 /**
  * A Matrix room mirrored as Talk conversation for one linked account, the
@@ -130,31 +131,31 @@ class MatrixRoom extends SnowflakeAwareEntity {
 	protected int $historyRetryAt = 0;
 
 	public function __construct() {
-		$this->addType('accountId', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('roomId', \OCP\DB\Schema\ColumnType::Bigint);
-		$this->addType('matrixRoomId', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('name', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('topic', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('canonicalAlias', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('creator', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('creators', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('encrypted', \OCP\DB\Schema\ColumnType::Boolean);
-		$this->addType('encryptionAlgorithm', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('rotationPeriodMs', \OCP\DB\Schema\ColumnType::Bigint);
-		$this->addType('rotationPeriodMsgs', \OCP\DB\Schema\ColumnType::Bigint);
-		$this->addType('powerLevels', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('avatarUrl', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('membersFetchedAt', \OCP\DB\Schema\ColumnType::Bigint);
-		$this->addType('membersOutdated', \OCP\DB\Schema\ColumnType::Boolean);
-		$this->addType('roomType', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('heroes', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('joinedMemberCount', \OCP\DB\Schema\ColumnType::Integer);
-		$this->addType('invitedMemberCount', \OCP\DB\Schema\ColumnType::Integer);
-		$this->addType('heldBack', \OCP\DB\Schema\ColumnType::Boolean);
-		$this->addType('historyState', \OCP\DB\Schema\ColumnType::Smallint);
-		$this->addType('historyToken', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('historyAttempts', \OCP\DB\Schema\ColumnType::Smallint);
-		$this->addType('historyRetryAt', \OCP\DB\Schema\ColumnType::Bigint);
+		$this->addType('accountId', ColumnType::String);
+		$this->addType('roomId', ColumnType::Bigint);
+		$this->addType('matrixRoomId', ColumnType::String);
+		$this->addType('name', ColumnType::String);
+		$this->addType('topic', ColumnType::String);
+		$this->addType('canonicalAlias', ColumnType::String);
+		$this->addType('creator', ColumnType::String);
+		$this->addType('creators', ColumnType::String);
+		$this->addType('encrypted', ColumnType::Boolean);
+		$this->addType('encryptionAlgorithm', ColumnType::String);
+		$this->addType('rotationPeriodMs', ColumnType::Bigint);
+		$this->addType('rotationPeriodMsgs', ColumnType::Bigint);
+		$this->addType('powerLevels', ColumnType::String);
+		$this->addType('avatarUrl', ColumnType::String);
+		$this->addType('membersFetchedAt', ColumnType::Bigint);
+		$this->addType('membersOutdated', ColumnType::Boolean);
+		$this->addType('roomType', ColumnType::String);
+		$this->addType('heroes', ColumnType::String);
+		$this->addType('joinedMemberCount', ColumnType::Integer);
+		$this->addType('invitedMemberCount', ColumnType::Integer);
+		$this->addType('heldBack', ColumnType::Boolean);
+		$this->addType('historyState', ColumnType::Smallint);
+		$this->addType('historyToken', ColumnType::String);
+		$this->addType('historyAttempts', ColumnType::Smallint);
+		$this->addType('historyRetryAt', ColumnType::Bigint);
 	}
 
 	/** @return array<string, mixed>

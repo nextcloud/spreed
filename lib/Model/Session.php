@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace OCA\Talk\Model;
 
 use OCP\AppFramework\Db\Entity;
+use OCP\DB\Schema\ColumnType;
 
 /**
  * A session is the "I'm online in this conversation" state of Talk, you get one
@@ -49,11 +50,11 @@ class Session extends Entity {
 	protected $state;
 
 	public function __construct() {
-		$this->addType('attendeeId', \OCP\DB\Schema\ColumnType::Bigint);
-		$this->addType('sessionId', \OCP\DB\Schema\ColumnType::String);
-		$this->addType('inCall', \OCP\DB\Schema\ColumnType::Integer);
-		$this->addType('lastPing', \OCP\DB\Schema\ColumnType::Integer);
-		$this->addType('state', \OCP\DB\Schema\ColumnType::Smallint);
+		$this->addType('attendeeId', ColumnType::Bigint);
+		$this->addType('sessionId', ColumnType::String);
+		$this->addType('inCall', ColumnType::Integer);
+		$this->addType('lastPing', ColumnType::Integer);
+		$this->addType('state', ColumnType::Smallint);
 	}
 
 	/**
