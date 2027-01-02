@@ -1,6 +1,8 @@
 # SPDX-FileCopyrightText: 2025 Nextcloud GmbH and Nextcloud contributors
 # SPDX-License-Identifier: MIT
 b94c760c43cf8db9c847a762380de876 appstore-build-publish.yml
+fa21381862065dcbff382d319d601f37 block-merge-eol.yml
+180cf792b17b83632f811be6714d8298 block-stable-migrations.yml
 f6872b1c1bc4b11e1c8e3387032e9ea9 block-unconventional-commits.yml
 9042aa4c85ba9d1957d18faec0e7bde2 command-openapi.yml
 9dad14cb3593202357410f219a1e1e1d dependabot-approve-merge.yml
