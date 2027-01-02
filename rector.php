@@ -21,7 +21,7 @@ return RectorConfig::configure()
 	->withSkipPath(__DIR__ . '/lib/Vendor')
 	->withPhpSets(php83: true)
 	->withSets([
-		PHPUnitSetList::PHPUNIT_120,
+		PHPUnitSetList::COMPOSER_BASED,
 		PHPUnitSetList::PHPUNIT_NARROW_ASSERTS,
 		PHPUnitSetList::PHPUNIT_MOCK_TO_STUB,
 		NextcloudSets::NEXTCLOUD_35,
