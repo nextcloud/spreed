@@ -99,10 +99,6 @@ jobs:
           repository: nextcloud/server
           ref: ${{ matrix.server-versions }}
 
-      - name: Patch version check for nightly PHP
-        if: ${{ matrix.php-versions == '8.4' }}
-        run: echo "<?php" > lib/versioncheck.php
-
       - name: Checkout app
         uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
         with:
