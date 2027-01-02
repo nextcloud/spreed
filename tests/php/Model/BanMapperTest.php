@@ -68,4 +68,14 @@ class BanMapperTest extends TestCase {
 			[Attendee::ACTOR_USERS, 'moderator', 'moderator-displayname', 'banned2'],
 		], $bans);
 	}
+
+	public function testDeletedModeratorHasEmptyDisplayName(): void {
+		$ban = new Ban();
+		$ban->setModeratorActorType(ICommentsManager::DELETED_USER);
+		$ban->setModeratorActorId(ICommentsManager::DELETED_USER);
+		$ban->setModeratorDisplayname(null);
+		$ban->setBannedTime(new \DateTime());
+
+		$this->assertSame('', $ban->jsonSerialize()['moderatorDisplayName']);
+	}
 }

@@ -10,6 +10,7 @@ namespace OCA\Talk\Model;
 
 use OCA\Talk\ResponseDefinitions;
 use OCP\AppFramework\Db\Entity;
+use OCP\Comments\ICommentsManager;
 use OCP\DB\Schema\ColumnType;
 
 /**
@@ -71,7 +72,8 @@ class Ban extends Entity implements \JsonSerializable {
 			'id' => $this->getId(),
 			'moderatorActorType' => $this->getModeratorActorType(),
 			'moderatorActorId' => $this->getModeratorActorId(),
-			'moderatorDisplayName' => $this->getModeratorDisplayname() ?? $this->getModeratorActorId(),
+			// Oracle stores the empty display name of deleted users as null
+			'moderatorDisplayName' => $this->getModeratorActorType() === ICommentsManager::DELETED_USER ? '' : $this->getModeratorDisplayname() ?? $this->getModeratorActorId(),
 			'bannedActorType' => $this->getBannedActorType(),
 			'bannedActorId' => $this->getBannedActorId(),
 			'bannedDisplayName' => $this->getBannedDisplayname() ?? $this->getBannedActorId(),
