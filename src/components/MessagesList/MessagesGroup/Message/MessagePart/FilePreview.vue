@@ -854,11 +854,17 @@ export default {
 
 			.play-video-button {
 				position: absolute;
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				width: 48px;
 				height: 48px; /* for proper vertical centering */
 				top: 50%;
 				/* stylelint-disable-next-line csstools/use-logical */
 				left: 50%;
 				transform: translate(-50%, -50%);
+				border-radius: 50%;
+				background-color: rgba(0, 0, 0, 0.5);
 				opacity: 0.8;
 				z-index: 1;
 				transition: opacity 250ms ease-in-out;
