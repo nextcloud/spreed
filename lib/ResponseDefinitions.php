@@ -381,6 +381,13 @@ namespace OCA\Talk;
  *     displayName: string,
  * }
  *
+ * @psalm-type TalkMatrixMessageAuthenticated = array{
+ *     // ID of the decrypted message
+ *     messageId: int,
+ *     // Whether the device of the sender sent the key of the message itself. False while the key only came forwarded or from the key backup, the sender may then be forged. Can change to true later, never back
+ *     authenticated: bool,
+ * }
+ *
  * @psalm-type TalkFederationInvite = array{
  *     // Identifier of the invitation
  *     id: int,
