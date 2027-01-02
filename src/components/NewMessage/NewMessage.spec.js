@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { nextTick, ref } from 'vue'
 import { createStore } from 'vuex'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
+import NcRichContenteditable from '@nextcloud/vue/components/NcRichContenteditable'
 import NewMessage from './NewMessage.vue'
 import NewMessageAbsenceInfo from './NewMessageAbsenceInfo.vue'
 import router from '../../__mocks__/router.js'
@@ -110,6 +111,12 @@ describe('NewMessage.vue', () => {
 
 		expect(wrapper.vm.showMentionAllWarning).toBe(true)
 		expect(wrapper.vm.mentionAllWarningText).toBe('This will notify all participants.')
+	})
+
+	test('labels the message field in a regular chat', () => {
+		const field = mountNewMessage().findComponent(NcRichContenteditable)
+
+		expect(field.attributes('aria-label')).toBe('Write a message …')
 	})
 
 	test.each([
