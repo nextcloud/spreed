@@ -113,7 +113,7 @@
     "jsdom": "^31.3.0",
     "openapi-typescript": "^7.13.0",
     "regenerator-runtime": "^0.14.1",
-    "sass": "^1.108.2",
+    "sass": "^2.3.0",
     "sass-loader": "^17.2.0",
     "typescript": "^6.0.3",
     "vitest": "^5.0.0",
