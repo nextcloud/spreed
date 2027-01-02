@@ -32,6 +32,8 @@ export const useDevices = createSharedComposable(function() {
 	let initialized = false
 	let pendingGetUserMediaAudioCount = 0
 	let pendingGetUserMediaVideoCount = 0
+	let startingRequestsCount = 0
+	let combinedRequest = null
 
 	const soundsStore = useSoundsStore()
 
@@ -48,9 +50,23 @@ export const useDevices = createSharedComposable(function() {
 	const audioStreamError = ref(null)
 	const videoStream = ref(null)
 	const videoStreamError = ref(null)
+	const audioStreamPending = ref(false)
+	const videoStreamPending = ref(false)
+	const microphonePermission = ref(undefined)
+	const cameraPermission = ref(undefined)
+	const permissionStatuses = []
+
+	const permissionsQueried = Promise.all([
+		queryPermission('microphone', microphonePermission),
+		queryPermission('camera', cameraPermission),
+	])
 
 	const devices = computed(() => {
 		return mediaDevicesManager.attributes.devices
+	})
+
+	const devicesEnumerated = computed(() => {
+		return mediaDevicesManager.attributes.devicesEnumerated
 	})
 
 	const audioInputId = computed({
@@ -130,12 +146,47 @@ export const useDevices = createSharedComposable(function() {
 		}
 	})
 
+	// Access can be granted later in the browser settings, without a new request
+	watch(microphonePermission, (permission) => {
+		if (initialized && permission === 'granted' && audioStreamError.value && !audioStreamPending.value) {
+			updateAudioStream()
+		}
+	})
+
+	watch(cameraPermission, (permission) => {
+		if (initialized && permission === 'granted' && videoStreamError.value && !videoStreamPending.value) {
+			updateVideoStream()
+		}
+	})
+
 	/**
 	 * Called for shared composable when all subscribers are unmounted
 	 */
 	onScopeDispose(() => {
+		permissionStatuses.forEach((status) => {
+			status.onchange = null
+		})
 		stopDevices()
 	})
+
+	/**
+	 * Query the browser permission state and keep it updated
+	 *
+	 * @param {string} name permission name
+	 * @param {import('vue').Ref} state ref to update
+	 */
+	async function queryPermission(name, state) {
+		try {
+			const permissionStatus = await navigator.permissions.query({ name })
+			state.value = permissionStatus.state
+			permissionStatus.onchange = () => {
+				state.value = permissionStatus.state
+			}
+			permissionStatuses.push(permissionStatus)
+		} catch {
+			// Permission name is not supported by the browser
+		}
+	}
 
 	/**
 	 * Subscribe element to device changes
@@ -384,6 +435,7 @@ export const useDevices = createSharedComposable(function() {
 	function resetPendingGetUserMediaAudioCount() {
 		const shouldUpdateAgain = pendingGetUserMediaAudioCount > 1
 		pendingGetUserMediaAudioCount = 0
+		audioStreamPending.value = false
 		if (shouldUpdateAgain) {
 			updateAudioStream()
 		}
@@ -399,6 +451,40 @@ export const useDevices = createSharedComposable(function() {
 		// Attach video stream to the new element
 		if (videoElement.value && videoStream.value) {
 			setVideoStream(videoStream.value)
+		}
+	}
+
+	/**
+	 * Request a stream for a single kind of device
+	 * If access to both kinds has to be prompted, they are requested together, so the browser shows a single prompt
+	 *
+	 * @param {'audio'|'video'} kind the kind of the stream to request
+	 * @return {Promise<MediaStream>}
+	 */
+	async function requestStream(kind) {
+		startingRequestsCount++
+		await permissionsQueried
+		if (startingRequestsCount === 2 && microphonePermission.value === 'prompt' && cameraPermission.value === 'prompt') {
+			combinedRequest = mediaDevicesManager.getUserMedia({ audio: true, video: true })
+				.finally(() => {
+					combinedRequest = null
+				})
+		}
+		startingRequestsCount--
+
+		if (!combinedRequest) {
+			return mediaDevicesManager.getUserMedia({ [kind]: true })
+		}
+
+		try {
+			const stream = await combinedRequest
+			return new MediaStream(kind === 'audio' ? stream.getAudioTracks() : stream.getVideoTracks())
+		} catch (error) {
+			if (error.name === 'NotAllowedError') {
+				throw error
+			}
+			// One of the devices is not available, but the other one might be
+			return mediaDevicesManager.getUserMedia({ [kind]: true })
 		}
 	}
 
@@ -434,8 +520,9 @@ export const useDevices = createSharedComposable(function() {
 			return
 		}
 		pendingGetUserMediaAudioCount = 1
+		audioStreamPending.value = true
 
-		mediaDevicesManager.getUserMedia({ audio: true })
+		requestStream('audio')
 			.then((stream) => {
 				audioStreamError.value = null
 				if (!initialized) {
@@ -503,6 +590,7 @@ export const useDevices = createSharedComposable(function() {
 	function resetPendingGetUserMediaVideoCount() {
 		const shouldUpdateAgain = pendingGetUserMediaVideoCount > 1
 		pendingGetUserMediaVideoCount = 0
+		videoStreamPending.value = false
 		if (shouldUpdateAgain) {
 			updateVideoStream()
 		}
@@ -537,8 +625,9 @@ export const useDevices = createSharedComposable(function() {
 		}
 
 		pendingGetUserMediaVideoCount = 1
+		videoStreamPending.value = true
 
-		mediaDevicesManager.getUserMedia({ video: true })
+		requestStream('video')
 			.then((stream) => {
 				videoStreamError.value = null
 				if (!initialized) {
@@ -580,6 +669,12 @@ export const useDevices = createSharedComposable(function() {
 		videoStream,
 		videoStreamError,
 		// MediaSettings only
+		devicesEnumerated,
+		audioStreamPending,
+		videoStreamPending,
+		microphonePermission,
+		cameraPermission,
+		startPermittedStreams,
 		updatePreferences,
 		virtualBackground,
 		registerVideoElement,
