@@ -1,0 +1,46 @@
+# This workflow is provided via the organization template repository
+#
+# https://github.com/nextcloud/.github
+# https://docs.github.com/en/actions/learn-github-actions/sharing-workflows-with-your-organization
+#
+# SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+# SPDX-License-Identifier: MIT
+
+name: Block migrations on stable branches
+
+on:
+  pull_request:
+    branches:
+      - 'stable*'
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: block-stable-migrations-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  block-stable-migrations:
+    name: Block migrations on stable branches
+
+    runs-on: ${{ fromJSON(vars.RUNS_ON_UBUNTU_LATEST_LOW || '"ubuntu-latest-low"') }}
+
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: changes
+        with:
+          list-files: shell
+          filters: |
+            migrations:
+              - added: 'lib/Migration/Version*.php'
+
+      - name: Fail if migrations were added
+        if: steps.changes.outputs.migrations != 'false'
+        env:
+          MIGRATIONS: ${{ steps.changes.outputs.migrations_files }}
+        run: |
+          echo "Migrations must not be added to $GITHUB_BASE_REF:"
+          echo "${MIGRATIONS:-could not determine the changed files}"
+          exit 1
