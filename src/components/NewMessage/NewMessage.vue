@@ -629,8 +629,7 @@ export default {
 			} else if (this.silentChat) {
 				return t('spreed', 'Write a message without notification')
 			} else {
-				// Use the default placeholder
-				return undefined
+				return t('spreed', 'Write a message …')
 			}
 		},
 
