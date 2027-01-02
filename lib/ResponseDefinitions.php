@@ -210,6 +210,8 @@ namespace OCA\Talk;
  *     threadTitle?: string,
  *     // Role of the author at the time of posting. If missing, the author was a regular participant, the conversation has no ranks or the message predates it
  *     actorRole?: 'owner'|'moderator',
+ *     // Set only for decrypted messages in Matrix conversations: whether the room key came from the sending device itself. `false` when it came from a forwarded copy or the key backup, so the message can not be attributed to the sender with certainty. Missing for unencrypted messages and messages still waiting for their key
+ *     matrixAuthenticated?: bool,
  *     // Set only when a message in a convo is private replied on a 1-1 room. Represents the parent message id
  *     replyToMessageId?: int,
  *     // Set only when a message in a convo is private replied on a 1-1 room. Represents the parent message's group conversation token.
@@ -609,6 +611,8 @@ namespace OCA\Talk;
  *     lobbyTimer: int,
  *     // Server name of the Matrix room (only available for conversations synced with a Matrix room)
  *     matrixServer?: string,
+ *     // Whether the Matrix room is end-to-end encrypted. Messages in it without `metaData.matrixAuthenticated` were sent unencrypted or still wait for their key (only available for conversations synced with a Matrix room)
+ *     matrixEncrypted?: bool,
  *     // Whether all participants can mention using `@all` or only moderators (see [constants list](https://nextcloud-talk.readthedocs.io/en/latest/constants#mention-permissions)) (only available with `mention-permissions` capability)
  *     mentionPermissions: 0|1,
  *     // The message expiration time in seconds in this chat. Zero if disabled. (only available with `message-expiration` capability)

@@ -393,6 +393,7 @@ class RoomFormatter {
 				// Room ids of room version 12 and later no longer contain the server name
 				$roomData['matrixServer'] = Identifier::serverName($matrixRoom->getMatrixRoomId())
 					?: Identifier::serverName($matrixRoom->getCreator() ?? '');
+				$roomData['matrixEncrypted'] = $matrixRoom->getEncrypted();
 			} catch (DoesNotExistException) {
 			}
 		}
