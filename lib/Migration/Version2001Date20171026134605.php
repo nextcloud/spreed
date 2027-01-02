@@ -13,6 +13,7 @@ use Doctrine\DBAL\Exception\TableNotFoundException;
 use OCP\AppFramework\Services\IAppConfig;
 use OCP\DB\ISchemaWrapper;
 use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\DB\Schema\ColumnType;
 use OCP\DB\Types;
 use OCP\IDBConnection;
 use OCP\Migration\Attributes\CreateTable;
@@ -77,34 +78,34 @@ class Version2001Date20171026134605 extends SimpleMigrationStep {
 		if (!$schema->hasTable('talk_rooms')) {
 			$table = $schema->createTable('talk_rooms');
 
-			$table->addColumn('id', \OCP\DB\Schema\ColumnType::Integer, [
+			$table->addColumn('id', ColumnType::Integer, [
 				'autoincrement' => true,
 				'notnull' => true,
 				'length' => 11,
 			]);
-			$table->addColumn('name', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('name', ColumnType::String, [
 				'notnull' => false,
 				'length' => 255,
 				'default' => '',
 			]);
-			$table->addColumn('token', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('token', ColumnType::String, [
 				'notnull' => false,
 				'length' => 32,
 				'default' => '',
 			]);
-			$table->addColumn('type', \OCP\DB\Schema\ColumnType::Integer, [
+			$table->addColumn('type', ColumnType::Integer, [
 				'notnull' => true,
 				'length' => 11,
 			]);
-			$table->addColumn('password', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('password', ColumnType::String, [
 				'notnull' => false,
 				'length' => 255,
 				'default' => '',
 			]);
-			$table->addColumn('activeSince', \OCP\DB\Schema\ColumnType::Datetime, [
+			$table->addColumn('activeSince', ColumnType::Datetime, [
 				'notnull' => false,
 			]);
-			$table->addColumn('activeGuests', \OCP\DB\Schema\ColumnType::Integer, [
+			$table->addColumn('activeGuests', ColumnType::Integer, [
 				'notnull' => true,
 				'length' => 4,
 				'default' => 0,
@@ -118,23 +119,23 @@ class Version2001Date20171026134605 extends SimpleMigrationStep {
 		if (!$schema->hasTable('talk_participants')) {
 			$table = $schema->createTable('talk_participants');
 
-			$table->addColumn('userId', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('userId', ColumnType::String, [
 				'notnull' => false,
 				'length' => 255,
 			]);
-			$table->addColumn('roomId', \OCP\DB\Schema\ColumnType::Integer, [
+			$table->addColumn('roomId', ColumnType::Integer, [
 				'notnull' => true,
 				'length' => 11,
 			]);
-			$table->addColumn('lastPing', \OCP\DB\Schema\ColumnType::Integer, [
+			$table->addColumn('lastPing', ColumnType::Integer, [
 				'notnull' => true,
 				'length' => 11,
 			]);
-			$table->addColumn('sessionId', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('sessionId', ColumnType::String, [
 				'notnull' => true,
 				'length' => 255,
 			]);
-			$table->addColumn('participantType', \OCP\DB\Schema\ColumnType::Smallint, [
+			$table->addColumn('participantType', ColumnType::Smallint, [
 				'notnull' => true,
 				'length' => 6,
 				'default' => 0,

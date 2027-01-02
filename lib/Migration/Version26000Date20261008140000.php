@@ -10,6 +10,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
+use OCP\DB\Schema\ColumnType;
 use OCP\Migration\Attributes\CreateTable;
 use OCP\Migration\IOutput;
 use OCP\Migration\SimpleMigrationStep;
@@ -36,12 +37,12 @@ class Version26000Date20261008140000 extends SimpleMigrationStep {
 		}
 
 		$table = $schema->createTable('talk_matrix_accounts');
-		$table->addColumn('id', \OCP\DB\Schema\ColumnType::Bigint, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
-		$table->addColumn('user_id', \OCP\DB\Schema\ColumnType::String, ['notnull' => true, 'length' => 64]);
-		$table->addColumn('homeserver_id', \OCP\DB\Schema\ColumnType::Bigint, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
-		$table->addColumn('mxid', \OCP\DB\Schema\ColumnType::String, ['notnull' => true, 'length' => 255]);
-		$table->addColumn('access_token', \OCP\DB\Schema\ColumnType::Text, ['notnull' => false]);
-		$table->addColumn('device_id', \OCP\DB\Schema\ColumnType::String, ['notnull' => true, 'length' => 255]);
+		$table->addColumn('id', ColumnType::Bigint, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
+		$table->addColumn('user_id', ColumnType::String, ['notnull' => true, 'length' => 64]);
+		$table->addColumn('homeserver_id', ColumnType::Bigint, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
+		$table->addColumn('mxid', ColumnType::String, ['notnull' => true, 'length' => 255]);
+		$table->addColumn('access_token', ColumnType::Text, ['notnull' => false]);
+		$table->addColumn('device_id', ColumnType::String, ['notnull' => true, 'length' => 255]);
 		$table->setPrimaryKey(['id']);
 		$table->addUniqueIndex(['user_id'], 'tma_user_id');
 		$table->addIndex(['homeserver_id', 'user_id'], 'tma_homeserver');

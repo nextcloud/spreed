@@ -11,6 +11,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
+use OCP\DB\Schema\ColumnType;
 use OCP\Migration\Attributes\CreateTable;
 use OCP\Migration\IOutput;
 use OCP\Migration\SimpleMigrationStep;
@@ -40,53 +41,53 @@ class Version15000Date20220503121308 extends SimpleMigrationStep {
 		if (!$schema->hasTable('talk_polls')) {
 			$table = $schema->createTable('talk_polls');
 
-			$table->addColumn('id', \OCP\DB\Schema\ColumnType::Bigint, [
+			$table->addColumn('id', ColumnType::Bigint, [
 				'autoincrement' => true,
 				'notnull' => true,
 				'length' => 20,
 			]);
-			$table->addColumn('room_id', \OCP\DB\Schema\ColumnType::Bigint, [
+			$table->addColumn('room_id', ColumnType::Bigint, [
 				'notnull' => true,
 				'length' => 20,
 			]);
-			$table->addColumn('question', \OCP\DB\Schema\ColumnType::Text, [
+			$table->addColumn('question', ColumnType::Text, [
 				'notnull' => false,
 				'length' => null,
 			]);
-			$table->addColumn('options', \OCP\DB\Schema\ColumnType::Text, [
+			$table->addColumn('options', ColumnType::Text, [
 				'notnull' => false,
 				'length' => null,
 			]);
-			$table->addColumn('votes', \OCP\DB\Schema\ColumnType::Text, [
+			$table->addColumn('votes', ColumnType::Text, [
 				'notnull' => false,
 				'length' => null,
 			]);
-			$table->addColumn('num_voters', \OCP\DB\Schema\ColumnType::Bigint, [
+			$table->addColumn('num_voters', ColumnType::Bigint, [
 				'notnull' => false,
 				'length' => 20,
 				'default' => 0,
 			]);
-			$table->addColumn('actor_type', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('actor_type', ColumnType::String, [
 				'notnull' => true,
 				'length' => 64,
 			]);
-			$table->addColumn('actor_id', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('actor_id', ColumnType::String, [
 				'notnull' => true,
 				'length' => 64,
 			]);
-			$table->addColumn('display_name', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('display_name', ColumnType::String, [
 				'notnull' => false,
 				'length' => 255,
 			]);
-			$table->addColumn('status', \OCP\DB\Schema\ColumnType::Smallint, [
+			$table->addColumn('status', ColumnType::Smallint, [
 				'notnull' => false,
 				'default' => 0,
 			]);
-			$table->addColumn('result_mode', \OCP\DB\Schema\ColumnType::Smallint, [
+			$table->addColumn('result_mode', ColumnType::Smallint, [
 				'notnull' => false,
 				'default' => 0,
 			]);
-			$table->addColumn('max_votes', \OCP\DB\Schema\ColumnType::Integer, [
+			$table->addColumn('max_votes', ColumnType::Integer, [
 				'notnull' => true,
 				'default' => 0,
 			]);
@@ -98,32 +99,32 @@ class Version15000Date20220503121308 extends SimpleMigrationStep {
 		if (!$schema->hasTable('talk_poll_votes')) {
 			$table = $schema->createTable('talk_poll_votes');
 
-			$table->addColumn('id', \OCP\DB\Schema\ColumnType::Bigint, [
+			$table->addColumn('id', ColumnType::Bigint, [
 				'autoincrement' => true,
 				'notnull' => true,
 				'length' => 20,
 			]);
-			$table->addColumn('poll_id', \OCP\DB\Schema\ColumnType::Bigint, [
+			$table->addColumn('poll_id', ColumnType::Bigint, [
 				'notnull' => true,
 				'length' => 20,
 			]);
-			$table->addColumn('room_id', \OCP\DB\Schema\ColumnType::Bigint, [
+			$table->addColumn('room_id', ColumnType::Bigint, [
 				'notnull' => true,
 				'length' => 20,
 			]);
-			$table->addColumn('actor_type', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('actor_type', ColumnType::String, [
 				'notnull' => true,
 				'length' => 64,
 			]);
-			$table->addColumn('actor_id', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('actor_id', ColumnType::String, [
 				'notnull' => true,
 				'length' => 64,
 			]);
-			$table->addColumn('display_name', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('display_name', ColumnType::String, [
 				'notnull' => false,
 				'length' => 255,
 			]);
-			$table->addColumn('option_id', \OCP\DB\Schema\ColumnType::Integer, [
+			$table->addColumn('option_id', ColumnType::Integer, [
 				'notnull' => true,
 				'length' => 6,
 			]);

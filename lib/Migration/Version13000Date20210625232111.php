@@ -10,6 +10,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\DB\Types;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
@@ -34,14 +35,14 @@ class Version13000Date20210625232111 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_attendees');
 		if (!$table->hasColumn('access_token')) {
-			$table->addColumn('access_token', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('access_token', SchemaColumnType::String, [
 				'notnull' => false,
 				'default' => null,
 				'length' => 64
 			]);
 		}
 		if (!$table->hasColumn('remote_id')) {
-			$table->addColumn('remote_id', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('remote_id', SchemaColumnType::String, [
 				'notnull' => false,
 				'default' => null,
 				'length' => 255,
@@ -50,7 +51,7 @@ class Version13000Date20210625232111 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_rooms');
 		if (!$table->hasColumn('server_url')) {
-			$table->addColumn('server_url', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('server_url', SchemaColumnType::String, [
 				'notnull' => false,
 				'default' => null,
 			]);

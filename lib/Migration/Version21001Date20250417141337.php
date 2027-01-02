@@ -11,6 +11,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
+use OCP\DB\Schema\ColumnType;
 use OCP\Migration\Attributes\CreateTable;
 use OCP\Migration\IOutput;
 use OCP\Migration\SimpleMigrationStep;
@@ -33,16 +34,16 @@ class Version21001Date20250417141337 extends SimpleMigrationStep {
 		}
 
 		$table = $schema->createTable('talk_phone_numbers');
-		$table->addColumn('id', \OCP\DB\Schema\ColumnType::Bigint, [
+		$table->addColumn('id', ColumnType::Bigint, [
 			'autoincrement' => true,
 			'notnull' => true,
 			'length' => 20,
 		]);
-		$table->addColumn('phone_number', \OCP\DB\Schema\ColumnType::String, [
+		$table->addColumn('phone_number', ColumnType::String, [
 			'notnull' => true,
 			'length' => 255,
 		]);
-		$table->addColumn('actor_id', \OCP\DB\Schema\ColumnType::String, [
+		$table->addColumn('actor_id', ColumnType::String, [
 			'notnull' => true,
 			'length' => 255,
 		]);

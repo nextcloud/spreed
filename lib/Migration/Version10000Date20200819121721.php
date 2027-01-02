@@ -10,6 +10,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
+use OCP\DB\Schema\ColumnType;
 use OCP\Migration\Attributes\CreateTable;
 use OCP\Migration\IOutput;
 use OCP\Migration\SimpleMigrationStep;
@@ -29,15 +30,15 @@ class Version10000Date20200819121721 extends SimpleMigrationStep {
 
 		if (!$schema->hasTable('talk_bridges')) {
 			$table = $schema->createTable('talk_bridges');
-			$table->addColumn('id', \OCP\DB\Schema\ColumnType::Bigint, [
+			$table->addColumn('id', ColumnType::Bigint, [
 				'autoincrement' => true,
 				'notnull' => true,
 			]);
-			$table->addColumn('room_id', \OCP\DB\Schema\ColumnType::Bigint, [
+			$table->addColumn('room_id', ColumnType::Bigint, [
 				'notnull' => true,
 				'unsigned' => true,
 			]);
-			$table->addColumn('json_values', \OCP\DB\Schema\ColumnType::Text, [
+			$table->addColumn('json_values', ColumnType::Text, [
 				'notnull' => true,
 			]);
 			$table->addUniqueIndex(['room_id'], 'tbr_room_id');

@@ -12,6 +12,7 @@ use Closure;
 use OCA\Talk\Model\Attachment;
 use OCP\DB\ISchemaWrapper;
 use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\DB\Schema\ColumnType;
 use OCP\IDBConnection;
 use OCP\Migration\Attributes\CreateTable;
 use OCP\Migration\Attributes\DataCleansing;
@@ -40,31 +41,31 @@ class Version14000Date20220330141647 extends SimpleMigrationStep {
 
 		if (!$schema->hasTable('talk_attachments')) {
 			$table = $schema->createTable('talk_attachments');
-			$table->addColumn('id', \OCP\DB\Schema\ColumnType::Bigint, [
+			$table->addColumn('id', ColumnType::Bigint, [
 				'autoincrement' => true,
 				'notnull' => true,
 			]);
-			$table->addColumn('room_id', \OCP\DB\Schema\ColumnType::Bigint, [
+			$table->addColumn('room_id', ColumnType::Bigint, [
 				'notnull' => true,
 				'unsigned' => true,
 			]);
-			$table->addColumn('message_id', \OCP\DB\Schema\ColumnType::Bigint, [
+			$table->addColumn('message_id', ColumnType::Bigint, [
 				'notnull' => true,
 				'unsigned' => true,
 			]);
-			$table->addColumn('message_time', \OCP\DB\Schema\ColumnType::Bigint, [
+			$table->addColumn('message_time', ColumnType::Bigint, [
 				'notnull' => true,
 				'unsigned' => true,
 			]);
-			$table->addColumn('object_type', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('object_type', ColumnType::String, [
 				'notnull' => true,
 				'length' => 64,
 			]);
-			$table->addColumn('actor_type', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('actor_type', ColumnType::String, [
 				'notnull' => true,
 				'length' => 64,
 			]);
-			$table->addColumn('actor_id', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('actor_id', ColumnType::String, [
 				'notnull' => true,
 				'length' => 64,
 			]);

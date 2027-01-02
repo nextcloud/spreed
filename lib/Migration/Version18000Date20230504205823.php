@@ -10,6 +10,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
+use OCP\DB\Schema\ColumnType;
 use OCP\Migration\Attributes\CreateTable;
 use OCP\Migration\IOutput;
 use OCP\Migration\SimpleMigrationStep;
@@ -39,39 +40,39 @@ class Version18000Date20230504205823 extends SimpleMigrationStep {
 
 		if (!$schema->hasTable('talk_bots_server')) {
 			$table = $schema->createTable('talk_bots_server');
-			$table->addColumn('id', \OCP\DB\Schema\ColumnType::Bigint, [
+			$table->addColumn('id', ColumnType::Bigint, [
 				'autoincrement' => true,
 				'notnull' => true,
 				'length' => 20,
 			]);
-			$table->addColumn('name', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('name', ColumnType::String, [
 				'length' => 64,
 			]);
-			$table->addColumn('url', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('url', ColumnType::String, [
 				'length' => 4000,
 			]);
-			$table->addColumn('url_hash', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('url_hash', ColumnType::String, [
 				'length' => 64,
 			]);
-			$table->addColumn('description', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('description', ColumnType::String, [
 				'length' => 4000,
 				'notnull' => false,
 			]);
-			$table->addColumn('secret', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('secret', ColumnType::String, [
 				'length' => 128,
 			]);
-			$table->addColumn('error_count', \OCP\DB\Schema\ColumnType::Bigint, [
+			$table->addColumn('error_count', ColumnType::Bigint, [
 				'default' => 0,
 				'unsigned' => true,
 			]);
-			$table->addColumn('last_error_date', \OCP\DB\Schema\ColumnType::Datetime, [
+			$table->addColumn('last_error_date', ColumnType::Datetime, [
 				'notnull' => false,
 			]);
-			$table->addColumn('last_error_message', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('last_error_message', ColumnType::String, [
 				'length' => 4000,
 				'notnull' => false,
 			]);
-			$table->addColumn('state', \OCP\DB\Schema\ColumnType::Smallint, [
+			$table->addColumn('state', ColumnType::Smallint, [
 				'default' => 0,
 				'notnull' => false,
 				'unsigned' => true,
@@ -83,20 +84,20 @@ class Version18000Date20230504205823 extends SimpleMigrationStep {
 			$table->addUniqueIndex(['secret'], 'talk_bots_server_secret');
 
 			$table = $schema->createTable('talk_bots_conversation');
-			$table->addColumn('id', \OCP\DB\Schema\ColumnType::Bigint, [
+			$table->addColumn('id', ColumnType::Bigint, [
 				'autoincrement' => true,
 				'notnull' => true,
 				'length' => 20,
 			]);
-			$table->addColumn('bot_id', \OCP\DB\Schema\ColumnType::Bigint, [
+			$table->addColumn('bot_id', ColumnType::Bigint, [
 				'default' => 0,
 				'unsigned' => true,
 			]);
-			$table->addColumn('token', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('token', ColumnType::String, [
 				'length' => 64,
 				'notnull' => false,
 			]);
-			$table->addColumn('state', \OCP\DB\Schema\ColumnType::Smallint, [
+			$table->addColumn('state', ColumnType::Smallint, [
 				'default' => 0,
 				'notnull' => false,
 				'unsigned' => true,

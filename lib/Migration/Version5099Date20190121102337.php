@@ -10,6 +10,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
+use OCP\DB\Schema\ColumnType;
 use OCP\Migration\Attributes\CreateTable;
 use OCP\Migration\IOutput;
 use OCP\Migration\SimpleMigrationStep;
@@ -30,33 +31,33 @@ class Version5099Date20190121102337 extends SimpleMigrationStep {
 		if (!$schema->hasTable('talk_commands')) {
 			$table = $schema->createTable('talk_commands');
 
-			$table->addColumn('id', \OCP\DB\Schema\ColumnType::Integer, [
+			$table->addColumn('id', ColumnType::Integer, [
 				'autoincrement' => true,
 				'notnull' => true,
 				'length' => 20,
 			]);
-			$table->addColumn('app', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('app', ColumnType::String, [
 				'notnull' => false,
 				'length' => 64,
 				'default' => '',
 			]);
-			$table->addColumn('name', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('name', ColumnType::String, [
 				'notnull' => true,
 				'length' => 64,
 			]);
-			$table->addColumn('command', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('command', ColumnType::String, [
 				'notnull' => true,
 				'length' => 64,
 			]);
-			$table->addColumn('script', \OCP\DB\Schema\ColumnType::Text, [
+			$table->addColumn('script', ColumnType::Text, [
 				'notnull' => true,
 			]);
-			$table->addColumn('response', \OCP\DB\Schema\ColumnType::Integer, [
+			$table->addColumn('response', ColumnType::Integer, [
 				'notnull' => true,
 				'length' => 6,
 				'default' => 1,
 			]);
-			$table->addColumn('enabled', \OCP\DB\Schema\ColumnType::Integer, [
+			$table->addColumn('enabled', ColumnType::Integer, [
 				'notnull' => true,
 				'length' => 6,
 				'default' => 1,

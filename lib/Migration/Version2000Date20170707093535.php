@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace OCA\Talk\Migration;
 
 use OCP\DB\ISchemaWrapper;
+use OCP\DB\Schema\ColumnType;
 use OCP\Migration\Attributes\CreateTable;
 use OCP\Migration\IOutput;
 use OCP\Migration\SimpleMigrationStep;
@@ -32,27 +33,27 @@ class Version2000Date20170707093535 extends SimpleMigrationStep {
 		if (!$schema->hasTable('spreedme_messages')) {
 			$table = $schema->createTable('spreedme_messages');
 
-			$table->addColumn('id', \OCP\DB\Schema\ColumnType::Integer, [
+			$table->addColumn('id', ColumnType::Integer, [
 				'autoincrement' => true,
 				'notnull' => true,
 				'length' => 11,
 			]);
-			$table->addColumn('sender', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('sender', ColumnType::String, [
 				'notnull' => true,
 				'length' => 255,
 			]);
-			$table->addColumn('recipient', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('recipient', ColumnType::String, [
 				'notnull' => true,
 				'length' => 255,
 			]);
-			$table->addColumn('sessionId', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('sessionId', ColumnType::String, [
 				'notnull' => true,
 				'length' => 255,
 			]);
-			$table->addColumn('object', \OCP\DB\Schema\ColumnType::Text, [
+			$table->addColumn('object', ColumnType::Text, [
 				'notnull' => true,
 			]);
-			$table->addColumn('timestamp', \OCP\DB\Schema\ColumnType::Integer, [
+			$table->addColumn('timestamp', ColumnType::Integer, [
 				'notnull' => true,
 				'length' => 11,
 			]);
@@ -63,22 +64,22 @@ class Version2000Date20170707093535 extends SimpleMigrationStep {
 		if (!$schema->hasTable('spreedme_rooms')) {
 			$table = $schema->createTable('spreedme_rooms');
 
-			$table->addColumn('id', \OCP\DB\Schema\ColumnType::Integer, [
+			$table->addColumn('id', ColumnType::Integer, [
 				'autoincrement' => true,
 				'notnull' => true,
 				'length' => 11,
 			]);
-			$table->addColumn('name', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('name', ColumnType::String, [
 				'notnull' => false,
 				'length' => 255,
 				'default' => '',
 			]);
-			$table->addColumn('token', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('token', ColumnType::String, [
 				'notnull' => false,
 				'length' => 32,
 				'default' => '',
 			]);
-			$table->addColumn('type', \OCP\DB\Schema\ColumnType::Integer, [
+			$table->addColumn('type', ColumnType::Integer, [
 				'notnull' => true,
 				'length' => 11,
 			]);
@@ -91,19 +92,19 @@ class Version2000Date20170707093535 extends SimpleMigrationStep {
 		if (!$schema->hasTable('spreedme_room_participants')) {
 			$table = $schema->createTable('spreedme_room_participants');
 
-			$table->addColumn('userId', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('userId', ColumnType::String, [
 				'notnull' => false,
 				'length' => 255,
 			]);
-			$table->addColumn('roomId', \OCP\DB\Schema\ColumnType::Integer, [
+			$table->addColumn('roomId', ColumnType::Integer, [
 				'notnull' => true,
 				'length' => 11,
 			]);
-			$table->addColumn('lastPing', \OCP\DB\Schema\ColumnType::Integer, [
+			$table->addColumn('lastPing', ColumnType::Integer, [
 				'notnull' => true,
 				'length' => 11,
 			]);
-			$table->addColumn('sessionId', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('sessionId', ColumnType::String, [
 				'notnull' => true,
 				'length' => 255,
 			]);

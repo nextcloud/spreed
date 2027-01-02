@@ -12,6 +12,7 @@ namespace OCA\Talk\Migration;
 use Closure;
 use OCA\Talk\Participant;
 use OCP\DB\ISchemaWrapper;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\Attributes\CreateTable;
@@ -44,19 +45,19 @@ class Version22000Date20250623142327 extends SimpleMigrationStep {
 		}
 
 		$table = $schema->createTable('talk_threads');
-		$table->addColumn('id', \OCP\DB\Schema\ColumnType::Bigint, [
+		$table->addColumn('id', SchemaColumnType::Bigint, [
 			'notnull' => true,
 			'length' => 20,
 		]);
-		$table->addColumn('room_id', \OCP\DB\Schema\ColumnType::Bigint, [
+		$table->addColumn('room_id', SchemaColumnType::Bigint, [
 			'notnull' => true,
 			'length' => 20,
 		]);
-		$table->addColumn('last_message_id', \OCP\DB\Schema\ColumnType::Bigint, [
+		$table->addColumn('last_message_id', SchemaColumnType::Bigint, [
 			'default' => 0,
 			'length' => 20,
 		]);
-		$table->addColumn('num_replies', \OCP\DB\Schema\ColumnType::Bigint, [
+		$table->addColumn('num_replies', SchemaColumnType::Bigint, [
 			'default' => 0,
 			'length' => 20,
 		]);
@@ -65,48 +66,48 @@ class Version22000Date20250623142327 extends SimpleMigrationStep {
 		$table->addIndex(['room_id'], 'tt_room_threads');
 
 		$table = $schema->createTable('talk_thread_attendees');
-		$table->addColumn('id', \OCP\DB\Schema\ColumnType::Bigint, [
+		$table->addColumn('id', SchemaColumnType::Bigint, [
 			'autoincrement' => true,
 			'notnull' => true,
 			'length' => 20,
 		]);
-		$table->addColumn('room_id', \OCP\DB\Schema\ColumnType::Bigint, [
+		$table->addColumn('room_id', SchemaColumnType::Bigint, [
 			'notnull' => true,
 			'length' => 20,
 		]);
-		$table->addColumn('thread_id', \OCP\DB\Schema\ColumnType::Bigint, [
+		$table->addColumn('thread_id', SchemaColumnType::Bigint, [
 			'notnull' => true,
 			'length' => 20,
 		]);
-		$table->addColumn('attendee_id', \OCP\DB\Schema\ColumnType::Bigint, [
+		$table->addColumn('attendee_id', SchemaColumnType::Bigint, [
 			'notnull' => true,
 			'length' => 20,
 		]);
-		$table->addColumn('actor_type', \OCP\DB\Schema\ColumnType::String, [
+		$table->addColumn('actor_type', SchemaColumnType::String, [
 			'notnull' => true,
 			'length' => 255,
 		]);
-		$table->addColumn('actor_id', \OCP\DB\Schema\ColumnType::String, [
+		$table->addColumn('actor_id', SchemaColumnType::String, [
 			'notnull' => true,
 			'length' => 255,
 		]);
-		$table->addColumn('notification_level', \OCP\DB\Schema\ColumnType::Integer, [
+		$table->addColumn('notification_level', SchemaColumnType::Integer, [
 			'notnull' => false,
 			'default' => Participant::NOTIFY_DEFAULT,
 		]);
-		$table->addColumn('last_read_message', \OCP\DB\Schema\ColumnType::Bigint, [
+		$table->addColumn('last_read_message', SchemaColumnType::Bigint, [
 			'notnull' => false,
 			'default' => 0,
 		]);
-		$table->addColumn('last_mention_message', \OCP\DB\Schema\ColumnType::Bigint, [
+		$table->addColumn('last_mention_message', SchemaColumnType::Bigint, [
 			'notnull' => false,
 			'default' => 0,
 		]);
-		$table->addColumn('last_mention_direct', \OCP\DB\Schema\ColumnType::Bigint, [
+		$table->addColumn('last_mention_direct', SchemaColumnType::Bigint, [
 			'notnull' => false,
 			'default' => 0,
 		]);
-		$table->addColumn('read_privacy', \OCP\DB\Schema\ColumnType::Smallint, [
+		$table->addColumn('read_privacy', SchemaColumnType::Smallint, [
 			'notnull' => false,
 			'default' => 0,
 			'unsigned' => true,
@@ -119,19 +120,19 @@ class Version22000Date20250623142327 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_attendees');
 		if (!$table->hasColumn('has_unread_threads')) {
-			$table->addColumn('has_unread_threads', \OCP\DB\Schema\ColumnType::Boolean, [
+			$table->addColumn('has_unread_threads', SchemaColumnType::Boolean, [
 				'default' => 0,
 				'notnull' => false,
 			]);
 		}
 		if (!$table->hasColumn('has_unread_thread_mentions')) {
-			$table->addColumn('has_unread_thread_mentions', \OCP\DB\Schema\ColumnType::Boolean, [
+			$table->addColumn('has_unread_thread_mentions', SchemaColumnType::Boolean, [
 				'default' => 0,
 				'notnull' => false,
 			]);
 		}
 		if (!$table->hasColumn('has_unread_thread_directs')) {
-			$table->addColumn('has_unread_thread_directs', \OCP\DB\Schema\ColumnType::Boolean, [
+			$table->addColumn('has_unread_thread_directs', SchemaColumnType::Boolean, [
 				'default' => 0,
 				'notnull' => false,
 			]);

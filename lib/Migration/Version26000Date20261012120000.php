@@ -10,6 +10,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\AddIndex;
 use OCP\Migration\Attributes\ColumnType;
@@ -44,52 +45,52 @@ class Version26000Date20261012120000 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_matrix_accounts');
 		if (!$table->hasColumn('olm_account')) {
-			$table->addColumn('olm_account', \OCP\DB\Schema\ColumnType::Text, ['notnull' => false]);
+			$table->addColumn('olm_account', SchemaColumnType::Text, ['notnull' => false]);
 		}
 
 		$table = $schema->getTable('talk_matrix_events');
 		if (!$table->hasColumn('megolm_session')) {
-			$table->addColumn('megolm_session', \OCP\DB\Schema\ColumnType::String, ['notnull' => false, 'length' => 64]);
-			$table->addColumn('megolm_index', \OCP\DB\Schema\ColumnType::Bigint, ['notnull' => false, 'unsigned' => true, 'length' => 20]);
-			$table->addColumn('ciphertext', \OCP\DB\Schema\ColumnType::Text, ['notnull' => false]);
+			$table->addColumn('megolm_session', SchemaColumnType::String, ['notnull' => false, 'length' => 64]);
+			$table->addColumn('megolm_index', SchemaColumnType::Bigint, ['notnull' => false, 'unsigned' => true, 'length' => 20]);
+			$table->addColumn('ciphertext', SchemaColumnType::Text, ['notnull' => false]);
 			$table->addIndex(['matrix_room_id', 'megolm_session'], 'tme_megolm');
 		}
 
 		if (!$schema->hasTable('talk_matrix_devices')) {
 			$table = $schema->createTable('talk_matrix_devices');
-			$table->addColumn('id', \OCP\DB\Schema\ColumnType::Bigint, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
-			$table->addColumn('account_id', \OCP\DB\Schema\ColumnType::Bigint, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
-			$table->addColumn('mxid', \OCP\DB\Schema\ColumnType::String, ['notnull' => true, 'length' => 255]);
-			$table->addColumn('device_id', \OCP\DB\Schema\ColumnType::String, ['notnull' => true, 'length' => 255]);
-			$table->addColumn('curve25519', \OCP\DB\Schema\ColumnType::String, ['notnull' => true, 'length' => 64]);
-			$table->addColumn('ed25519', \OCP\DB\Schema\ColumnType::String, ['notnull' => true, 'length' => 64]);
-			$table->addColumn('outdated', \OCP\DB\Schema\ColumnType::Boolean, ['notnull' => false, 'default' => false]);
+			$table->addColumn('id', SchemaColumnType::Bigint, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
+			$table->addColumn('account_id', SchemaColumnType::Bigint, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
+			$table->addColumn('mxid', SchemaColumnType::String, ['notnull' => true, 'length' => 255]);
+			$table->addColumn('device_id', SchemaColumnType::String, ['notnull' => true, 'length' => 255]);
+			$table->addColumn('curve25519', SchemaColumnType::String, ['notnull' => true, 'length' => 64]);
+			$table->addColumn('ed25519', SchemaColumnType::String, ['notnull' => true, 'length' => 64]);
+			$table->addColumn('outdated', SchemaColumnType::Boolean, ['notnull' => false, 'default' => false]);
 			$table->setPrimaryKey(['id']);
 			$table->addUniqueIndex(['account_id', 'mxid', 'device_id'], 'tmd_device');
 		}
 
 		if (!$schema->hasTable('talk_matrix_olm_sessions')) {
 			$table = $schema->createTable('talk_matrix_olm_sessions');
-			$table->addColumn('id', \OCP\DB\Schema\ColumnType::Bigint, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
-			$table->addColumn('account_id', \OCP\DB\Schema\ColumnType::Bigint, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
-			$table->addColumn('sender_key', \OCP\DB\Schema\ColumnType::String, ['notnull' => true, 'length' => 64]);
-			$table->addColumn('session_id', \OCP\DB\Schema\ColumnType::String, ['notnull' => true, 'length' => 64]);
-			$table->addColumn('pickle', \OCP\DB\Schema\ColumnType::Text, ['notnull' => true]);
-			$table->addColumn('last_used', \OCP\DB\Schema\ColumnType::Bigint, ['notnull' => true, 'unsigned' => true, 'length' => 20, 'default' => 0]);
+			$table->addColumn('id', SchemaColumnType::Bigint, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
+			$table->addColumn('account_id', SchemaColumnType::Bigint, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
+			$table->addColumn('sender_key', SchemaColumnType::String, ['notnull' => true, 'length' => 64]);
+			$table->addColumn('session_id', SchemaColumnType::String, ['notnull' => true, 'length' => 64]);
+			$table->addColumn('pickle', SchemaColumnType::Text, ['notnull' => true]);
+			$table->addColumn('last_used', SchemaColumnType::Bigint, ['notnull' => true, 'unsigned' => true, 'length' => 20, 'default' => 0]);
 			$table->setPrimaryKey(['id']);
 			$table->addUniqueIndex(['account_id', 'sender_key', 'session_id'], 'tmos_session');
 		}
 
 		if (!$schema->hasTable('talk_matrix_megolm_in')) {
 			$table = $schema->createTable('talk_matrix_megolm_in');
-			$table->addColumn('id', \OCP\DB\Schema\ColumnType::Bigint, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
-			$table->addColumn('account_id', \OCP\DB\Schema\ColumnType::Bigint, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
-			$table->addColumn('room_id', \OCP\DB\Schema\ColumnType::String, ['notnull' => true, 'length' => 255]);
-			$table->addColumn('session_id', \OCP\DB\Schema\ColumnType::String, ['notnull' => true, 'length' => 64]);
-			$table->addColumn('sender', \OCP\DB\Schema\ColumnType::String, ['notnull' => true, 'length' => 255]);
-			$table->addColumn('sender_key', \OCP\DB\Schema\ColumnType::String, ['notnull' => true, 'length' => 64]);
-			$table->addColumn('first_known_index', \OCP\DB\Schema\ColumnType::Bigint, ['notnull' => true, 'unsigned' => true, 'length' => 20, 'default' => 0]);
-			$table->addColumn('pickle', \OCP\DB\Schema\ColumnType::Text, ['notnull' => true]);
+			$table->addColumn('id', SchemaColumnType::Bigint, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
+			$table->addColumn('account_id', SchemaColumnType::Bigint, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
+			$table->addColumn('room_id', SchemaColumnType::String, ['notnull' => true, 'length' => 255]);
+			$table->addColumn('session_id', SchemaColumnType::String, ['notnull' => true, 'length' => 64]);
+			$table->addColumn('sender', SchemaColumnType::String, ['notnull' => true, 'length' => 255]);
+			$table->addColumn('sender_key', SchemaColumnType::String, ['notnull' => true, 'length' => 64]);
+			$table->addColumn('first_known_index', SchemaColumnType::Bigint, ['notnull' => true, 'unsigned' => true, 'length' => 20, 'default' => 0]);
+			$table->addColumn('pickle', SchemaColumnType::Text, ['notnull' => true]);
 			$table->setPrimaryKey(['id']);
 			$table->addUniqueIndex(['account_id', 'room_id', 'session_id'], 'tmmi_session');
 		}

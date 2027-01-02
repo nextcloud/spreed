@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace OCA\Talk\Migration;
 
 use OCP\DB\ISchemaWrapper;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
@@ -30,7 +31,7 @@ class Version3003Date20180707222130 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_participants');
 		if (!$table->hasColumn('favorite')) {
-			$table->addColumn('favorite', \OCP\DB\Schema\ColumnType::Boolean, [
+			$table->addColumn('favorite', SchemaColumnType::Boolean, [
 				'default' => 0,
 			]);
 		}

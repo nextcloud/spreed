@@ -11,6 +11,7 @@ namespace OCA\Talk\Migration;
 use Closure;
 use OCP\DB\ISchemaWrapper;
 use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\IDBConnection;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
@@ -42,14 +43,14 @@ class Version11000Date20200922161218 extends SimpleMigrationStep {
 		if ($schema->hasTable('talk_bridges')) {
 			$table = $schema->getTable('talk_bridges');
 			if (!$table->hasColumn('enabled')) {
-				$table->addColumn('enabled', \OCP\DB\Schema\ColumnType::Smallint, [
+				$table->addColumn('enabled', SchemaColumnType::Smallint, [
 					'notnull' => true,
 					'default' => 0,
 					'unsigned' => true,
 				]);
 			}
 			if (!$table->hasColumn('pid')) {
-				$table->addColumn('pid', \OCP\DB\Schema\ColumnType::Integer, [
+				$table->addColumn('pid', SchemaColumnType::Integer, [
 					'notnull' => true,
 					'default' => 0,
 					'unsigned' => true,

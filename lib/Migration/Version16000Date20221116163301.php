@@ -11,6 +11,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
@@ -31,7 +32,7 @@ class Version16000Date20221116163301 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_rooms');
 		if (!$table->hasColumn('avatar')) {
-			$table->addColumn('avatar', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('avatar', SchemaColumnType::String, [
 				'notnull' => false,
 				'length' => 24,
 				'default' => '',

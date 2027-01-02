@@ -11,6 +11,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
@@ -33,7 +34,7 @@ class Version26000Date20261113100830 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_attendees');
 		if (!$table->hasColumn('mute_until')) {
-			$table->addColumn('mute_until', \OCP\DB\Schema\ColumnType::Bigint, [
+			$table->addColumn('mute_until', SchemaColumnType::Bigint, [
 				'notnull' => true,
 				'default' => 0,
 			]);

@@ -10,6 +10,7 @@ namespace OCA\Talk\Migration;
 
 use OCP\AppFramework\Services\IAppConfig;
 use OCP\DB\ISchemaWrapper;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\IDBConnection;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
@@ -50,10 +51,10 @@ class Version2001Date20180103144447 extends SimpleMigrationStep {
 		$table = $schema->getTable('talk_rooms');
 
 		if (!$table->hasColumn('active_since')) {
-			$table->addColumn('active_since', \OCP\DB\Schema\ColumnType::Datetime, [
+			$table->addColumn('active_since', SchemaColumnType::Datetime, [
 				'notnull' => false,
 			]);
-			$table->addColumn('active_guests', \OCP\DB\Schema\ColumnType::Integer, [
+			$table->addColumn('active_guests', SchemaColumnType::Integer, [
 				'notnull' => true,
 				'length' => 4,
 				'default' => 0,
@@ -64,34 +65,34 @@ class Version2001Date20180103144447 extends SimpleMigrationStep {
 		$table = $schema->getTable('talk_participants');
 
 		if (!$table->hasColumn('user_id')) {
-			$table->addColumn('user_id', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('user_id', SchemaColumnType::String, [
 				'notnull' => false,
 				'length' => 255,
 			]);
-			$table->addColumn('room_id', \OCP\DB\Schema\ColumnType::Integer, [
+			$table->addColumn('room_id', SchemaColumnType::Integer, [
 				'notnull' => true,
 				'length' => 11,
 				'default' => 0,
 				'unsigned' => true,
 			]);
-			$table->addColumn('last_ping', \OCP\DB\Schema\ColumnType::Integer, [
+			$table->addColumn('last_ping', SchemaColumnType::Integer, [
 				'notnull' => true,
 				'length' => 11,
 				'default' => 0,
 				'unsigned' => true,
 			]);
-			$table->addColumn('session_id', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('session_id', SchemaColumnType::String, [
 				'notnull' => true,
 				'length' => 255,
 				'default' => '0',
 			]);
-			$table->addColumn('participant_type', \OCP\DB\Schema\ColumnType::Smallint, [
+			$table->addColumn('participant_type', SchemaColumnType::Smallint, [
 				'notnull' => true,
 				'length' => 6,
 				'default' => 0,
 				'unsigned' => true,
 			]);
-			$table->addColumn('in_call', \OCP\DB\Schema\ColumnType::Boolean, [
+			$table->addColumn('in_call', SchemaColumnType::Boolean, [
 				'default' => 0,
 			]);
 		}

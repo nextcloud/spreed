@@ -10,6 +10,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
@@ -30,7 +31,7 @@ class Version13000Date20210901164235 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_attendees');
 		if (!$table->hasColumn('last_mention_direct')) {
-			$table->addColumn('last_mention_direct', \OCP\DB\Schema\ColumnType::Bigint, [
+			$table->addColumn('last_mention_direct', SchemaColumnType::Bigint, [
 				'default' => 0,
 			]);
 			return $schema;

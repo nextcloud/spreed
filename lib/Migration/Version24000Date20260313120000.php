@@ -11,6 +11,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\Attributes\CreateTable;
@@ -34,28 +35,28 @@ class Version24000Date20260313120000 extends SimpleMigrationStep {
 
 		if (!$schema->hasTable('talk_conversation_tags')) {
 			$table = $schema->createTable('talk_conversation_tags');
-			$table->addColumn('id', \OCP\DB\Schema\ColumnType::Bigint, [
+			$table->addColumn('id', SchemaColumnType::Bigint, [
 				'notnull' => true,
 				'unsigned' => true,
 				'length' => 20,
 			]);
-			$table->addColumn('user_id', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('user_id', SchemaColumnType::String, [
 				'notnull' => true,
 				'length' => 64,
 			]);
-			$table->addColumn('name', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('name', SchemaColumnType::String, [
 				'notnull' => true,
 				'length' => 255,
 			]);
-			$table->addColumn('sort_order', \OCP\DB\Schema\ColumnType::Integer, [
+			$table->addColumn('sort_order', SchemaColumnType::Integer, [
 				'notnull' => true,
 				'default' => 0,
 			]);
-			$table->addColumn('collapsed', \OCP\DB\Schema\ColumnType::Boolean, [
+			$table->addColumn('collapsed', SchemaColumnType::Boolean, [
 				'notnull' => false,
 				'default' => 0,
 			]);
-			$table->addColumn('type', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('type', SchemaColumnType::String, [
 				'notnull' => true,
 				'length' => 16,
 				'default' => 'custom',
@@ -71,7 +72,7 @@ class Version24000Date20260313120000 extends SimpleMigrationStep {
 
 		$attendeesTable = $schema->getTable('talk_attendees');
 		if (!$attendeesTable->hasColumn('tag_ids')) {
-			$attendeesTable->addColumn('tag_ids', \OCP\DB\Schema\ColumnType::Text, [
+			$attendeesTable->addColumn('tag_ids', SchemaColumnType::Text, [
 				'notnull' => false,
 				'default' => null,
 			]);

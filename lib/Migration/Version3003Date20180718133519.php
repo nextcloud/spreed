@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace OCA\Talk\Migration;
 
 use OCP\DB\ISchemaWrapper;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\IDBConnection;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
@@ -40,7 +41,7 @@ class Version3003Date20180718133519 extends SimpleMigrationStep {
 		$table = $schema->getTable('talk_rooms');
 
 		if (!$table->hasColumn('last_message')) {
-			$table->addColumn('last_message', \OCP\DB\Schema\ColumnType::Bigint, [
+			$table->addColumn('last_message', SchemaColumnType::Bigint, [
 				'notnull' => false,
 				'default' => 0,
 			]);

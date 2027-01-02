@@ -10,6 +10,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
@@ -36,7 +37,7 @@ class Version26000Date20261010120000 extends SimpleMigrationStep {
 		if ($table->hasColumn('creators')) {
 			return null;
 		}
-		$table->addColumn('creators', \OCP\DB\Schema\ColumnType::Text, ['notnull' => false]);
+		$table->addColumn('creators', SchemaColumnType::Text, ['notnull' => false]);
 		return $schema;
 	}
 }

@@ -11,6 +11,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
+use OCP\DB\Schema\ColumnType;
 use OCP\IDBConnection;
 use OCP\Migration\Attributes\CreateTable;
 use OCP\Migration\Attributes\DataCleansing;
@@ -44,34 +45,34 @@ class Version19000Date20240312105627 extends SimpleMigrationStep {
 		$schema = $schemaClosure();
 
 		$table = $schema->createTable('talk_retry_ocm');
-		$table->addColumn('id', \OCP\DB\Schema\ColumnType::Bigint, [
+		$table->addColumn('id', ColumnType::Bigint, [
 			'autoincrement' => true,
 			'notnull' => true,
 		]);
-		$table->addColumn('remote_server', \OCP\DB\Schema\ColumnType::String, [
+		$table->addColumn('remote_server', ColumnType::String, [
 			'notnull' => true,
 			'length' => 255,
 		]);
-		$table->addColumn('num_attempts', \OCP\DB\Schema\ColumnType::Integer, [
+		$table->addColumn('num_attempts', ColumnType::Integer, [
 			'default' => 0,
 			'unsigned' => true,
 		]);
-		$table->addColumn('next_retry', \OCP\DB\Schema\ColumnType::Datetime, [
+		$table->addColumn('next_retry', ColumnType::Datetime, [
 			'notnull' => false,
 		]);
-		$table->addColumn('notification_type', \OCP\DB\Schema\ColumnType::String, [
+		$table->addColumn('notification_type', ColumnType::String, [
 			'notnull' => true,
 			'length' => 64,
 		]);
-		$table->addColumn('resource_type', \OCP\DB\Schema\ColumnType::String, [
+		$table->addColumn('resource_type', ColumnType::String, [
 			'notnull' => true,
 			'length' => 64,
 		]);
-		$table->addColumn('provider_id', \OCP\DB\Schema\ColumnType::String, [
+		$table->addColumn('provider_id', ColumnType::String, [
 			'notnull' => true,
 			'length' => 64,
 		]);
-		$table->addColumn('notification', \OCP\DB\Schema\ColumnType::Text, [
+		$table->addColumn('notification', ColumnType::Text, [
 			'notnull' => true,
 		]);
 

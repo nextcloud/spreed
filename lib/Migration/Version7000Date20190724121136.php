@@ -10,6 +10,7 @@ namespace OCA\Talk\Migration;
 
 use OCP\DB\ISchemaWrapper;
 use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\IDBConnection;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
@@ -42,11 +43,11 @@ class Version7000Date20190724121136 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_participants');
 		if (!$table->hasColumn('last_read_message')) {
-			$table->addColumn('last_read_message', \OCP\DB\Schema\ColumnType::Bigint, [
+			$table->addColumn('last_read_message', SchemaColumnType::Bigint, [
 				'default' => 0,
 				'notnull' => false,
 			]);
-			$table->addColumn('last_mention_message', \OCP\DB\Schema\ColumnType::Bigint, [
+			$table->addColumn('last_mention_message', SchemaColumnType::Bigint, [
 				'default' => 0,
 				'notnull' => false,
 			]);

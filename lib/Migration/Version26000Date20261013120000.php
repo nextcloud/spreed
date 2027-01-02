@@ -10,6 +10,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
+use OCP\DB\Schema\ColumnType;
 use OCP\Migration\Attributes\CreateTable;
 use OCP\Migration\IOutput;
 use OCP\Migration\SimpleMigrationStep;
@@ -36,11 +37,11 @@ class Version26000Date20261013120000 extends SimpleMigrationStep {
 		}
 
 		$table = $schema->createTable('talk_matrix_megolm_out');
-		$table->addColumn('id', \OCP\DB\Schema\ColumnType::Bigint, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
-		$table->addColumn('account_id', \OCP\DB\Schema\ColumnType::Bigint, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
-		$table->addColumn('room_id', \OCP\DB\Schema\ColumnType::String, ['notnull' => true, 'length' => 255]);
-		$table->addColumn('pickle', \OCP\DB\Schema\ColumnType::Text, ['notnull' => true]);
-		$table->addColumn('shared_with', \OCP\DB\Schema\ColumnType::Text, ['notnull' => true]);
+		$table->addColumn('id', ColumnType::Bigint, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
+		$table->addColumn('account_id', ColumnType::Bigint, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
+		$table->addColumn('room_id', ColumnType::String, ['notnull' => true, 'length' => 255]);
+		$table->addColumn('pickle', ColumnType::Text, ['notnull' => true]);
+		$table->addColumn('shared_with', ColumnType::Text, ['notnull' => true]);
 		$table->setPrimaryKey(['id']);
 		$table->addUniqueIndex(['account_id', 'room_id'], 'tmmo_room');
 

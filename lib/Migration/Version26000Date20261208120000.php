@@ -11,6 +11,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\Attributes\CreateTable;
@@ -38,13 +39,13 @@ class Version26000Date20261208120000 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_rooms');
 		if (!$table->hasColumn('guests_folder_id')) {
-			$table->addColumn('guests_folder_id', \OCP\DB\Schema\ColumnType::Bigint, [
+			$table->addColumn('guests_folder_id', SchemaColumnType::Bigint, [
 				'notnull' => true,
 				'default' => 0,
 			]);
 		}
 		if (!$table->hasColumn('guests_folder_owner')) {
-			$table->addColumn('guests_folder_owner', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('guests_folder_owner', SchemaColumnType::String, [
 				'notnull' => false,
 				'length' => 64,
 			]);
@@ -52,32 +53,32 @@ class Version26000Date20261208120000 extends SimpleMigrationStep {
 
 		if (!$schema->hasTable('talk_upload_links')) {
 			$table = $schema->createTable('talk_upload_links');
-			$table->addColumn('id', \OCP\DB\Schema\ColumnType::Bigint, [
+			$table->addColumn('id', SchemaColumnType::Bigint, [
 				'notnull' => true,
 				'unsigned' => true,
 				'length' => 20,
 			]);
-			$table->addColumn('room_id', \OCP\DB\Schema\ColumnType::Bigint, [
+			$table->addColumn('room_id', SchemaColumnType::Bigint, [
 				'notnull' => true,
 				'length' => 20,
 			]);
-			$table->addColumn('attendee_id', \OCP\DB\Schema\ColumnType::Bigint, [
+			$table->addColumn('attendee_id', SchemaColumnType::Bigint, [
 				'notnull' => true,
 				'length' => 20,
 			]);
-			$table->addColumn('owner_id', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('owner_id', SchemaColumnType::String, [
 				'notnull' => true,
 				'length' => 64,
 			]);
-			$table->addColumn('share_id', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('share_id', SchemaColumnType::String, [
 				'notnull' => true,
 				'length' => 64,
 			]);
-			$table->addColumn('folder_id', \OCP\DB\Schema\ColumnType::Bigint, [
+			$table->addColumn('folder_id', SchemaColumnType::Bigint, [
 				'notnull' => true,
 				'length' => 20,
 			]);
-			$table->addColumn('expires_at', \OCP\DB\Schema\ColumnType::Datetime, [
+			$table->addColumn('expires_at', SchemaColumnType::Datetime, [
 				'notnull' => true,
 			]);
 			$table->setPrimaryKey(['id']);

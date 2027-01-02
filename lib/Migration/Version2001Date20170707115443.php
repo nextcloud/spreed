@@ -13,6 +13,7 @@ use OCA\Talk\Room;
 use OCP\AppFramework\Services\IAppConfig;
 use OCP\DB\ISchemaWrapper;
 use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\IDBConnection;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
@@ -44,7 +45,7 @@ class Version2001Date20170707115443 extends SimpleMigrationStep {
 		$table = $schema->getTable('spreedme_room_participants');
 
 		if (!$table->hasColumn('participantType')) {
-			$table->addColumn('participantType', \OCP\DB\Schema\ColumnType::Smallint, [
+			$table->addColumn('participantType', SchemaColumnType::Smallint, [
 				'notnull' => true,
 				'length' => 6,
 				'default' => 0,

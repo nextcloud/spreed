@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace OCA\Talk\Migration;
 
 use OCP\DB\ISchemaWrapper;
+use OCP\DB\Schema\ColumnType;
 use OCP\Migration\Attributes\CreateTable;
 use OCP\Migration\Attributes\DropTable;
 use OCP\Migration\IOutput;
@@ -32,18 +33,18 @@ class Version2001Date20170913104501 extends SimpleMigrationStep {
 		if (!$schema->hasTable('videocalls_signaling')) {
 			$table = $schema->createTable('videocalls_signaling');
 
-			$table->addColumn('sender', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('sender', ColumnType::String, [
 				'notnull' => true,
 				'length' => 255,
 			]);
-			$table->addColumn('recipient', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('recipient', ColumnType::String, [
 				'notnull' => true,
 				'length' => 255,
 			]);
-			$table->addColumn('message', \OCP\DB\Schema\ColumnType::Text, [
+			$table->addColumn('message', ColumnType::Text, [
 				'notnull' => true,
 			]);
-			$table->addColumn('timestamp', \OCP\DB\Schema\ColumnType::Integer, [
+			$table->addColumn('timestamp', ColumnType::Integer, [
 				'notnull' => true,
 				'length' => 11,
 			]);

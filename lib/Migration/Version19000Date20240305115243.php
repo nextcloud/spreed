@@ -11,6 +11,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
@@ -35,10 +36,10 @@ class Version19000Date20240305115243 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_proxy_messages');
 		if (!$table->hasColumn('creation_datetime')) {
-			$table->addColumn('creation_datetime', \OCP\DB\Schema\ColumnType::Datetime, [
+			$table->addColumn('creation_datetime', SchemaColumnType::Datetime, [
 				'notnull' => false,
 			]);
-			$table->addColumn('meta_data', \OCP\DB\Schema\ColumnType::Text, [
+			$table->addColumn('meta_data', SchemaColumnType::Text, [
 				'notnull' => false,
 			]);
 

@@ -11,6 +11,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
@@ -37,10 +38,10 @@ class Version26000Date20261214200000 extends SimpleMigrationStep {
 		if ($table->hasColumn('history_state')) {
 			return null;
 		}
-		$table->addColumn('history_state', \OCP\DB\Schema\ColumnType::Smallint, ['notnull' => true, 'default' => 0, 'unsigned' => true]);
-		$table->addColumn('history_token', \OCP\DB\Schema\ColumnType::Text, ['notnull' => false]);
-		$table->addColumn('history_attempts', \OCP\DB\Schema\ColumnType::Smallint, ['notnull' => true, 'default' => 0, 'unsigned' => true]);
-		$table->addColumn('history_retry_at', \OCP\DB\Schema\ColumnType::Bigint, ['notnull' => true, 'default' => 0, 'unsigned' => true]);
+		$table->addColumn('history_state', SchemaColumnType::Smallint, ['notnull' => true, 'default' => 0, 'unsigned' => true]);
+		$table->addColumn('history_token', SchemaColumnType::Text, ['notnull' => false]);
+		$table->addColumn('history_attempts', SchemaColumnType::Smallint, ['notnull' => true, 'default' => 0, 'unsigned' => true]);
+		$table->addColumn('history_retry_at', SchemaColumnType::Bigint, ['notnull' => true, 'default' => 0, 'unsigned' => true]);
 		return $schema;
 	}
 }

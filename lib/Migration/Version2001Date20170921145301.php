@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace OCA\Talk\Migration;
 
 use OCP\DB\ISchemaWrapper;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
@@ -29,7 +30,7 @@ class Version2001Date20170921145301 extends SimpleMigrationStep {
 		$schema = $schemaClosure();
 
 		$table = $schema->getTable('spreedme_rooms');
-		$table->addColumn('password', \OCP\DB\Schema\ColumnType::String, [
+		$table->addColumn('password', SchemaColumnType::String, [
 			'notnull' => false,
 			'length' => 255,
 			'default' => '',

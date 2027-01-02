@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace OCA\Talk\Migration;
 
 use OCP\DB\ISchemaWrapper;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
@@ -29,7 +30,7 @@ class Version3003Date20180722152849 extends SimpleMigrationStep {
 		$schema = $schemaClosure();
 
 		$table = $schema->getTable('talk_participants');
-		$table->addColumn('in_call', \OCP\DB\Schema\ColumnType::Integer, [
+		$table->addColumn('in_call', SchemaColumnType::Integer, [
 			'default' => 0,
 		]);
 

@@ -10,6 +10,7 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
+use OCP\DB\Schema\ColumnType as SchemaColumnType;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\AddIndex;
 use OCP\Migration\Attributes\ColumnType;
@@ -36,12 +37,12 @@ class Version14000Date20211203132513 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_rooms');
 		if (!$table->hasColumn('remote_server')) {
-			$table->addColumn('remote_server', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('remote_server', SchemaColumnType::String, [
 				'notnull' => false,
 				'length' => 512,
 				'default' => null,
 			]);
-			$table->addColumn('remote_token', \OCP\DB\Schema\ColumnType::String, [
+			$table->addColumn('remote_token', SchemaColumnType::String, [
 				'notnull' => false,
 				'length' => 32,
 				'default' => null,
