@@ -35,6 +35,17 @@ namespace OCA\Files_Sharing\Event {
 	use OCA\Files_Sharing\SharedMount;
 	use OCP\EventDispatcher\Event;
 	use OCP\IUser;
+	use OCP\Share\IShare;
+
+	class BeforeTemplateRenderedEvent extends Event {
+		public const SCOPE_PUBLIC_SHARE_AUTH = 'publicShareAuth';
+
+		public function getShare(): IShare {
+		}
+
+		public function getScope(): ?string {
+		}
+	}
 
 	class UserShareAccessUpdatedEvent extends Event {
 		/**

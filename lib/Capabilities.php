@@ -431,7 +431,7 @@ class Capabilities implements IPublicCapability {
 		}
 
 		$capabilities['config']['call']['predefined-backgrounds'] = $defaultBackgrounds;
-		$capabilities['config']['call']['predefined-backgrounds-v2'] = array_values($predefinedBackgrounds);
+		$capabilities['config']['call']['predefined-backgrounds-v2'] = $predefinedBackgrounds;
 
 		if ($user instanceof IUser) {
 			$userAllowedToUpload = $this->appConfig->getAppValueBool(Config::BACKGROUNDS_UPLOAD_USERS);

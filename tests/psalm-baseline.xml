@@ -1,16 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<files psalm-version="7.23.0@c966ac090b283e6650535cb0029ad62ece4535bb">
-  <file src="lib/AppInfo/Application.php">
-    <UndefinedClass>
-      <code><![CDATA[BeforeTemplateRenderedEvent]]></code>
-      <code><![CDATA[BeforeTemplateRenderedEvent]]></code>
-      <code><![CDATA[CircleEditedEvent]]></code>
-      <code><![CDATA[EditingCircleEvent]]></code>
-    </UndefinedClass>
-  </file>
+<files psalm-version="7.53.0@8a37f4d68a3b2cc32d908da091b6000a968485ec">
   <file src="lib/Capabilities.php">
     <DeprecatedInterface>
-      <code><![CDATA[private]]></code>
+      <code><![CDATA[ITranslationManager]]></code>
     </DeprecatedInterface>
   </file>
   <file src="lib/Chat/CommentsManager.php">
@@ -19,9 +11,6 @@
     </UndefinedMethod>
   </file>
   <file src="lib/Chat/Parser/SystemMessage.php">
-    <UndefinedClass>
-      <code><![CDATA[Reader]]></code>
-    </UndefinedClass>
     <UndefinedInterfaceMethod>
       <code><![CDATA[getContent]]></code>
     </UndefinedInterfaceMethod>
@@ -70,15 +59,6 @@
       <code><![CDATA[Room::OBJECT_TYPE_PHONE_LEGACY]]></code>
     </DeprecatedConstant>
   </file>
-  <file src="lib/Controller/TempAvatarController.php">
-    <MissingDependency>
-      <code><![CDATA[\OCP\Image]]></code>
-    </MissingDependency>
-    <UndefinedClass>
-      <code><![CDATA[$e]]></code>
-      <code><![CDATA[NotSquareException]]></code>
-    </UndefinedClass>
-  </file>
   <file src="lib/Federation/CloudFederationProviderTalk.php">
     <InvalidArgument>
       <code><![CDATA[$notification['messageData']]]></code>
@@ -89,28 +69,10 @@
       <code><![CDATA[$fileId]]></code>
     </InvalidArgument>
   </file>
-  <file src="lib/Listener/CalDavEventListener.php">
-    <UndefinedClass>
-      <code><![CDATA[Reader]]></code>
-    </UndefinedClass>
-  </file>
-  <file src="lib/Listener/CircleEditedListener.php">
-    <UndefinedClass>
-      <code><![CDATA[EditingCircleEvent]]></code>
-    </UndefinedClass>
-  </file>
   <file src="lib/Listener/RestrictStartingCalls.php">
     <DeprecatedConstant>
       <code><![CDATA[Room::OBJECT_TYPE_PHONE_LEGACY]]></code>
     </DeprecatedConstant>
-  </file>
-  <file src="lib/MatterbridgeManager.php">
-    <UndefinedClass>
-      <code><![CDATA[$this->tokenProvider]]></code>
-      <code><![CDATA[$this->tokenProvider]]></code>
-      <code><![CDATA[$this->tokenProvider]]></code>
-      <code><![CDATA[private]]></code>
-    </UndefinedClass>
   </file>
   <file src="lib/Migration/Version14000Date20220330141647.php">
     <DeprecatedMethod>
@@ -127,24 +89,10 @@
       <code><![CDATA[$this->rooms]]></code>
     </InvalidPropertyAssignmentValue>
   </file>
-  <file src="lib/PublicShare/TemplateLoader.php">
-    <UndefinedClass>
-      <code><![CDATA[BeforeTemplateRenderedEvent]]></code>
-    </UndefinedClass>
-  </file>
-  <file src="lib/PublicShareAuth/TemplateLoader.php">
-    <UndefinedClass>
-      <code><![CDATA[BeforeTemplateRenderedEvent]]></code>
-    </UndefinedClass>
-  </file>
   <file src="lib/Service/AvatarService.php">
     <DeprecatedConstant>
       <code><![CDATA[Room::OBJECT_TYPE_PHONE_LEGACY]]></code>
     </DeprecatedConstant>
-    <MissingDependency>
-      <code><![CDATA[\OCP\Image]]></code>
-      <code><![CDATA[\OCP\Image]]></code>
-    </MissingDependency>
   </file>
   <file src="lib/Service/RecordingService.php">
     <LessSpecificReturnStatement>
@@ -164,17 +112,5 @@
     <DeprecatedConstant>
       <code><![CDATA[Room::OBJECT_TYPE_PHONE_LEGACY]]></code>
     </DeprecatedConstant>
-  </file>
-  <file src="lib/Share/Listener.php">
-    <UndefinedClass>
-      <code><![CDATA[Filesystem]]></code>
-      <code><![CDATA[Filesystem]]></code>
-      <code><![CDATA[Filesystem]]></code>
-    </UndefinedClass>
-  </file>
-  <file src="lib/Share/RoomShareProvider.php">
-    <UndefinedClass>
-      <code><![CDATA[Cache]]></code>
-    </UndefinedClass>
   </file>
 </files>
