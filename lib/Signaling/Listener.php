@@ -41,6 +41,7 @@ use OCA\Talk\Events\SystemMessageSentEvent;
 use OCA\Talk\Events\SystemMessagesMultipleSentEvent;
 use OCA\Talk\Events\UserJoinedRoomEvent;
 use OCA\Talk\Manager;
+use OCA\Talk\Model\Attendee;
 use OCA\Talk\Model\BreakoutRoom;
 use OCA\Talk\Model\Message;
 use OCA\Talk\Model\Poll;
@@ -136,6 +137,7 @@ class Listener implements IEventListener {
 			GuestJoinedRoomEvent::class,
 			BeforeRoomDeletedEvent::class,
 			UserJoinedRoomEvent::class => $this->refreshParticipantList($event->getRoom()),
+			AttendeesAddedEvent::class => $this->refreshParticipantListAttendeesAdded($event),
 			ParticipantModifiedEvent::class => $this->refreshParticipantListParticipantModified($event), // in_call, name, permissions
 			RoomModifiedEvent::class => $this->refreshParticipantListRoomModified($event), // *_permissions
 			default => null, // Ignoring events subscribed by the external signaling
@@ -144,6 +146,15 @@ class Listener implements IEventListener {
 
 	protected function refreshParticipantList(Room $room): void {
 		$this->internalSignaling->addMessageForAllParticipants($room, 'refresh-participant-list');
+	}
+
+	protected function refreshParticipantListAttendeesAdded(AttendeesAddedEvent $event): void {
+		foreach ($event->getAttendees() as $attendee) {
+			if ($attendee->getActorType() === Attendee::ACTOR_FEDERATED_USERS) {
+				$this->refreshParticipantList($event->getRoom());
+				return;
+			}
+		}
 	}
 
 	protected function refreshParticipantListParticipantModified(ParticipantModifiedEvent $event): void {

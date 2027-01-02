@@ -170,6 +170,7 @@ class BackendNotifier {
 		}
 
 		if ($supportsChangedUsers && empty($userIds)) {
+			$this->refreshParticipantListForFederatedUsers($room, $attendees);
 			return;
 		}
 
@@ -217,6 +218,7 @@ class BackendNotifier {
 		}
 
 		if ($supportsChangedUsers && empty($userIds)) {
+			$this->refreshParticipantListForFederatedUsers($room, $attendees);
 			return;
 		}
 
@@ -240,6 +242,34 @@ class BackendNotifier {
 		$this->logger->debug('No longer invited to {token}: {users} ({duration})', [
 			'token' => $room->getToken(),
 			'users' => print_r($userIds, true),
+			'duration' => sprintf('%.2f', $duration),
+			'app' => 'spreed-hpb',
+		]);
+	}
+
+	/**
+	 * @param Room $room
+	 * @param Attendee[] $attendees
+	 * @throws \Exception
+	 */
+	private function refreshParticipantListForFederatedUsers(Room $room, array $attendees): void {
+		$actorTypes = array_map(static fn (Attendee $attendee): string => $attendee->getActorType(), $attendees);
+		if (!in_array(Attendee::ACTOR_FEDERATED_USERS, $actorTypes, true)) {
+			return;
+		}
+
+		$data = [
+			'type' => 'update',
+			'update' => [
+				'properties' => $this->roomPropertiesHelper->getPropertiesForSignaling($room, '', false),
+			],
+		];
+
+		$start = microtime(true);
+		$this->backendRequest($room, $data);
+		$duration = microtime(true) - $start;
+		$this->logger->debug('Participant list changed: {token} ({duration})', [
+			'token' => $room->getToken(),
 			'duration' => sprintf('%.2f', $duration),
 			'app' => 'spreed-hpb',
 		]);
