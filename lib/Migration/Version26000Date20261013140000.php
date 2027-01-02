@@ -10,7 +10,6 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
@@ -37,7 +36,7 @@ class Version26000Date20261013140000 extends SimpleMigrationStep {
 		if ($table->hasColumn('media_keys')) {
 			return null;
 		}
-		$table->addColumn('media_keys', Types::TEXT, ['notnull' => false]);
+		$table->addColumn('media_keys', \OCP\DB\Schema\ColumnType::Text, ['notnull' => false]);
 		return $schema;
 	}
 }

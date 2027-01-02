@@ -69,9 +69,9 @@ class AccountServiceTest extends TestCase {
 		$this->user = $this->createMock(IUser::class);
 		$this->user->method('getUID')->willReturn('alice');
 
-		$http = new class($this) implements ClientInterface {
+		$http = new readonly class($this) implements ClientInterface {
 			public function __construct(
-				private readonly AccountServiceTest $test,
+				private AccountServiceTest $test,
 			) {
 			}
 

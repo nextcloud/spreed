@@ -69,8 +69,8 @@ class MatrixRoomMapper extends QBMapper {
 			->where($qb->expr()->eq('account_id', $qb->createNamedParameter($accountId)))
 			->andWhere($qb->expr()->in('history_state', $qb->createNamedParameter($states, IQueryBuilder::PARAM_INT_ARRAY)))
 			->andWhere($qb->expr()->lte('history_retry_at', $qb->createNamedParameter($now, IQueryBuilder::PARAM_INT)))
-			->orderBy('history_retry_at', 'ASC')
-			->addOrderBy('id', 'ASC')
+			->orderBy('history_retry_at', \SortDirection::Ascending)
+			->addOrderBy('id', \SortDirection::Ascending)
 			->setMaxResults($limit);
 		return $this->findEntities($qb);
 	}

@@ -43,7 +43,7 @@ class AccountService {
 	/** Seconds an upload or download of media may take */
 	public const MEDIA_TIMEOUT = 600;
 
-	private ICache $connectionCache;
+	private readonly ICache $connectionCache;
 
 	public function __construct(
 		private readonly AccountMapper $mapper,

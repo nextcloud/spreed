@@ -13,7 +13,6 @@ use OCA\Talk\Manager;
 use OCA\Talk\Service\RoomService;
 use OCP\DB\ISchemaWrapper;
 use OCP\DB\QueryBuilder\IQueryBuilder;
-use OCP\DB\Types;
 use OCP\IDBConnection;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\AddIndex;
@@ -62,7 +61,7 @@ class Version26000Date20261201120000 extends SimpleMigrationStep {
 		$result = $query->executeQuery();
 		$roomService = null;
 		$manager = null;
-		while ($row = $result->fetch()) {
+		while ($row = $result->fetchAssociative()) {
 			try {
 				$roomService ??= Server::get(RoomService::class);
 				$manager ??= Server::get(Manager::class);
@@ -94,7 +93,7 @@ class Version26000Date20261201120000 extends SimpleMigrationStep {
 		$changed = false;
 		$table = $schema->getTable('talk_matrix_rooms');
 		if (!$table->hasColumn('account_id')) {
-			$table->addColumn('account_id', Types::BIGINT, ['notnull' => true, 'default' => 0, 'unsigned' => true, 'length' => 20]);
+			$table->addColumn('account_id', \OCP\DB\Schema\ColumnType::Bigint, ['notnull' => true, 'default' => 0, 'unsigned' => true, 'length' => 20]);
 			$changed = true;
 		}
 		if ($table->hasIndex('tmr_matrix_room')) {

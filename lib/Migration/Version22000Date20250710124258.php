@@ -11,7 +11,6 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\AddIndex;
 use OCP\Migration\Attributes\ColumnType;
@@ -45,10 +44,10 @@ class Version22000Date20250710124258 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_threads');
 		if (!$table->hasColumn('last_activity')) {
-			$table->addColumn('last_activity', Types::DATETIME, [
+			$table->addColumn('last_activity', \OCP\DB\Schema\ColumnType::Datetime, [
 				'notnull' => false,
 			]);
-			$table->addColumn('name', Types::STRING, [
+			$table->addColumn('name', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => false,
 				'length' => 255,
 				'default' => '',

@@ -11,7 +11,6 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
 use OCP\Migration\Attributes\CreateTable;
 use OCP\Migration\IOutput;
 use OCP\Migration\SimpleMigrationStep;
@@ -41,53 +40,53 @@ class Version15000Date20220503121308 extends SimpleMigrationStep {
 		if (!$schema->hasTable('talk_polls')) {
 			$table = $schema->createTable('talk_polls');
 
-			$table->addColumn('id', Types::BIGINT, [
+			$table->addColumn('id', \OCP\DB\Schema\ColumnType::Bigint, [
 				'autoincrement' => true,
 				'notnull' => true,
 				'length' => 20,
 			]);
-			$table->addColumn('room_id', Types::BIGINT, [
+			$table->addColumn('room_id', \OCP\DB\Schema\ColumnType::Bigint, [
 				'notnull' => true,
 				'length' => 20,
 			]);
-			$table->addColumn('question', Types::TEXT, [
+			$table->addColumn('question', \OCP\DB\Schema\ColumnType::Text, [
 				'notnull' => false,
 				'length' => null,
 			]);
-			$table->addColumn('options', Types::TEXT, [
+			$table->addColumn('options', \OCP\DB\Schema\ColumnType::Text, [
 				'notnull' => false,
 				'length' => null,
 			]);
-			$table->addColumn('votes', Types::TEXT, [
+			$table->addColumn('votes', \OCP\DB\Schema\ColumnType::Text, [
 				'notnull' => false,
 				'length' => null,
 			]);
-			$table->addColumn('num_voters', Types::BIGINT, [
+			$table->addColumn('num_voters', \OCP\DB\Schema\ColumnType::Bigint, [
 				'notnull' => false,
 				'length' => 20,
 				'default' => 0,
 			]);
-			$table->addColumn('actor_type', Types::STRING, [
+			$table->addColumn('actor_type', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => true,
 				'length' => 64,
 			]);
-			$table->addColumn('actor_id', Types::STRING, [
+			$table->addColumn('actor_id', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => true,
 				'length' => 64,
 			]);
-			$table->addColumn('display_name', Types::STRING, [
+			$table->addColumn('display_name', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => false,
 				'length' => 255,
 			]);
-			$table->addColumn('status', Types::SMALLINT, [
+			$table->addColumn('status', \OCP\DB\Schema\ColumnType::Smallint, [
 				'notnull' => false,
 				'default' => 0,
 			]);
-			$table->addColumn('result_mode', Types::SMALLINT, [
+			$table->addColumn('result_mode', \OCP\DB\Schema\ColumnType::Smallint, [
 				'notnull' => false,
 				'default' => 0,
 			]);
-			$table->addColumn('max_votes', Types::INTEGER, [
+			$table->addColumn('max_votes', \OCP\DB\Schema\ColumnType::Integer, [
 				'notnull' => true,
 				'default' => 0,
 			]);
@@ -99,32 +98,32 @@ class Version15000Date20220503121308 extends SimpleMigrationStep {
 		if (!$schema->hasTable('talk_poll_votes')) {
 			$table = $schema->createTable('talk_poll_votes');
 
-			$table->addColumn('id', Types::BIGINT, [
+			$table->addColumn('id', \OCP\DB\Schema\ColumnType::Bigint, [
 				'autoincrement' => true,
 				'notnull' => true,
 				'length' => 20,
 			]);
-			$table->addColumn('poll_id', Types::BIGINT, [
+			$table->addColumn('poll_id', \OCP\DB\Schema\ColumnType::Bigint, [
 				'notnull' => true,
 				'length' => 20,
 			]);
-			$table->addColumn('room_id', Types::BIGINT, [
+			$table->addColumn('room_id', \OCP\DB\Schema\ColumnType::Bigint, [
 				'notnull' => true,
 				'length' => 20,
 			]);
-			$table->addColumn('actor_type', Types::STRING, [
+			$table->addColumn('actor_type', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => true,
 				'length' => 64,
 			]);
-			$table->addColumn('actor_id', Types::STRING, [
+			$table->addColumn('actor_id', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => true,
 				'length' => 64,
 			]);
-			$table->addColumn('display_name', Types::STRING, [
+			$table->addColumn('display_name', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => false,
 				'length' => 255,
 			]);
-			$table->addColumn('option_id', Types::INTEGER, [
+			$table->addColumn('option_id', \OCP\DB\Schema\ColumnType::Integer, [
 				'notnull' => true,
 				'length' => 6,
 			]);

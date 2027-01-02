@@ -10,7 +10,6 @@ declare(strict_types=1);
 namespace OCA\Talk\Model;
 
 use OCP\AppFramework\Db\SnowflakeAwareEntity;
-use OCP\DB\Types;
 
 /**
  * @method void setUserId(string $userId)
@@ -36,11 +35,11 @@ class ConversationTag extends SnowflakeAwareEntity {
 	protected string $type = self::TYPE_CUSTOM;
 
 	public function __construct() {
-		$this->addType('userId', Types::STRING);
-		$this->addType('name', Types::STRING);
-		$this->addType('sortOrder', Types::INTEGER);
-		$this->addType('collapsed', Types::BOOLEAN);
-		$this->addType('type', Types::STRING);
+		$this->addType('userId', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('name', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('sortOrder', \OCP\DB\Schema\ColumnType::Integer);
+		$this->addType('collapsed', \OCP\DB\Schema\ColumnType::Boolean);
+		$this->addType('type', \OCP\DB\Schema\ColumnType::String);
 	}
 
 	/**

@@ -2052,7 +2052,7 @@ class ParticipantService {
 		$query->from('talk_attendees', 'a')
 			->where($query->expr()->eq('a.room_id', $query->createNamedParameter($room->getId(), IQueryBuilder::PARAM_INT)))
 			->andWhere($query->expr()->gte('a.last_joined_call', $query->createNamedParameter($maxAge, IQueryBuilder::PARAM_INT)))
-			->orderBy('a.id', 'ASC');
+			->orderBy('a.id', \SortDirection::Ascending);
 
 		return $this->getParticipantsFromQuery($query, $room);
 	}

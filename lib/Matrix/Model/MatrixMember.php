@@ -9,7 +9,6 @@ declare(strict_types=1);
 namespace OCA\Talk\Matrix\Model;
 
 use OCP\AppFramework\Db\SnowflakeAwareEntity;
-use OCP\DB\Types;
 
 /**
  * Membership of a Matrix user in a mirrored Matrix room
@@ -38,11 +37,11 @@ class MatrixMember extends SnowflakeAwareEntity {
 	protected ?string $avatarUrl = null;
 
 	public function __construct() {
-		$this->addType('matrixRoomId', Types::STRING);
-		$this->addType('mxid', Types::STRING);
-		$this->addType('membership', Types::STRING);
-		$this->addType('displayName', Types::STRING);
-		$this->addType('accountId', Types::STRING);
-		$this->addType('avatarUrl', Types::STRING);
+		$this->addType('matrixRoomId', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('mxid', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('membership', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('displayName', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('accountId', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('avatarUrl', \OCP\DB\Schema\ColumnType::String);
 	}
 }

@@ -9,7 +9,6 @@ declare(strict_types=1);
 namespace OCA\Talk\Model;
 
 use OCP\AppFramework\Db\Entity;
-use OCP\DB\Types;
 
 /**
  * @method void setRoomId(int $roomId)
@@ -65,13 +64,13 @@ class Attachment extends Entity {
 	protected $expireDate;
 
 	public function __construct() {
-		$this->addType('roomId', Types::BIGINT);
-		$this->addType('messageId', Types::BIGINT);
-		$this->addType('messageTime', Types::BIGINT);
-		$this->addType('objectType', Types::STRING);
-		$this->addType('actorType', Types::STRING);
-		$this->addType('actorId', Types::STRING);
-		$this->addType('expireDate', Types::DATETIME);
+		$this->addType('roomId', \OCP\DB\Schema\ColumnType::Bigint);
+		$this->addType('messageId', \OCP\DB\Schema\ColumnType::Bigint);
+		$this->addType('messageTime', \OCP\DB\Schema\ColumnType::Bigint);
+		$this->addType('objectType', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('actorType', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('actorId', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('expireDate', \OCP\DB\Schema\ColumnType::Datetime);
 	}
 
 	/**

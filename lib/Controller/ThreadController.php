@@ -283,9 +283,7 @@ class ThreadController extends AEnvironmentAwareOCSController {
 	 */
 	protected function prepareListOfThreads(array $threads, ?array $attendees = null, ?array $rooms = null): array {
 		$threadIds = array_map(static fn (Thread $thread) => $thread->getId(), $threads);
-		if ($attendees === null) {
-			$attendees = $this->threadService->findAttendeeByThreadIds($this->participant->getAttendee(), $threadIds);
-		}
+		$attendees ??= $this->threadService->findAttendeeByThreadIds($this->participant->getAttendee(), $threadIds);
 		if ($rooms === null) {
 			$rooms = [$this->room->getId() => $this->room];
 			$participants = [$this->room->getId() => $this->participant];
@@ -312,9 +310,7 @@ class ThreadController extends AEnvironmentAwareOCSController {
 
 			$firstMessage = $lastMessage = null;
 			$attendee = $attendees[$thread->getId()] ?? null;
-			if ($attendee === null) {
-				$attendee = ThreadAttendee::createFromParticipant($thread->getId(), $participant);
-			}
+			$attendee ??= ThreadAttendee::createFromParticipant($thread->getId(), $participant);
 
 			$first = $comments[$thread->getId()] ?? null;
 			if ($first !== null) {

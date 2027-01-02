@@ -16,11 +16,11 @@ use SensitiveParameter;
  * secret storage (`m.secret_storage.v1.aes-hmac-sha2`)
  */
 final class Backup {
-	public const ALGORITHM = 'm.megolm_backup.v1.curve25519-aes-sha2';
-	public const SECRET_STORAGE_ALGORITHM = 'm.secret_storage.v1.aes-hmac-sha2';
-	public const SECRET_NAME = 'm.megolm_backup.v1';
-	private const RECOVERY_KEY_PREFIX = "\x8B\x01";
-	private const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+	public const string ALGORITHM = 'm.megolm_backup.v1.curve25519-aes-sha2';
+	public const string SECRET_STORAGE_ALGORITHM = 'm.secret_storage.v1.aes-hmac-sha2';
+	public const string SECRET_NAME = 'm.megolm_backup.v1';
+	private const string RECOVERY_KEY_PREFIX = "\x8B\x01";
+	private const string BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 
 	/**
 	 * The secret storage key of a recovery key as shown to users, in groups of four characters
@@ -132,6 +132,6 @@ final class Backup {
 		}
 		// Leading ones are leading zero bytes
 		$zeros = strlen($input) - strlen(ltrim($input, '1'));
-		return str_repeat("\0", $zeros) . implode('', array_map('chr', array_reverse($digits)));
+		return str_repeat("\0", $zeros) . implode('', array_map(chr(...), array_reverse($digits)));
 	}
 }

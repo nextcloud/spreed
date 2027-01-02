@@ -29,7 +29,7 @@ class ConversationTagMapper extends QBMapper {
 		$qb->select('*')
 			->from($this->getTableName())
 			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
-			->orderBy('sort_order', 'ASC');
+			->orderBy('sort_order', \SortDirection::Ascending);
 
 		return $this->findEntities($qb);
 	}

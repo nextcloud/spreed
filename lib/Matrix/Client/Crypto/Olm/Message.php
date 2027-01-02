@@ -15,21 +15,21 @@ use OCA\Talk\Matrix\Client\Crypto\Wire;
  * Olm wire formats (version 3): normal messages and pre-key messages.
  */
 final class Message {
-	public const VERSION = 0x03;
-	public const MAC_LENGTH = 8;
+	public const int VERSION = 0x03;
+	public const int MAC_LENGTH = 8;
 
-	public const TYPE_PREKEY = 0;
-	public const TYPE_NORMAL = 1;
-	public const KEY_LENGTH = 32;
+	public const int TYPE_PREKEY = 0;
+	public const int TYPE_NORMAL = 1;
+	public const int KEY_LENGTH = 32;
 
-	private const TAG_RATCHET_KEY = 0x0A;
-	private const TAG_CHAIN_INDEX = 0x10;
-	private const TAG_CIPHERTEXT = 0x22;
+	private const int TAG_RATCHET_KEY = 0x0A;
+	private const int TAG_CHAIN_INDEX = 0x10;
+	private const int TAG_CIPHERTEXT = 0x22;
 
-	private const TAG_ONE_TIME_KEY = 0x0A;
-	private const TAG_BASE_KEY = 0x12;
-	private const TAG_IDENTITY_KEY = 0x1A;
-	private const TAG_MESSAGE = 0x22;
+	private const int TAG_ONE_TIME_KEY = 0x0A;
+	private const int TAG_BASE_KEY = 0x12;
+	private const int TAG_IDENTITY_KEY = 0x1A;
+	private const int TAG_MESSAGE = 0x22;
 
 	/** Body of a normal message without the trailing MAC (which is computed over exactly these bytes). */
 	public static function encodeBody(string $ratchetKey, int $chainIndex, string $ciphertext): string {

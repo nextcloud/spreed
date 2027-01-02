@@ -35,7 +35,7 @@ class PollMapper extends QBMapper {
 			->from($this->getTableName())
 			->where($query->expr()->eq('room_id', $query->createNamedParameter($roomId, IQueryBuilder::PARAM_INT)))
 			->andWhere($query->expr()->eq('status', $query->createNamedParameter(Poll::STATUS_DRAFT, IQueryBuilder::PARAM_INT)))
-			->orderBy('id', 'ASC');
+			->orderBy('id', \SortDirection::Ascending);
 
 		return $this->findEntities($query);
 	}
@@ -66,7 +66,7 @@ class PollMapper extends QBMapper {
 			->where($query->expr()->lte('expire_date', $query->createNamedParameter($dateTime, IQueryBuilder::PARAM_DATETIME_MUTABLE)));
 
 		$result = $query->executeQuery();
-		$ids = array_map('intval', $result->fetchFirstColumn());
+		$ids = array_map(intval(...), $result->fetchFirstColumn());
 		$result->closeCursor();
 
 		return $ids;

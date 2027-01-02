@@ -10,7 +10,6 @@ namespace OCA\Talk\Migration;
 
 use OCP\DB\ISchemaWrapper;
 use OCP\DB\QueryBuilder\IQueryBuilder;
-use OCP\DB\Types;
 use OCP\IDBConnection;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\AddIndex;
@@ -44,7 +43,7 @@ class Version3003Date20180718112436 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_rooms');
 		if (!$table->hasColumn('last_activity')) {
-			$table->addColumn('last_activity', Types::DATETIME, [
+			$table->addColumn('last_activity', \OCP\DB\Schema\ColumnType::Datetime, [
 				'notnull' => false,
 			]);
 

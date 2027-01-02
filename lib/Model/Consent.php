@@ -9,7 +9,6 @@ declare(strict_types=1);
 namespace OCA\Talk\Model;
 
 use OCP\AppFramework\Db\Entity;
-use OCP\DB\Types;
 
 /**
  * @method void setToken(string $token)
@@ -28,10 +27,10 @@ class Consent extends Entity implements \JsonSerializable {
 	protected ?\DateTime $dateTime = null;
 
 	public function __construct() {
-		$this->addType('token', Types::STRING);
-		$this->addType('actorType', Types::STRING);
-		$this->addType('actorId', Types::STRING);
-		$this->addType('dateTime', Types::DATETIME);
+		$this->addType('token', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('actorType', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('actorId', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('dateTime', \OCP\DB\Schema\ColumnType::Datetime);
 	}
 
 	#[\Override]

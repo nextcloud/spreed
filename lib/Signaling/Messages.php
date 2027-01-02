@@ -108,7 +108,7 @@ class Messages {
 			->from('talk_internalsignaling')
 			->where($query->expr()->eq('recipient', $query->createNamedParameter($sessionId)))
 			->andWhere($query->expr()->lte('timestamp', $query->createNamedParameter($time)))
-			->orderBy('id', 'ASC');
+			->orderBy('id', \SortDirection::Ascending);
 
 		$delete = $this->db->getQueryBuilder();
 		$delete->delete('talk_internalsignaling')

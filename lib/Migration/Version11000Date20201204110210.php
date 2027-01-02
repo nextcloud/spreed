@@ -10,7 +10,6 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
@@ -32,7 +31,7 @@ class Version11000Date20201204110210 extends SimpleMigrationStep {
 		if ($schema->hasTable('talk_attendees')) {
 			$table = $schema->getTable('talk_attendees');
 			if (!$table->hasColumn('read_privacy')) {
-				$table->addColumn('read_privacy', Types::SMALLINT, [
+				$table->addColumn('read_privacy', \OCP\DB\Schema\ColumnType::Smallint, [
 					'notnull' => false,
 					'default' => 0,
 					'unsigned' => true,

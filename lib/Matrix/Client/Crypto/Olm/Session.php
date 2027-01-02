@@ -19,13 +19,13 @@ use SensitiveParameter;
  * An Olm double-ratchet session between two devices (Olm spec, version 3).
  */
 final class Session {
-	private const ROOT_INFO = 'OLM_ROOT';
-	private const RATCHET_INFO = 'OLM_RATCHET';
-	private const KEYS_INFO = 'OLM_KEYS';
-	private const MAX_SKIPPED = 40;
+	private const string ROOT_INFO = 'OLM_ROOT';
+	private const string RATCHET_INFO = 'OLM_RATCHET';
+	private const string KEYS_INFO = 'OLM_KEYS';
+	private const int MAX_SKIPPED = 40;
 	/** Messages that can be skipped at once, as in libolm and vodozemac */
-	private const MAX_MESSAGE_GAP = 2000;
-	private const MAX_RECEIVER_CHAINS = 5;
+	private const int MAX_MESSAGE_GAP = 2000;
+	private const int MAX_RECEIVER_CHAINS = 5;
 
 	private string $rootKey;
 	/** @var array{key: array{public: string, secret: string}, chainKey: string, index: int}|null */

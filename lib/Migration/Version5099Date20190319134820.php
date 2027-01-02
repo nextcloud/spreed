@@ -10,7 +10,6 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
@@ -33,7 +32,7 @@ class Version5099Date20190319134820 extends SimpleMigrationStep {
 			$table = $schema->getTable('talk_rooms');
 
 			if (!$table->hasColumn('read_only')) {
-				$table->addColumn('read_only', Types::INTEGER, [
+				$table->addColumn('read_only', \OCP\DB\Schema\ColumnType::Integer, [
 					'notnull' => true,
 					'length' => 6,
 					'default' => 0,

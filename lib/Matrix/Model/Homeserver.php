@@ -9,7 +9,6 @@ declare(strict_types=1);
 namespace OCA\Talk\Matrix\Model;
 
 use OCP\AppFramework\Db\SnowflakeAwareEntity;
-use OCP\DB\Types;
 
 /**
  * @method void setName(string $name)
@@ -34,12 +33,12 @@ class Homeserver extends SnowflakeAwareEntity implements \JsonSerializable {
 	protected ?\DateTime $versionsFetched = null;
 
 	public function __construct() {
-		$this->addType('name', Types::STRING);
-		$this->addType('serverName', Types::STRING);
-		$this->addType('baseUrl', Types::STRING);
-		$this->addType('enabled', Types::BOOLEAN);
-		$this->addType('versionsJson', Types::STRING);
-		$this->addType('versionsFetched', Types::DATETIME);
+		$this->addType('name', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('serverName', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('baseUrl', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('enabled', \OCP\DB\Schema\ColumnType::Boolean);
+		$this->addType('versionsJson', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('versionsFetched', \OCP\DB\Schema\ColumnType::Datetime);
 	}
 
 	/** @return array<string, mixed>|null */
@@ -65,7 +64,7 @@ class Homeserver extends SnowflakeAwareEntity implements \JsonSerializable {
 			'serverName' => $this->getServerName(),
 			'baseUrl' => $this->getBaseUrl(),
 			'enabled' => $this->getEnabled(),
-			'specVersions' => is_array($versions) ? array_values(array_filter($versions, 'is_string')) : [],
+			'specVersions' => is_array($versions) ? array_values(array_filter($versions, is_string(...))) : [],
 		];
 	}
 }

@@ -10,7 +10,6 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
@@ -32,12 +31,12 @@ class Version18000Date20230928131717 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_attendees');
 		if (!$table->hasColumn('phone_number')) {
-			$table->addColumn('phone_number', Types::STRING, [
+			$table->addColumn('phone_number', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => false,
 				'default' => '',
 				'length' => 255,
 			]);
-			$table->addColumn('call_id', Types::STRING, [
+			$table->addColumn('call_id', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => false,
 				'default' => '',
 				'length' => 255,

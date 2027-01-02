@@ -12,7 +12,6 @@ use Closure;
 use OCA\Talk\Model\Attachment;
 use OCP\DB\ISchemaWrapper;
 use OCP\DB\QueryBuilder\IQueryBuilder;
-use OCP\DB\Types;
 use OCP\IDBConnection;
 use OCP\Migration\Attributes\CreateTable;
 use OCP\Migration\Attributes\DataCleansing;
@@ -41,31 +40,31 @@ class Version14000Date20220330141647 extends SimpleMigrationStep {
 
 		if (!$schema->hasTable('talk_attachments')) {
 			$table = $schema->createTable('talk_attachments');
-			$table->addColumn('id', Types::BIGINT, [
+			$table->addColumn('id', \OCP\DB\Schema\ColumnType::Bigint, [
 				'autoincrement' => true,
 				'notnull' => true,
 			]);
-			$table->addColumn('room_id', Types::BIGINT, [
+			$table->addColumn('room_id', \OCP\DB\Schema\ColumnType::Bigint, [
 				'notnull' => true,
 				'unsigned' => true,
 			]);
-			$table->addColumn('message_id', Types::BIGINT, [
+			$table->addColumn('message_id', \OCP\DB\Schema\ColumnType::Bigint, [
 				'notnull' => true,
 				'unsigned' => true,
 			]);
-			$table->addColumn('message_time', Types::BIGINT, [
+			$table->addColumn('message_time', \OCP\DB\Schema\ColumnType::Bigint, [
 				'notnull' => true,
 				'unsigned' => true,
 			]);
-			$table->addColumn('object_type', Types::STRING, [
+			$table->addColumn('object_type', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => true,
 				'length' => 64,
 			]);
-			$table->addColumn('actor_type', Types::STRING, [
+			$table->addColumn('actor_type', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => true,
 				'length' => 64,
 			]);
-			$table->addColumn('actor_id', Types::STRING, [
+			$table->addColumn('actor_id', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => true,
 				'length' => 64,
 			]);
@@ -106,7 +105,7 @@ class Version14000Date20220330141647 extends SimpleMigrationStep {
 			->where($select->expr()->eq('object_type', $select->createParameter('object_type')))
 			->andWhere($select->expr()->eq('verb', $select->createParameter('verb')))
 			->andWhere($select->expr()->gt('id', $select->createParameter('offset')))
-			->orderBy('id', 'ASC')
+			->orderBy('id', \SortDirection::Ascending)
 			->setMaxResults(1000);
 
 		$select->setParameter('object_type', 'chat')

@@ -10,7 +10,6 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\AddIndex;
 use OCP\Migration\Attributes\ColumnType;
@@ -39,7 +38,7 @@ class Version11000Date20201201102528 extends SimpleMigrationStep {
 			$table = $schema->getTable('talk_rooms');
 
 			if (!$table->hasColumn('listable')) {
-				$table->addColumn('listable', Types::SMALLINT, [
+				$table->addColumn('listable', \OCP\DB\Schema\ColumnType::Smallint, [
 					'notnull' => false,
 					'default' => 0,
 					'unsigned' => true,

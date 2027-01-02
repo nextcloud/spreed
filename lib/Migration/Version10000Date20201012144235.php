@@ -10,7 +10,6 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
@@ -32,7 +31,7 @@ class Version10000Date20201012144235 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_rooms');
 		if (!$table->hasColumn('sip_enabled')) {
-			$table->addColumn('sip_enabled', Types::SMALLINT, [
+			$table->addColumn('sip_enabled', \OCP\DB\Schema\ColumnType::Smallint, [
 				'notnull' => true,
 				'default' => 0,
 				'unsigned' => true,

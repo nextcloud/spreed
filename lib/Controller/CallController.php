@@ -298,10 +298,8 @@ class CallController extends AEnvironmentAwareOCSController {
 			return new DataResponse(null, Http::STATUS_NOT_FOUND);
 		}
 
-		if ($flags === null) {
-			// Default flags: user is in room with audio/video.
-			$flags = Participant::FLAG_IN_CALL | Participant::FLAG_WITH_AUDIO | Participant::FLAG_WITH_VIDEO;
-		}
+		// Default flags: user is in room with audio/video.
+		$flags ??= Participant::FLAG_IN_CALL | Participant::FLAG_WITH_AUDIO | Participant::FLAG_WITH_VIDEO;
 		$lastJoinedCall = $this->timeFactory->getDateTime();
 
 		if ($this->room->isFederatedConversation()) {

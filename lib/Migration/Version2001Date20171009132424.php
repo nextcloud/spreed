@@ -9,7 +9,6 @@ declare(strict_types=1);
 namespace OCA\Talk\Migration;
 
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
@@ -31,10 +30,10 @@ class Version2001Date20171009132424 extends SimpleMigrationStep {
 		$schema = $schemaClosure();
 
 		$table = $schema->getTable('spreedme_rooms');
-		$table->addColumn('activeSince', Types::DATETIME, [
+		$table->addColumn('activeSince', \OCP\DB\Schema\ColumnType::Datetime, [
 			'notnull' => false,
 		]);
-		$table->addColumn('activeGuests', Types::INTEGER, [
+		$table->addColumn('activeGuests', \OCP\DB\Schema\ColumnType::Integer, [
 			'notnull' => true,
 			'length' => 4,
 			'default' => 0,

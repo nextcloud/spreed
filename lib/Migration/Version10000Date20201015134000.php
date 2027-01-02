@@ -16,7 +16,6 @@ use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\DB\Exception;
 use OCP\DB\ISchemaWrapper;
 use OCP\DB\QueryBuilder\IQueryBuilder;
-use OCP\DB\Types;
 use OCP\IDBConnection;
 use OCP\Migration\Attributes\CreateTable;
 use OCP\Migration\Attributes\DataCleansing;
@@ -56,59 +55,59 @@ class Version10000Date20201015134000 extends SimpleMigrationStep {
 			$table = $schema->createTable('talk_attendees');
 
 			// Auto increment id
-			$table->addColumn('id', Types::BIGINT, [
+			$table->addColumn('id', \OCP\DB\Schema\ColumnType::Bigint, [
 				'autoincrement' => true,
 				'notnull' => true,
 			]);
 
 			// Unique key
-			$table->addColumn('room_id', Types::BIGINT, [
+			$table->addColumn('room_id', \OCP\DB\Schema\ColumnType::Bigint, [
 				'notnull' => true,
 				'unsigned' => true,
 			]);
-			$table->addColumn('actor_type', Types::STRING, [
+			$table->addColumn('actor_type', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => true,
 				'length' => 32,
 			]);
-			$table->addColumn('actor_id', Types::STRING, [
+			$table->addColumn('actor_id', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => true,
 				'length' => 255,
 			]);
-			$table->addColumn('display_name', Types::STRING, [
+			$table->addColumn('display_name', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => false,
 				'default' => '',
 				'length' => 64,
 			]);
 
-			$table->addColumn('pin', Types::STRING, [
+			$table->addColumn('pin', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => false,
 				'length' => 32,
 			]);
-			$table->addColumn('participant_type', Types::SMALLINT, [
+			$table->addColumn('participant_type', \OCP\DB\Schema\ColumnType::Smallint, [
 				'notnull' => true,
 				'length' => 6,
 				'default' => 0,
 				'unsigned' => true,
 			]);
-			$table->addColumn('favorite', Types::BOOLEAN, [
+			$table->addColumn('favorite', \OCP\DB\Schema\ColumnType::Boolean, [
 				'default' => 0,
 				'notnull' => false,
 			]);
-			$table->addColumn('notification_level', Types::INTEGER, [
+			$table->addColumn('notification_level', \OCP\DB\Schema\ColumnType::Integer, [
 				'default' => Participant::NOTIFY_DEFAULT,
 				'notnull' => false,
 			]);
-			$table->addColumn('last_joined_call', Types::INTEGER, [
+			$table->addColumn('last_joined_call', \OCP\DB\Schema\ColumnType::Integer, [
 				'notnull' => true,
 				'length' => 11,
 				'default' => 0,
 				'unsigned' => true,
 			]);
-			$table->addColumn('last_read_message', Types::BIGINT, [
+			$table->addColumn('last_read_message', \OCP\DB\Schema\ColumnType::Bigint, [
 				'default' => 0,
 				'notnull' => false,
 			]);
-			$table->addColumn('last_mention_message', Types::BIGINT, [
+			$table->addColumn('last_mention_message', \OCP\DB\Schema\ColumnType::Bigint, [
 				'default' => 0,
 				'notnull' => false,
 			]);
@@ -125,28 +124,28 @@ class Version10000Date20201015134000 extends SimpleMigrationStep {
 			$table = $schema->createTable('talk_sessions');
 
 			// Auto increment id
-			$table->addColumn('id', Types::BIGINT, [
+			$table->addColumn('id', \OCP\DB\Schema\ColumnType::Bigint, [
 				'autoincrement' => true,
 				'notnull' => true,
 			]);
 
 			// Unique key (for now, might remove this in the future,
 			// so a user can join multiple times.
-			$table->addColumn('attendee_id', Types::BIGINT, [
+			$table->addColumn('attendee_id', \OCP\DB\Schema\ColumnType::Bigint, [
 				'notnull' => true,
 				'unsigned' => true,
 			]);
 
 			// Unique key to avoid duplication issues
-			$table->addColumn('session_id', Types::STRING, [
+			$table->addColumn('session_id', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => true,
 				'length' => 512,
 			]);
 
-			$table->addColumn('in_call', Types::INTEGER, [
+			$table->addColumn('in_call', \OCP\DB\Schema\ColumnType::Integer, [
 				'default' => 0,
 			]);
-			$table->addColumn('last_ping', Types::INTEGER, [
+			$table->addColumn('last_ping', \OCP\DB\Schema\ColumnType::Integer, [
 				'notnull' => true,
 				'length' => 11,
 				'default' => 0,

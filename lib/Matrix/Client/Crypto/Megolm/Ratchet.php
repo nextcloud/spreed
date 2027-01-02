@@ -17,8 +17,8 @@ use OCA\Talk\Matrix\Client\Crypto\Kdf;
  * most 4*255 HMACs. Mirrors libolm's megolm.c (`megolm_advance_to`).
  */
 final class Ratchet {
-	public const PARTS = 4;
-	public const PART_LENGTH = 32;
+	public const int PARTS = 4;
+	public const int PART_LENGTH = 32;
 	public const LENGTH = self::PARTS * self::PART_LENGTH;
 
 	/** @var list<string> */

@@ -8,12 +8,12 @@ declare(strict_types=1);
 
 namespace OCA\Talk\Matrix\Client\Model;
 
-final class LoginResult {
+final readonly class LoginResult {
 	public function __construct(
-		public readonly string $userId,
+		public string $userId,
 		#[\SensitiveParameter]
-		public readonly string $accessToken,
-		public readonly string $deviceId,
+		public string $accessToken,
+		public string $deviceId,
 	) {
 	}
 

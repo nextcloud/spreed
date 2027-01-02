@@ -9,7 +9,6 @@ declare(strict_types=1);
 namespace OCA\Talk\Migration;
 
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
@@ -31,7 +30,7 @@ class Version3003Date20180730080327 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_participants');
 		if (!$table->hasColumn('last_mention')) {
-			$table->addColumn('last_mention', Types::DATETIME, [
+			$table->addColumn('last_mention', \OCP\DB\Schema\ColumnType::Datetime, [
 				'notnull' => false,
 			]);
 		}

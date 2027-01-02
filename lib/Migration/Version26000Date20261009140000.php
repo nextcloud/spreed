@@ -10,7 +10,6 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
@@ -38,7 +37,7 @@ class Version26000Date20261009140000 extends SimpleMigrationStep {
 		foreach (['talk_matrix_rooms', 'talk_matrix_members'] as $tableName) {
 			$table = $schema->getTable($tableName);
 			if (!$table->hasColumn('avatar_url')) {
-				$table->addColumn('avatar_url', Types::STRING, ['notnull' => false, 'length' => 255]);
+				$table->addColumn('avatar_url', \OCP\DB\Schema\ColumnType::String, ['notnull' => false, 'length' => 255]);
 				$changed = true;
 			}
 		}

@@ -187,7 +187,7 @@ class MatrixRoomController extends OCSController {
 		}
 
 		try {
-			$room = $this->invitationService->create($account, $name, $topic, array_values(array_filter($invites, 'is_string')), $direct);
+			$room = $this->invitationService->create($account, $name, $topic, array_values(array_filter($invites, is_string(...))), $direct);
 		} catch (\InvalidArgumentException $e) {
 			/** @var 'invite'|'name' $error */
 			$error = $e->getMessage();

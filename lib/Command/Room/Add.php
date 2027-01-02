@@ -49,7 +49,7 @@ class Add extends Base {
 
 		try {
 			$room = $this->manager->getRoomByToken($token);
-		} catch (RoomNotFoundException $e) {
+		} catch (RoomNotFoundException) {
 			$output->writeln('<error>Room not found.</error>');
 			return 1;
 		}

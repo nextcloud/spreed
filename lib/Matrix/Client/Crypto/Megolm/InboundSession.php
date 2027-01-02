@@ -19,13 +19,13 @@ use SensitiveParameter;
  * known index (so older messages stay decryptable) and advances a copy for
  * each message.
  */
-final class InboundSession {
-	public const EXPORT_VERSION = 0x01;
+final readonly class InboundSession {
+	public const int EXPORT_VERSION = 0x01;
 
 	private function __construct(
-		private readonly Ratchet $initialRatchet,
-		private readonly string $signingKey,
-		private readonly bool $signatureVerified,
+		private Ratchet $initialRatchet,
+		private string $signingKey,
+		private bool $signatureVerified,
 	) {
 	}
 

@@ -17,7 +17,7 @@ use OCA\Talk\Matrix\Client\Util\Canonical;
  * to-device envelope used to transport room keys and verification events.
  */
 final class OlmEnvelope {
-	public const ALGORITHM = 'm.olm.v1.curve25519-aes-sha2';
+	public const string ALGORITHM = 'm.olm.v1.curve25519-aes-sha2';
 
 	/**
 	 * Build the plaintext payload (spec §11.12.2.1) and encrypt it for one device.

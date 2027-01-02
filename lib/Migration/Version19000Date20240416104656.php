@@ -11,7 +11,6 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
@@ -35,7 +34,7 @@ class Version19000Date20240416104656 extends SimpleMigrationStep {
 		$schema = $schemaClosure();
 
 		$table = $schema->getTable('talk_attendees');
-		$table->addColumn('last_attendee_activity', Types::BIGINT, [
+		$table->addColumn('last_attendee_activity', \OCP\DB\Schema\ColumnType::Bigint, [
 			'default' => 0,
 			'unsigned' => true,
 		]);

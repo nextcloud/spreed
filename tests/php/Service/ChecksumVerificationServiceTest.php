@@ -21,9 +21,9 @@ use PHPUnit\Framework\MockObject\MockObject;
 use Test\TestCase;
 
 class ChecksumVerificationServiceTest extends TestCase {
-	private const NOW = 1_800_000_000;
-	private const BODY = '{"owner":"alice","roomName":"Meeting"}';
-	private const PATH = '/ocs/v2.php/apps/spreed/api/v4/room/abcdef';
+	private const int NOW = 1_800_000_000;
+	private const string BODY = '{"owner":"alice","roomName":"Meeting"}';
+	private const string PATH = '/ocs/v2.php/apps/spreed/api/v4/room/abcdef';
 
 	protected Config&MockObject $config;
 	protected IRequest&MockObject $request;

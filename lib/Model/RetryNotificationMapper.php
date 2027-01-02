@@ -36,8 +36,8 @@ class RetryNotificationMapper extends QBMapper {
 
 		if ($limit !== null) {
 			$query->setMaxResults($limit)
-				->orderBy('next_retry', 'ASC')
-				->addOrderBy('id', 'ASC');
+				->orderBy('next_retry', \SortDirection::Ascending)
+				->addOrderBy('id', \SortDirection::Ascending);
 		}
 
 		return $this->findEntities($query);

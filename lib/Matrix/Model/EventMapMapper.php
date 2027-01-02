@@ -47,7 +47,7 @@ class EventMapMapper extends QBMapper {
 		$qb->select('*')
 			->from($this->getTableName())
 			->where($qb->expr()->eq('matrix_room_id', $qb->createNamedParameter($matrixRoomId)))
-			->orderBy('id', 'DESC')
+			->orderBy('id', \SortDirection::Descending)
 			->setMaxResults(1);
 		try {
 			return $this->findEntity($qb);

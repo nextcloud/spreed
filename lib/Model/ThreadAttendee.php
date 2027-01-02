@@ -11,7 +11,6 @@ namespace OCA\Talk\Model;
 use OCA\Talk\Participant;
 use OCA\Talk\ResponseDefinitions;
 use OCP\AppFramework\Db\Entity;
-use OCP\DB\Types;
 
 /**
  * @method void setRoomId(int $roomId)
@@ -38,12 +37,12 @@ class ThreadAttendee extends Entity implements \JsonSerializable {
 	protected int $notificationLevel = 0;
 
 	public function __construct() {
-		$this->addType('roomId', Types::BIGINT);
-		$this->addType('threadId', Types::BIGINT);
-		$this->addType('attendeeId', Types::BIGINT);
-		$this->addType('actorType', Types::STRING);
-		$this->addType('actorId', Types::STRING);
-		$this->addType('notificationLevel', Types::INTEGER);
+		$this->addType('roomId', \OCP\DB\Schema\ColumnType::Bigint);
+		$this->addType('threadId', \OCP\DB\Schema\ColumnType::Bigint);
+		$this->addType('attendeeId', \OCP\DB\Schema\ColumnType::Bigint);
+		$this->addType('actorType', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('actorId', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('notificationLevel', \OCP\DB\Schema\ColumnType::Integer);
 	}
 
 	public static function createFromRow(array $row): ThreadAttendee {

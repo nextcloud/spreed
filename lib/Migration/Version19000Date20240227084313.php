@@ -11,7 +11,6 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
 use OCP\Migration\Attributes\CreateTable;
 use OCP\Migration\IOutput;
 use OCP\Migration\SimpleMigrationStep;
@@ -37,53 +36,53 @@ class Version19000Date20240227084313 extends SimpleMigrationStep {
 		$schema = $schemaClosure();
 
 		$table = $schema->createTable('talk_proxy_messages');
-		$table->addColumn('id', Types::BIGINT, [
+		$table->addColumn('id', \OCP\DB\Schema\ColumnType::Bigint, [
 			'autoincrement' => true,
 			'notnull' => true,
 		]);
-		$table->addColumn('local_token', Types::STRING, [
+		$table->addColumn('local_token', \OCP\DB\Schema\ColumnType::String, [
 			'notnull' => true,
 			'length' => 32,
 		]);
-		$table->addColumn('remote_server_url', Types::STRING, [
+		$table->addColumn('remote_server_url', \OCP\DB\Schema\ColumnType::String, [
 			'notnull' => true,
 			'length' => 512,
 		]);
-		$table->addColumn('remote_token', Types::STRING, [
+		$table->addColumn('remote_token', \OCP\DB\Schema\ColumnType::String, [
 			'notnull' => true,
 			'length' => 32,
 		]);
-		$table->addColumn('remote_message_id', Types::BIGINT, [
+		$table->addColumn('remote_message_id', \OCP\DB\Schema\ColumnType::Bigint, [
 			'notnull' => true,
 			'unsigned' => true,
 		]);
-		$table->addColumn('actor_type', Types::STRING, [
+		$table->addColumn('actor_type', \OCP\DB\Schema\ColumnType::String, [
 			'notnull' => true,
 			'length' => 64,
 		]);
-		$table->addColumn('actor_id', Types::STRING, [
+		$table->addColumn('actor_id', \OCP\DB\Schema\ColumnType::String, [
 			'notnull' => true,
 			'length' => 64,
 		]);
-		$table->addColumn('actor_display_name', Types::STRING, [
+		$table->addColumn('actor_display_name', \OCP\DB\Schema\ColumnType::String, [
 			'notnull' => false,
 			'length' => 255,
 		]);
-		$table->addColumn('message_type', Types::STRING, [
+		$table->addColumn('message_type', \OCP\DB\Schema\ColumnType::String, [
 			'notnull' => true,
 			'length' => 64,
 		]);
-		$table->addColumn('system_message', Types::STRING, [
+		$table->addColumn('system_message', \OCP\DB\Schema\ColumnType::String, [
 			'notnull' => false,
 			'length' => 64,
 		]);
-		$table->addColumn('expiration_datetime', Types::DATETIME, [
+		$table->addColumn('expiration_datetime', \OCP\DB\Schema\ColumnType::Datetime, [
 			'notnull' => false,
 		]);
-		$table->addColumn('message', Types::TEXT, [
+		$table->addColumn('message', \OCP\DB\Schema\ColumnType::Text, [
 			'notnull' => false,
 		]);
-		$table->addColumn('message_parameters', Types::TEXT, [
+		$table->addColumn('message_parameters', \OCP\DB\Schema\ColumnType::Text, [
 			'notnull' => false,
 		]);
 

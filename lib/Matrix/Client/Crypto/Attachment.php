@@ -17,7 +17,7 @@ use SensitiveParameter;
  */
 final class Attachment {
 	/** Bytes processed at once, a multiple of the AES block size */
-	public const CHUNK_SIZE = 65536;
+	public const int CHUNK_SIZE = 65536;
 
 	/**
 	 * @param resource $plaintext

@@ -9,7 +9,6 @@ declare(strict_types=1);
 namespace OCA\Talk\Matrix\Model;
 
 use OCP\AppFramework\Db\SnowflakeAwareEntity;
-use OCP\DB\Types;
 
 /**
  * Published keys of a device of a Matrix user, as seen by one account
@@ -43,12 +42,12 @@ class MatrixDevice extends SnowflakeAwareEntity {
 	protected bool $verified = false;
 
 	public function __construct() {
-		$this->addType('accountId', Types::STRING);
-		$this->addType('mxid', Types::STRING);
-		$this->addType('deviceId', Types::STRING);
-		$this->addType('curve25519', Types::STRING);
-		$this->addType('ed25519', Types::STRING);
-		$this->addType('outdated', Types::BOOLEAN);
-		$this->addType('verified', Types::BOOLEAN);
+		$this->addType('accountId', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('mxid', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('deviceId', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('curve25519', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('ed25519', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('outdated', \OCP\DB\Schema\ColumnType::Boolean);
+		$this->addType('verified', \OCP\DB\Schema\ColumnType::Boolean);
 	}
 }

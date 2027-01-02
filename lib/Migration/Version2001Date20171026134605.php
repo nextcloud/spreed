@@ -77,34 +77,34 @@ class Version2001Date20171026134605 extends SimpleMigrationStep {
 		if (!$schema->hasTable('talk_rooms')) {
 			$table = $schema->createTable('talk_rooms');
 
-			$table->addColumn('id', Types::INTEGER, [
+			$table->addColumn('id', \OCP\DB\Schema\ColumnType::Integer, [
 				'autoincrement' => true,
 				'notnull' => true,
 				'length' => 11,
 			]);
-			$table->addColumn('name', Types::STRING, [
+			$table->addColumn('name', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => false,
 				'length' => 255,
 				'default' => '',
 			]);
-			$table->addColumn('token', Types::STRING, [
+			$table->addColumn('token', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => false,
 				'length' => 32,
 				'default' => '',
 			]);
-			$table->addColumn('type', Types::INTEGER, [
+			$table->addColumn('type', \OCP\DB\Schema\ColumnType::Integer, [
 				'notnull' => true,
 				'length' => 11,
 			]);
-			$table->addColumn('password', Types::STRING, [
+			$table->addColumn('password', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => false,
 				'length' => 255,
 				'default' => '',
 			]);
-			$table->addColumn('activeSince', Types::DATETIME, [
+			$table->addColumn('activeSince', \OCP\DB\Schema\ColumnType::Datetime, [
 				'notnull' => false,
 			]);
-			$table->addColumn('activeGuests', Types::INTEGER, [
+			$table->addColumn('activeGuests', \OCP\DB\Schema\ColumnType::Integer, [
 				'notnull' => true,
 				'length' => 4,
 				'default' => 0,
@@ -118,23 +118,23 @@ class Version2001Date20171026134605 extends SimpleMigrationStep {
 		if (!$schema->hasTable('talk_participants')) {
 			$table = $schema->createTable('talk_participants');
 
-			$table->addColumn('userId', Types::STRING, [
+			$table->addColumn('userId', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => false,
 				'length' => 255,
 			]);
-			$table->addColumn('roomId', Types::INTEGER, [
+			$table->addColumn('roomId', \OCP\DB\Schema\ColumnType::Integer, [
 				'notnull' => true,
 				'length' => 11,
 			]);
-			$table->addColumn('lastPing', Types::INTEGER, [
+			$table->addColumn('lastPing', \OCP\DB\Schema\ColumnType::Integer, [
 				'notnull' => true,
 				'length' => 11,
 			]);
-			$table->addColumn('sessionId', Types::STRING, [
+			$table->addColumn('sessionId', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => true,
 				'length' => 255,
 			]);
-			$table->addColumn('participantType', Types::SMALLINT, [
+			$table->addColumn('participantType', \OCP\DB\Schema\ColumnType::Smallint, [
 				'notnull' => true,
 				'length' => 6,
 				'default' => 0,

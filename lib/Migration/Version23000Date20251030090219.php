@@ -11,7 +11,6 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
@@ -34,7 +33,7 @@ class Version23000Date20251030090219 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_rooms');
 		if (!$table->hasColumn('last_pinned_id')) {
-			$table->addColumn('last_pinned_id', Types::BIGINT, [
+			$table->addColumn('last_pinned_id', \OCP\DB\Schema\ColumnType::Bigint, [
 				'notnull' => false,
 				'default' => 0,
 			]);
@@ -42,7 +41,7 @@ class Version23000Date20251030090219 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_attendees');
 		if (!$table->hasColumn('hidden_pinned_id')) {
-			$table->addColumn('hidden_pinned_id', Types::BIGINT, [
+			$table->addColumn('hidden_pinned_id', \OCP\DB\Schema\ColumnType::Bigint, [
 				'notnull' => false,
 				'default' => 0,
 			]);

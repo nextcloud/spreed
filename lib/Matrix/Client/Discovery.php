@@ -19,10 +19,10 @@ use Psr\Http\Message\RequestFactoryInterface;
  * /_matrix/client/versions. Only run by administrators when configuring a
  * homeserver – never on behalf of end users.
  */
-final class Discovery {
+final readonly class Discovery {
 	public function __construct(
-		private readonly ClientInterface $http,
-		private readonly RequestFactoryInterface $requestFactory,
+		private ClientInterface $http,
+		private RequestFactoryInterface $requestFactory,
 	) {
 	}
 

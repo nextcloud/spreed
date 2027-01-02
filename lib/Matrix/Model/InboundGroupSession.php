@@ -9,7 +9,6 @@ declare(strict_types=1);
 namespace OCA\Talk\Matrix\Model;
 
 use OCP\AppFramework\Db\SnowflakeAwareEntity;
-use OCP\DB\Types;
 
 /**
  * Megolm session of a sender in a room, to decrypt their messages
@@ -51,14 +50,14 @@ class InboundGroupSession extends SnowflakeAwareEntity {
 	protected bool $authenticated = false;
 
 	public function __construct() {
-		$this->addType('accountId', Types::STRING);
-		$this->addType('roomId', Types::STRING);
-		$this->addType('sessionId', Types::STRING);
-		$this->addType('sender', Types::STRING);
-		$this->addType('senderKey', Types::STRING);
-		$this->addType('firstKnownIndex', Types::BIGINT);
-		$this->addType('pickle', Types::TEXT);
-		$this->addType('claimedEd25519', Types::STRING);
-		$this->addType('authenticated', Types::BOOLEAN);
+		$this->addType('accountId', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('roomId', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('sessionId', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('sender', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('senderKey', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('firstKnownIndex', \OCP\DB\Schema\ColumnType::Bigint);
+		$this->addType('pickle', \OCP\DB\Schema\ColumnType::Text);
+		$this->addType('claimedEd25519', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('authenticated', \OCP\DB\Schema\ColumnType::Boolean);
 	}
 }

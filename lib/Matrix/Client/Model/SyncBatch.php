@@ -11,7 +11,7 @@ namespace OCA\Talk\Matrix\Client\Model;
 /**
  * A parsed /sync response
  */
-final class SyncBatch {
+final readonly class SyncBatch {
 	/**
 	 * @param array<string, JoinedRoom> $joined
 	 * @param list<string> $left Ids of rooms the user left or was removed from
@@ -23,15 +23,15 @@ final class SyncBatch {
 	 * @param ?list<string> $unusedFallbackKeyTypes Algorithms with an unused fallback key, null when the homeserver does not tell
 	 */
 	public function __construct(
-		public readonly string $nextBatch,
-		public readonly array $joined = [],
-		public readonly array $left = [],
-		public readonly array $invited = [],
-		public readonly array $accountData = [],
-		public readonly array $toDevice = [],
-		public readonly array $changedDevices = [],
-		public readonly ?int $oneTimeKeyCount = null,
-		public readonly ?array $unusedFallbackKeyTypes = null,
+		public string $nextBatch,
+		public array $joined = [],
+		public array $left = [],
+		public array $invited = [],
+		public array $accountData = [],
+		public array $toDevice = [],
+		public array $changedDevices = [],
+		public ?int $oneTimeKeyCount = null,
+		public ?array $unusedFallbackKeyTypes = null,
 	) {
 	}
 
@@ -47,7 +47,7 @@ final class SyncBatch {
 				$joined[(string)$roomId] = JoinedRoom::fromArray((string)$roomId, $room);
 			}
 		}
-		$left = is_array($raw['rooms']['leave'] ?? null) ? array_map('strval', array_keys($raw['rooms']['leave'])) : [];
+		$left = is_array($raw['rooms']['leave'] ?? null) ? array_map(strval(...), array_keys($raw['rooms']['leave'])) : [];
 		$invited = [];
 		$rooms = is_array($raw['rooms']['invite'] ?? null) ? $raw['rooms']['invite'] : [];
 		foreach ($rooms as $roomId => $room) {

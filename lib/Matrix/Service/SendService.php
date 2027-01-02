@@ -53,7 +53,7 @@ use OCP\Security\ISecureRandom;
  * failed send never leaves a local message behind.
  */
 class SendService {
-	private ICache $readMarkerCache;
+	private readonly ICache $readMarkerCache;
 
 	public function __construct(
 		private readonly AccountService $accountService,

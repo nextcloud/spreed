@@ -37,39 +37,39 @@ class Version23000Date20251105125333 extends SimpleMigrationStep {
 		$schema = $schemaClosure();
 		if (!$schema->hasTable('talk_scheduled_msg')) {
 			$table = $schema->createTable('talk_scheduled_msg');
-			$table->addColumn('id', Types::BIGINT, [
+			$table->addColumn('id', \OCP\DB\Schema\ColumnType::Bigint, [
 				'notnull' => true,
 				'unsigned' => true,
 				'length' => 20
 			]);
-			$table->addColumn('room_id', Types::BIGINT, [
+			$table->addColumn('room_id', \OCP\DB\Schema\ColumnType::Bigint, [
 				'notnull' => true,
 				'length' => 20,
 			]);
-			$table->addColumn('actor_id', Types::STRING, [
+			$table->addColumn('actor_id', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => true,
 				'length' => 64,
 			]);
-			$table->addColumn('actor_type', Types::STRING, [
+			$table->addColumn('actor_type', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => true,
 				'length' => 64,
 			]);
-			$table->addColumn('message', Types::TEXT, [
+			$table->addColumn('message', \OCP\DB\Schema\ColumnType::Text, [
 				'notnull' => false,
 				'default' => '',
 			]);
-			$table->addColumn('message_type', Types::STRING, [
+			$table->addColumn('message_type', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => true,
 				'length' => 64,
 			]);
-			$table->addColumn('meta_data', Types::TEXT, [
+			$table->addColumn('meta_data', \OCP\DB\Schema\ColumnType::Text, [
 				'notnull' => false,
 			]);
-			$table->addColumn('thread_id', Types::BIGINT, [
+			$table->addColumn('thread_id', \OCP\DB\Schema\ColumnType::Bigint, [
 				'notnull' => true,
 				'default' => 0,
 			]);
-			$table->addColumn('parent_id', Types::BIGINT, [
+			$table->addColumn('parent_id', \OCP\DB\Schema\ColumnType::Bigint, [
 				'notnull' => false,
 				'default' => null,
 			]);
@@ -78,7 +78,7 @@ class Version23000Date20251105125333 extends SimpleMigrationStep {
 			// 'notnull' => false,
 			// 'default' => null,
 			// ]);
-			$table->addColumn('send_at', Types::DATETIME, [
+			$table->addColumn('send_at', \OCP\DB\Schema\ColumnType::Datetime, [
 				'notnull' => false,
 				'default' => null,
 			]);
@@ -90,7 +90,7 @@ class Version23000Date20251105125333 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_attendees');
 		if (!$table->hasColumn('has_scheduled_messages')) {
-			$table->addColumn('has_scheduled_messages', Types::BOOLEAN, [
+			$table->addColumn('has_scheduled_messages', \OCP\DB\Schema\ColumnType::Boolean, [
 				'notnull' => true,
 				'default' => false,
 			]);

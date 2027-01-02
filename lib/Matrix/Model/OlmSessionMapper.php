@@ -29,7 +29,7 @@ class OlmSessionMapper extends QBMapper {
 			->where($qb->expr()->eq('account_id', $qb->createNamedParameter($accountId)))
 			->andWhere($qb->expr()->eq('mxid', $qb->createNamedParameter($mxid)))
 			->andWhere($qb->expr()->eq('sender_key', $qb->createNamedParameter($senderKey)))
-			->orderBy('last_used', 'DESC');
+			->orderBy('last_used', \SortDirection::Descending);
 		return $this->findEntities($qb);
 	}
 

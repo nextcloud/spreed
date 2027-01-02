@@ -30,7 +30,7 @@ final class Canonical {
 	 * cannot have, and of those starting with itself, so it can be removed
 	 * again without guessing
 	 */
-	private const BYTE_STUFFING_PREFIX = "\x01";
+	private const string BYTE_STUFFING_PREFIX = "\x01";
 
 	/**
 	 * @throws \JsonException

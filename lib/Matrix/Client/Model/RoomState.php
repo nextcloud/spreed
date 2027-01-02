@@ -60,7 +60,7 @@ final class RoomState {
 				$version = is_string($content['room_version'] ?? null) ? $content['room_version'] : '1';
 				if (!in_array($version, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'], true)) {
 					$additional = is_array($content['additional_creators'] ?? null) ? $content['additional_creators'] : [];
-					$this->creators = array_values(array_unique([$event->sender, ...array_filter($additional, static fn (mixed $creator): bool => is_string($creator))]));
+					$this->creators = array_values(array_unique([$event->sender, ...array_filter($additional, is_string(...))]));
 				}
 				break;
 			case 'm.room.encryption':

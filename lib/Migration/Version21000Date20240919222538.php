@@ -11,7 +11,6 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
@@ -33,7 +32,7 @@ class Version21000Date20240919222538 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_attendees');
 		if (!$table->hasColumn('archived')) {
-			$table->addColumn('archived', Types::BOOLEAN, [
+			$table->addColumn('archived', \OCP\DB\Schema\ColumnType::Boolean, [
 				'default' => 0,
 				'notnull' => false,
 			]);

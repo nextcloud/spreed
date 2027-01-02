@@ -11,7 +11,6 @@ namespace OCA\Talk\Migration;
 use Closure;
 use OCA\Talk\Participant;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
@@ -33,7 +32,7 @@ class Version4099Date20181001123058 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_participants');
 		if (!$table->hasColumn('notification_level')) {
-			$table->addColumn('notification_level', Types::INTEGER, [
+			$table->addColumn('notification_level', \OCP\DB\Schema\ColumnType::Integer, [
 				'default' => Participant::NOTIFY_DEFAULT,
 				'notnull' => false,
 			]);

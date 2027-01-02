@@ -66,7 +66,7 @@ class RoomShareProvider implements IShareProvider, IPartialShareProvider, IShare
 	public const TALK_FOLDER = '/Talk';
 	public const TALK_FOLDER_PLACEHOLDER = '/{TALK_PLACEHOLDER}';
 	public const FEDERATION_AUTH_PARAMETER = 'talkFederationAuth';
-	private const SESSION_FEDERATION_AUTH = 'talk-federation-share-auth';
+	private const string SESSION_FEDERATION_AUTH = 'talk-federation-share-auth';
 
 	private CappedMemoryCache $sharesByIdCache;
 
@@ -602,7 +602,7 @@ class RoomShareProvider implements IShareProvider, IPartialShareProvider, IShare
 			$qb->andWhere($qb->expr()->like('f.path', $qb->createNamedParameter($this->dbConnection->escapeLikeParameter($node->getInternalPath()) . '/%')));
 		}
 
-		$qb->orderBy('s.id', 'ASC');
+		$qb->orderBy('s.id', \SortDirection::Ascending);
 
 		$cursor = $qb->executeQuery();
 		$shares = [];
@@ -656,7 +656,7 @@ class RoomShareProvider implements IShareProvider, IPartialShareProvider, IShare
 		}
 
 		$qb->setFirstResult($offset);
-		$qb->orderBy('id', 'ASC');
+		$qb->orderBy('id', \SortDirection::Ascending);
 
 		$cursor = $qb->executeQuery();
 		$shares = [];
@@ -865,7 +865,7 @@ class RoomShareProvider implements IShareProvider, IPartialShareProvider, IShare
 			)
 				->selectAlias('st.id', 'storage_string_id')
 				->from('share', 's')
-				->orderBy('s.id', 'ASC')
+				->orderBy('s.id', \SortDirection::Ascending)
 				->leftJoin('s', 'filecache', 'f', $qb->expr()->eq('s.file_source', 'f.fileid'))
 				->leftJoin('f', 'storages', 'st', $qb->expr()->eq('f.storage', 'st.numeric_id'));
 
@@ -1024,7 +1024,7 @@ class RoomShareProvider implements IShareProvider, IPartialShareProvider, IShare
 			)
 				->selectAlias('st.id', 'storage_string_id')
 				->from('share', 's')
-				->orderBy('s.id', 'ASC')
+				->orderBy('s.id', \SortDirection::Ascending)
 				->leftJoin('s', 'filecache', 'f', $qb->expr()->eq('s.file_source', 'f.fileid'))
 				->leftJoin('f', 'storages', 'st', $qb->expr()->eq('f.storage', 'st.numeric_id'));
 
@@ -1423,7 +1423,7 @@ class RoomShareProvider implements IShareProvider, IPartialShareProvider, IShare
 			->from('share')
 			->where($qb->expr()->eq('parent', $qb->createNamedParameter($parent->getId())))
 			->andWhere($qb->expr()->eq('share_type', $qb->createNamedParameter(IShare::TYPE_ROOM)))
-			->orderBy('id', 'ASC');
+			->orderBy('id', \SortDirection::Ascending);
 
 		$cursor = $qb->executeQuery();
 		while ($data = $cursor->fetchAssociative()) {

@@ -39,9 +39,7 @@ class LiveTranscriptionService {
 
 	public function isLiveTranscriptionAppEnabled(?object $appApiPublicFunctions = null): bool {
 		try {
-			if ($appApiPublicFunctions === null) {
-				$appApiPublicFunctions = $this->getAppApiPublicFunctions();
-			}
+			$appApiPublicFunctions ??= $this->getAppApiPublicFunctions();
 		} catch (LiveTranscriptionAppAPIException) {
 			return false;
 		}

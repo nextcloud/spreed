@@ -47,7 +47,7 @@ class HomeserverMapper extends QBMapper {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')
 			->from($this->getTableName())
-			->orderBy('name', 'ASC');
+			->orderBy('name', \SortDirection::Ascending);
 		return $this->findEntities($qb);
 	}
 }

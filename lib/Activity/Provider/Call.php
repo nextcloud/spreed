@@ -73,10 +73,8 @@ class Call extends Base {
 		unset($parameters['users'][$currentUser]);
 		sort($parameters['users']);
 
-		if (!isset($parameters['cloudIds'])) {
-			// Compatibility with old messages
-			$parameters['cloudIds'] = [];
-		}
+		// Compatibility with old messages
+		$parameters['cloudIds'] ??= [];
 		sort($parameters['users']);
 		sort($parameters['cloudIds']);
 

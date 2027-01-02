@@ -13,7 +13,6 @@ use Closure;
 use OCA\Talk\Model\Attendee;
 use OCA\Talk\Model\Invitation;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
 use OCP\IDBConnection;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\ColumnType;
@@ -47,17 +46,17 @@ class Version19000Date20240313134926 extends SimpleMigrationStep {
 		$schema = $schemaClosure();
 
 		$table = $schema->getTable('talk_attendees');
-		$table->addColumn('state', Types::SMALLINT, [
+		$table->addColumn('state', \OCP\DB\Schema\ColumnType::Smallint, [
 			'default' => 0,
 			'unsigned' => true,
 		]);
-		$table->addColumn('unread_messages', Types::BIGINT, [
+		$table->addColumn('unread_messages', \OCP\DB\Schema\ColumnType::Bigint, [
 			'default' => 0,
 			'unsigned' => true,
 		]);
 
 		$table = $schema->getTable('talk_rooms');
-		$table->addColumn('has_federation', Types::SMALLINT, [
+		$table->addColumn('has_federation', \OCP\DB\Schema\ColumnType::Smallint, [
 			'default' => 0,
 			'unsigned' => true,
 		]);

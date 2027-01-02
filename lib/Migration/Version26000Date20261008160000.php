@@ -10,7 +10,6 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\AddIndex;
 use OCP\Migration\Attributes\ColumnType;
@@ -44,22 +43,22 @@ class Version26000Date20261008160000 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_matrix_accounts');
 		if (!$table->hasColumn('next_batch')) {
-			$table->addColumn('next_batch', Types::TEXT, ['notnull' => false]);
-			$table->addColumn('filter_id', Types::STRING, ['notnull' => false, 'length' => 255]);
-			$table->addColumn('last_sync', Types::BIGINT, ['notnull' => true, 'default' => 0, 'unsigned' => true]);
-			$table->addColumn('lock_until', Types::BIGINT, ['notnull' => true, 'default' => 0, 'unsigned' => true]);
+			$table->addColumn('next_batch', \OCP\DB\Schema\ColumnType::Text, ['notnull' => false]);
+			$table->addColumn('filter_id', \OCP\DB\Schema\ColumnType::String, ['notnull' => false, 'length' => 255]);
+			$table->addColumn('last_sync', \OCP\DB\Schema\ColumnType::Bigint, ['notnull' => true, 'default' => 0, 'unsigned' => true]);
+			$table->addColumn('lock_until', \OCP\DB\Schema\ColumnType::Bigint, ['notnull' => true, 'default' => 0, 'unsigned' => true]);
 			$table->addIndex(['status', 'last_sync'], 'tma_due_sync');
 			$table->addIndex(['mxid'], 'tma_mxid');
 		}
 
 		if (!$schema->hasTable('talk_matrix_rooms')) {
 			$table = $schema->createTable('talk_matrix_rooms');
-			$table->addColumn('id', Types::BIGINT, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
-			$table->addColumn('room_id', Types::BIGINT, ['notnull' => true, 'default' => 0, 'unsigned' => true]);
-			$table->addColumn('matrix_room_id', Types::STRING, ['notnull' => true, 'length' => 255]);
-			$table->addColumn('name', Types::STRING, ['notnull' => false, 'length' => 255]);
-			$table->addColumn('topic', Types::TEXT, ['notnull' => false]);
-			$table->addColumn('canonical_alias', Types::STRING, ['notnull' => false, 'length' => 255]);
+			$table->addColumn('id', \OCP\DB\Schema\ColumnType::Bigint, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
+			$table->addColumn('room_id', \OCP\DB\Schema\ColumnType::Bigint, ['notnull' => true, 'default' => 0, 'unsigned' => true]);
+			$table->addColumn('matrix_room_id', \OCP\DB\Schema\ColumnType::String, ['notnull' => true, 'length' => 255]);
+			$table->addColumn('name', \OCP\DB\Schema\ColumnType::String, ['notnull' => false, 'length' => 255]);
+			$table->addColumn('topic', \OCP\DB\Schema\ColumnType::Text, ['notnull' => false]);
+			$table->addColumn('canonical_alias', \OCP\DB\Schema\ColumnType::String, ['notnull' => false, 'length' => 255]);
 			$table->setPrimaryKey(['id']);
 			$table->addUniqueIndex(['matrix_room_id'], 'tmr_matrix_room');
 			$table->addIndex(['room_id'], 'tmr_room');
@@ -67,12 +66,12 @@ class Version26000Date20261008160000 extends SimpleMigrationStep {
 
 		if (!$schema->hasTable('talk_matrix_members')) {
 			$table = $schema->createTable('talk_matrix_members');
-			$table->addColumn('id', Types::BIGINT, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
-			$table->addColumn('matrix_room_id', Types::BIGINT, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
-			$table->addColumn('mxid', Types::STRING, ['notnull' => true, 'length' => 255]);
-			$table->addColumn('membership', Types::STRING, ['notnull' => true, 'length' => 16]);
-			$table->addColumn('display_name', Types::STRING, ['notnull' => false, 'length' => 255]);
-			$table->addColumn('account_id', Types::BIGINT, ['notnull' => false, 'unsigned' => true, 'length' => 20]);
+			$table->addColumn('id', \OCP\DB\Schema\ColumnType::Bigint, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
+			$table->addColumn('matrix_room_id', \OCP\DB\Schema\ColumnType::Bigint, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
+			$table->addColumn('mxid', \OCP\DB\Schema\ColumnType::String, ['notnull' => true, 'length' => 255]);
+			$table->addColumn('membership', \OCP\DB\Schema\ColumnType::String, ['notnull' => true, 'length' => 16]);
+			$table->addColumn('display_name', \OCP\DB\Schema\ColumnType::String, ['notnull' => false, 'length' => 255]);
+			$table->addColumn('account_id', \OCP\DB\Schema\ColumnType::Bigint, ['notnull' => false, 'unsigned' => true, 'length' => 20]);
 			$table->setPrimaryKey(['id']);
 			$table->addUniqueIndex(['matrix_room_id', 'mxid'], 'tmm_room_mxid');
 			$table->addIndex(['account_id'], 'tmm_account');

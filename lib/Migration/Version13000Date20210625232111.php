@@ -9,7 +9,6 @@ declare(strict_types=1);
 namespace OCA\Talk\Migration;
 
 use Closure;
-use Doctrine\DBAL\Schema\SchemaException;
 use OCP\DB\ISchemaWrapper;
 use OCP\DB\Types;
 use OCP\Migration\Attributes\AddColumn;
@@ -26,7 +25,7 @@ class Version13000Date20210625232111 extends SimpleMigrationStep {
 	 * @param Closure $schemaClosure The `\Closure` returns a `ISchemaWrapper`
 	 * @param array $options
 	 * @return null|ISchemaWrapper
-	 * @throws SchemaException
+	 * @throws \OCP\DB\Schema\SchemaException
 	 */
 	#[\Override]
 	public function changeSchema(IOutput $output, Closure $schemaClosure, array $options): ?ISchemaWrapper {
@@ -35,14 +34,14 @@ class Version13000Date20210625232111 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_attendees');
 		if (!$table->hasColumn('access_token')) {
-			$table->addColumn('access_token', Types::STRING, [
+			$table->addColumn('access_token', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => false,
 				'default' => null,
 				'length' => 64
 			]);
 		}
 		if (!$table->hasColumn('remote_id')) {
-			$table->addColumn('remote_id', Types::STRING, [
+			$table->addColumn('remote_id', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => false,
 				'default' => null,
 				'length' => 255,
@@ -51,7 +50,7 @@ class Version13000Date20210625232111 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('talk_rooms');
 		if (!$table->hasColumn('server_url')) {
-			$table->addColumn('server_url', Types::STRING, [
+			$table->addColumn('server_url', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => false,
 				'default' => null,
 			]);

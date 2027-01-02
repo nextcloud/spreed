@@ -292,7 +292,7 @@ class PollService {
 			->from('talk_poll_votes')
 			->where($resultQuery->expr()->eq('poll_id', $resultQuery->createNamedParameter($pollId)))
 			->groupBy('option_id')
-			->orderBy('option_id', 'ASC');
+			->orderBy('option_id', \SortDirection::Ascending);
 
 		$jsonQuery = $this->connection->getQueryBuilder();
 		$jsonQuery

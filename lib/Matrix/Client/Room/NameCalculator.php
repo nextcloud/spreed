@@ -31,7 +31,7 @@ final class NameCalculator {
 		$members = $state->getMembers();
 		if ($heroes === []) {
 			$others = array_filter($members, static fn (Member $member): bool => $member->userId !== $ownUserId && ($member->isJoined() || $member->isInvited()));
-			$heroes = array_map('strval', array_keys($others));
+			$heroes = array_map(strval(...), array_keys($others));
 			sort($heroes);
 			$heroes = array_slice($heroes, 0, 5);
 		}
@@ -51,7 +51,7 @@ final class NameCalculator {
 			if ($left === []) {
 				return $translate('Empty room');
 			}
-			$leftIds = array_map('strval', array_keys($left));
+			$leftIds = array_map(strval(...), array_keys($left));
 			sort($leftIds);
 			$names = array_map(static fn (string $userId): string => self::disambiguate($members[$userId], $userId, $members), array_slice($leftIds, 0, 5));
 			return sprintf($translate('Empty room (was %s)'), self::joinNames($names, count($leftIds) - count($names), $translate));

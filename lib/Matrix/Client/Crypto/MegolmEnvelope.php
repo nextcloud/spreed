@@ -18,7 +18,7 @@ use OCA\Talk\Matrix\Client\Crypto\Olm\Account;
  * unencrypted, so the homeserver can aggregate edits, reactions and threads.
  */
 final class MegolmEnvelope {
-	public const ALGORITHM = 'm.megolm.v1.aes-sha2';
+	public const string ALGORITHM = 'm.megolm.v1.aes-sha2';
 
 	/**
 	 * @param array<string, mixed> $content

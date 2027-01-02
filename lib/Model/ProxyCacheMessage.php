@@ -11,7 +11,6 @@ namespace OCA\Talk\Model;
 
 use OCA\Talk\ResponseDefinitions;
 use OCP\AppFramework\Db\Entity;
-use OCP\DB\Types;
 
 /**
  * @method void setLocalToken(string $localToken)
@@ -66,20 +65,20 @@ class ProxyCacheMessage extends Entity implements \JsonSerializable {
 	protected ?string $metaData = null;
 
 	public function __construct() {
-		$this->addType('localToken', Types::STRING);
-		$this->addType('remoteServerUrl', Types::STRING);
-		$this->addType('remoteToken', Types::STRING);
-		$this->addType('remoteMessageId', Types::BIGINT);
-		$this->addType('actorType', Types::STRING);
-		$this->addType('actorId', Types::STRING);
-		$this->addType('actorDisplayName', Types::STRING);
-		$this->addType('messageType', Types::STRING);
-		$this->addType('systemMessage', Types::STRING);
-		$this->addType('expirationDatetime', Types::DATETIME);
-		$this->addType('message', Types::TEXT);
-		$this->addType('messageParameters', Types::TEXT);
-		$this->addType('creationDatetime', Types::DATETIME);
-		$this->addType('metaData', Types::TEXT);
+		$this->addType('localToken', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('remoteServerUrl', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('remoteToken', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('remoteMessageId', \OCP\DB\Schema\ColumnType::Bigint);
+		$this->addType('actorType', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('actorId', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('actorDisplayName', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('messageType', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('systemMessage', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('expirationDatetime', \OCP\DB\Schema\ColumnType::Datetime);
+		$this->addType('message', \OCP\DB\Schema\ColumnType::Text);
+		$this->addType('messageParameters', \OCP\DB\Schema\ColumnType::Text);
+		$this->addType('creationDatetime', \OCP\DB\Schema\ColumnType::Datetime);
+		$this->addType('metaData', \OCP\DB\Schema\ColumnType::Text);
 	}
 
 	public function getParsedMessageParameters(): array {

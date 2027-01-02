@@ -46,7 +46,7 @@ use Psr\Log\LoggerInterface;
  */
 class MessageSyncService {
 	/** Matrix user IDs the mention parser of the server accepts in `@"matrix/…"` (see `\OC\Comments\Comment::getMentions()`) */
-	private const MENTIONABLE_MATRIX_ID = '/^@[a-z0-9_\-.=\/+]+:[a-z0-9\-.:\[\]]+$/i';
+	private const string MENTIONABLE_MATRIX_ID = '/^@[a-z0-9_\-.=\/+]+:[a-z0-9\-.:\[\]]+$/i';
 
 	public function __construct(
 		private readonly ChatManager $chatManager,

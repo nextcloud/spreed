@@ -10,7 +10,6 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
 use OCP\Migration\Attributes\AddColumn;
 use OCP\Migration\Attributes\AddIndex;
 use OCP\Migration\Attributes\ColumnType;
@@ -42,9 +41,9 @@ class Version26000Date20261009120000 extends SimpleMigrationStep {
 		if ($table->hasColumn('power_levels')) {
 			return null;
 		}
-		$table->addColumn('creator', Types::STRING, ['notnull' => false, 'length' => 255]);
-		$table->addColumn('encrypted', Types::BOOLEAN, ['notnull' => false, 'default' => false]);
-		$table->addColumn('power_levels', Types::TEXT, ['notnull' => false]);
+		$table->addColumn('creator', \OCP\DB\Schema\ColumnType::String, ['notnull' => false, 'length' => 255]);
+		$table->addColumn('encrypted', \OCP\DB\Schema\ColumnType::Boolean, ['notnull' => false, 'default' => false]);
+		$table->addColumn('power_levels', \OCP\DB\Schema\ColumnType::Text, ['notnull' => false]);
 
 		$schema->getTable('talk_matrix_events')->addIndex(['comment_id'], 'tme_comment');
 		return $schema;

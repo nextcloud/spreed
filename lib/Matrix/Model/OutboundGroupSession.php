@@ -9,7 +9,6 @@ declare(strict_types=1);
 namespace OCA\Talk\Matrix\Model;
 
 use OCP\AppFramework\Db\SnowflakeAwareEntity;
-use OCP\DB\Types;
 
 /**
  * Megolm session an account encrypts its messages to a room with
@@ -33,9 +32,9 @@ class OutboundGroupSession extends SnowflakeAwareEntity {
 	protected string $sharedWith = '[]';
 
 	public function __construct() {
-		$this->addType('accountId', Types::STRING);
-		$this->addType('roomId', Types::STRING);
-		$this->addType('pickle', Types::TEXT);
-		$this->addType('sharedWith', Types::TEXT);
+		$this->addType('accountId', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('roomId', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('pickle', \OCP\DB\Schema\ColumnType::Text);
+		$this->addType('sharedWith', \OCP\DB\Schema\ColumnType::Text);
 	}
 }

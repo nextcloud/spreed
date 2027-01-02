@@ -11,19 +11,19 @@ namespace OCA\Talk\Matrix\Client\Crypto;
 use OCA\Talk\Matrix\Client\Util\Canonical;
 
 /** Another device's published keys (one entry of /keys/query `device_keys`). */
-final class DeviceKeys {
+final readonly class DeviceKeys {
 	/**
 	 * @param list<string> $algorithms
 	 * @param array<string, mixed> $raw the full signed object
 	 */
 	public function __construct(
-		public readonly string $userId,
-		public readonly string $deviceId,
-		public readonly string $curve25519,
-		public readonly string $ed25519,
-		public readonly array $algorithms,
-		public readonly array $raw,
-		public readonly ?string $displayName = null,
+		public string $userId,
+		public string $deviceId,
+		public string $curve25519,
+		public string $ed25519,
+		public array $algorithms,
+		public array $raw,
+		public ?string $displayName = null,
 	) {
 	}
 

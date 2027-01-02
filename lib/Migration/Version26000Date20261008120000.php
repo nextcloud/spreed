@@ -10,7 +10,6 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
 use OCP\Migration\Attributes\CreateTable;
 use OCP\Migration\IOutput;
 use OCP\Migration\SimpleMigrationStep;
@@ -34,13 +33,13 @@ class Version26000Date20261008120000 extends SimpleMigrationStep {
 		}
 
 		$table = $schema->createTable('talk_matrix_homeservers');
-		$table->addColumn('id', Types::BIGINT, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
-		$table->addColumn('name', Types::STRING, ['notnull' => true, 'length' => 64]);
-		$table->addColumn('server_name', Types::STRING, ['notnull' => true, 'length' => 255]);
-		$table->addColumn('base_url', Types::STRING, ['notnull' => true, 'length' => 255]);
-		$table->addColumn('enabled', Types::BOOLEAN, ['notnull' => false, 'default' => 1]);
-		$table->addColumn('versions_json', Types::TEXT, ['notnull' => false, 'default' => null]);
-		$table->addColumn('versions_fetched', Types::DATETIME, ['notnull' => false, 'default' => null]);
+		$table->addColumn('id', \OCP\DB\Schema\ColumnType::Bigint, ['notnull' => true, 'unsigned' => true, 'length' => 20]);
+		$table->addColumn('name', \OCP\DB\Schema\ColumnType::String, ['notnull' => true, 'length' => 64]);
+		$table->addColumn('server_name', \OCP\DB\Schema\ColumnType::String, ['notnull' => true, 'length' => 255]);
+		$table->addColumn('base_url', \OCP\DB\Schema\ColumnType::String, ['notnull' => true, 'length' => 255]);
+		$table->addColumn('enabled', \OCP\DB\Schema\ColumnType::Boolean, ['notnull' => false, 'default' => 1]);
+		$table->addColumn('versions_json', \OCP\DB\Schema\ColumnType::Text, ['notnull' => false, 'default' => null]);
+		$table->addColumn('versions_fetched', \OCP\DB\Schema\ColumnType::Datetime, ['notnull' => false, 'default' => null]);
 		$table->setPrimaryKey(['id']);
 		$table->addUniqueIndex(['server_name'], 'tmh_server_name');
 

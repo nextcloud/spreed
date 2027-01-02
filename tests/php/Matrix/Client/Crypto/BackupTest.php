@@ -19,10 +19,10 @@ use Test\TestCase;
  * for the key 0x00 … 0x1f and the backup key 32 × 0x07
  */
 class BackupTest extends TestCase {
-	private const RECOVERY_KEY = 'EsSz ykH7 LCZx 7Cae cmKD wcmY JRXi Ybtu 8iQ3 t8Ez nRwK pUY1';
-	private const DESCRIPTION = ['algorithm' => 'm.secret_storage.v1.aes-hmac-sha2', 'iv' => 'AQEBAQEBAQEBAQEBAQEBAQ', 'mac' => 'DQxMLgRRGfFSF1v8MOMW5FrveBi7tbHSXrY+0DXIbww'];
-	private const SECRET = ['iv' => 'AgICAgICAgICAgICAgICAg', 'ciphertext' => '1ZfN3I7AOgiA3CtATI0ZymC5eOHbZfhM0Px5k6YpM6+utzs1x5Fsj5f32w', 'mac' => 'IpsrK8i8oMxE7r5gCcKf9gRFad05TUbYb0M3JaRMKtI'];
-	private const SESSION = [
+	private const string RECOVERY_KEY = 'EsSz ykH7 LCZx 7Cae cmKD wcmY JRXi Ybtu 8iQ3 t8Ez nRwK pUY1';
+	private const array DESCRIPTION = ['algorithm' => 'm.secret_storage.v1.aes-hmac-sha2', 'iv' => 'AQEBAQEBAQEBAQEBAQEBAQ', 'mac' => 'DQxMLgRRGfFSF1v8MOMW5FrveBi7tbHSXrY+0DXIbww'];
+	private const array SECRET = ['iv' => 'AgICAgICAgICAgICAgICAg', 'ciphertext' => '1ZfN3I7AOgiA3CtATI0ZymC5eOHbZfhM0Px5k6YpM6+utzs1x5Fsj5f32w', 'mac' => 'IpsrK8i8oMxE7r5gCcKf9gRFad05TUbYb0M3JaRMKtI'];
+	private const array SESSION = [
 		'ephemeral' => 'V9tLNZ8jrl4Ubk4lEgVnBHIlBjSMFQwUdT0Mkz0E1CE',
 		'ciphertext' => 'lMccxcW04s9u3uzmKa1rv5PEYtj1BFa8BmpUve7OpJ9wWZ2LlOOxVnTSo9E0LytVRNgEdG9lIbbCgFe0NT9aHIA0zIdTyDK9eva4lVuM9fz2zkDkv/xRdr5DyvTUKF0qScTvwUn5koNpsSNsmrVlh5bAWtFWC8+/44muza5hJOY/b+ThnG8jeY/iQ/LvdW4hRfv5Sf4gRjkSHkvvYQN+gfYGSa5DSVPF1ZbH3aV0cI0',
 		'mac' => '9CVg4mmitc4',
@@ -30,7 +30,7 @@ class BackupTest extends TestCase {
 
 	public function testRestoreChain(): void {
 		$key = Backup::decodeRecoveryKey(self::RECOVERY_KEY);
-		self::assertSame(implode('', array_map('chr', range(0, 31))), $key);
+		self::assertSame(implode('', array_map(chr(...), range(0, 31))), $key);
 		self::assertTrue(Backup::matchesKeyDescription($key, self::DESCRIPTION));
 
 		$backupKey = Base64::decode(Backup::decryptSecret($key, Backup::SECRET_NAME, self::SECRET));

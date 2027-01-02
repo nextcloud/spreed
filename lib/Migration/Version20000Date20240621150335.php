@@ -10,7 +10,6 @@ namespace OCA\Talk\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Types;
 use OCP\Migration\Attributes\CreateTable;
 use OCP\Migration\IOutput;
 use OCP\Migration\SimpleMigrationStep;
@@ -34,42 +33,42 @@ class Version20000Date20240621150335 extends SimpleMigrationStep {
 
 		if (!$schema->hasTable('talk_bans')) {
 			$table = $schema->createTable('talk_bans');
-			$table->addColumn('id', Types::BIGINT, [
+			$table->addColumn('id', \OCP\DB\Schema\ColumnType::Bigint, [
 				'autoincrement' => true,
 				'notnull' => true,
 				'length' => 20,
 			]);
-			$table->addColumn('moderator_actor_type', Types::STRING, [
+			$table->addColumn('moderator_actor_type', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => true,
 				'length' => 32,
 			]);
-			$table->addColumn('moderator_actor_id', Types::STRING, [
+			$table->addColumn('moderator_actor_id', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => true,
 				'length' => 255,
 			]);
-			$table->addColumn('moderator_displayname', Types::STRING, [
+			$table->addColumn('moderator_displayname', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => false,
 				'length' => 255,
 			]);
-			$table->addColumn('banned_actor_type', Types::STRING, [
+			$table->addColumn('banned_actor_type', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => true,
 				'length' => 32,
 			]);
-			$table->addColumn('banned_actor_id', Types::STRING, [
+			$table->addColumn('banned_actor_id', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => true,
 				'length' => 255,
 			]);
-			$table->addColumn('banned_displayname', Types::STRING, [
+			$table->addColumn('banned_displayname', \OCP\DB\Schema\ColumnType::String, [
 				'notnull' => false,
 				'length' => 255,
 			]);
-			$table->addColumn('room_id', Types::BIGINT, [
+			$table->addColumn('room_id', \OCP\DB\Schema\ColumnType::Bigint, [
 				'unsigned' => true,
 			]);
-			$table->addColumn('banned_time', Types::DATETIME, [
+			$table->addColumn('banned_time', \OCP\DB\Schema\ColumnType::Datetime, [
 				'notnull' => false,
 			]);
-			$table->addColumn('internal_note', Types::TEXT, [
+			$table->addColumn('internal_note', \OCP\DB\Schema\ColumnType::Text, [
 				'notnull' => false,
 			]);
 

@@ -63,7 +63,7 @@ class SendServiceTest extends TestCase {
 	private ICommentsManager&MockObject $commentsManager;
 	private Room&MockObject $room;
 	private Participant&MockObject $participant;
-	private ?Account $account;
+	private ?Account $account = null;
 	private bool $encrypted = false;
 	private bool $membersOutdated = true;
 	private string $encryptionAlgorithm = 'm.megolm.v1.aes-sha2';
@@ -91,9 +91,9 @@ class SendServiceTest extends TestCase {
 			default => null,
 		});
 
-		$http = new class($this) implements ClientInterface {
+		$http = new readonly class($this) implements ClientInterface {
 			public function __construct(
-				private readonly SendServiceTest $test,
+				private SendServiceTest $test,
 			) {
 			}
 

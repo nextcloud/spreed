@@ -11,7 +11,6 @@ namespace OCA\Talk\Matrix\Model;
 use OCA\Talk\Matrix\Client\Crypto\MegolmEnvelope;
 use OCA\Talk\Matrix\Client\Model\PowerLevels;
 use OCP\AppFramework\Db\SnowflakeAwareEntity;
-use OCP\DB\Types;
 
 /**
  * A Matrix room mirrored as Talk conversation for one linked account, the
@@ -131,31 +130,31 @@ class MatrixRoom extends SnowflakeAwareEntity {
 	protected int $historyRetryAt = 0;
 
 	public function __construct() {
-		$this->addType('accountId', Types::STRING);
-		$this->addType('roomId', Types::BIGINT);
-		$this->addType('matrixRoomId', Types::STRING);
-		$this->addType('name', Types::STRING);
-		$this->addType('topic', Types::STRING);
-		$this->addType('canonicalAlias', Types::STRING);
-		$this->addType('creator', Types::STRING);
-		$this->addType('creators', Types::STRING);
-		$this->addType('encrypted', Types::BOOLEAN);
-		$this->addType('encryptionAlgorithm', Types::STRING);
-		$this->addType('rotationPeriodMs', Types::BIGINT);
-		$this->addType('rotationPeriodMsgs', Types::BIGINT);
-		$this->addType('powerLevels', Types::STRING);
-		$this->addType('avatarUrl', Types::STRING);
-		$this->addType('membersFetchedAt', Types::BIGINT);
-		$this->addType('membersOutdated', Types::BOOLEAN);
-		$this->addType('roomType', Types::STRING);
-		$this->addType('heroes', Types::STRING);
-		$this->addType('joinedMemberCount', Types::INTEGER);
-		$this->addType('invitedMemberCount', Types::INTEGER);
-		$this->addType('heldBack', Types::BOOLEAN);
-		$this->addType('historyState', Types::SMALLINT);
-		$this->addType('historyToken', Types::STRING);
-		$this->addType('historyAttempts', Types::SMALLINT);
-		$this->addType('historyRetryAt', Types::BIGINT);
+		$this->addType('accountId', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('roomId', \OCP\DB\Schema\ColumnType::Bigint);
+		$this->addType('matrixRoomId', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('name', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('topic', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('canonicalAlias', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('creator', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('creators', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('encrypted', \OCP\DB\Schema\ColumnType::Boolean);
+		$this->addType('encryptionAlgorithm', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('rotationPeriodMs', \OCP\DB\Schema\ColumnType::Bigint);
+		$this->addType('rotationPeriodMsgs', \OCP\DB\Schema\ColumnType::Bigint);
+		$this->addType('powerLevels', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('avatarUrl', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('membersFetchedAt', \OCP\DB\Schema\ColumnType::Bigint);
+		$this->addType('membersOutdated', \OCP\DB\Schema\ColumnType::Boolean);
+		$this->addType('roomType', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('heroes', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('joinedMemberCount', \OCP\DB\Schema\ColumnType::Integer);
+		$this->addType('invitedMemberCount', \OCP\DB\Schema\ColumnType::Integer);
+		$this->addType('heldBack', \OCP\DB\Schema\ColumnType::Boolean);
+		$this->addType('historyState', \OCP\DB\Schema\ColumnType::Smallint);
+		$this->addType('historyToken', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('historyAttempts', \OCP\DB\Schema\ColumnType::Smallint);
+		$this->addType('historyRetryAt', \OCP\DB\Schema\ColumnType::Bigint);
 	}
 
 	/** @return array<string, mixed>
@@ -171,7 +170,7 @@ class MatrixRoom extends SnowflakeAwareEntity {
 	 */
 	public function getCreatorsArray(): array {
 		$decoded = $this->creators !== null ? json_decode($this->creators, true, 512, JSON_THROW_ON_ERROR) : null;
-		return is_array($decoded) ? array_values(array_filter($decoded, 'is_string')) : [];
+		return is_array($decoded) ? array_values(array_filter($decoded, is_string(...))) : [];
 	}
 
 	/**
@@ -184,7 +183,7 @@ class MatrixRoom extends SnowflakeAwareEntity {
 	 */
 	public function getHeroesArray(): array {
 		$decoded = $this->heroes !== null ? json_decode($this->heroes, true, 512, JSON_THROW_ON_ERROR) : null;
-		return is_array($decoded) ? array_values(array_filter($decoded, 'is_string')) : [];
+		return is_array($decoded) ? array_values(array_filter($decoded, is_string(...))) : [];
 	}
 
 	public function getPowerLevelsModel(): PowerLevels {

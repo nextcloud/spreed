@@ -19,10 +19,10 @@ use SensitiveParameter;
  * The message flow lives in {@see SasVerification}.
  */
 final class Sas {
-	public const KEY_AGREEMENT = 'curve25519-hkdf-sha256';
-	public const HASH = 'sha256';
-	public const MAC = 'hkdf-hmac-sha256.v2';
-	public const SAS_EMOJI = 'emoji';
+	public const string KEY_AGREEMENT = 'curve25519-hkdf-sha256';
+	public const string HASH = 'sha256';
+	public const string MAC = 'hkdf-hmac-sha256.v2';
+	public const string SAS_EMOJI = 'emoji';
 
 	/** @var array{public: string, secret: string} */
 	private array $ourKey;

@@ -1255,9 +1255,7 @@ class SystemMessage implements IEventListener {
 	}
 
 	protected function getGroup(string $gid): array {
-		if (!isset($this->groupNames[$gid])) {
-			$this->groupNames[$gid] = $this->getDisplayNameGroup($gid);
-		}
+		$this->groupNames[$gid] ??= $this->getDisplayNameGroup($gid);
 
 		return [
 			'type' => 'group',
@@ -1268,9 +1266,7 @@ class SystemMessage implements IEventListener {
 	}
 
 	protected function getPhone(Room $room, string $actorId, string $fallbackDisplayName): array {
-		if (!isset($this->phoneNames[$room->getToken()][$actorId])) {
-			$this->phoneNames[$room->getToken()][$actorId] = $this->getDisplayNamePhone($room, $actorId, $fallbackDisplayName);
-		}
+		$this->phoneNames[$room->getToken()][$actorId] ??= $this->getDisplayNamePhone($room, $actorId, $fallbackDisplayName);
 
 		return [
 			'type' => 'highlight',
@@ -1338,9 +1334,7 @@ class SystemMessage implements IEventListener {
 
 	protected function getGuest(Room $room, string $actorType, string $actorId): array {
 		$key = $room->getId() . '/' . $actorType . '/' . $actorId;
-		if (!isset($this->guestNames[$key])) {
-			$this->guestNames[$key] = $this->getGuestName($room, $actorType, $actorId);
-		}
+		$this->guestNames[$key] ??= $this->getGuestName($room, $actorType, $actorId);
 
 		return [
 			'type' => 'guest',
@@ -1446,10 +1440,8 @@ class SystemMessage implements IEventListener {
 				$parameters['guests']--;
 			}
 		}
-		if (!isset($parameters['cloudIds'])) {
-			// Compatibility with old messages
-			$parameters['cloudIds'] = [];
-		}
+		// Compatibility with old messages
+		$parameters['cloudIds'] ??= [];
 		sort($parameters['users']);
 		sort($parameters['cloudIds']);
 

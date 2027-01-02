@@ -27,7 +27,7 @@ class HomeserverService {
 	/** Seconds the login types of a homeserver are reused */
 	public const LOGIN_FLOWS_TTL = 3600;
 
-	private ICache $loginFlowsCache;
+	private readonly ICache $loginFlowsCache;
 
 	public function __construct(
 		private readonly HomeserverMapper $mapper,

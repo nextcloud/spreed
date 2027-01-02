@@ -9,7 +9,6 @@ declare(strict_types=1);
 namespace OCA\Talk\Model;
 
 use OCP\AppFramework\Db\Entity;
-use OCP\DB\Types;
 
 /**
  * @method void setUserId(string $userId)
@@ -49,16 +48,16 @@ class Invitation extends Entity implements \JsonSerializable {
 	protected string $localCloudId = '';
 
 	public function __construct() {
-		$this->addType('userId', Types::STRING);
-		$this->addType('state', Types::SMALLINT);
-		$this->addType('localRoomId', Types::BIGINT);
-		$this->addType('accessToken', Types::STRING);
-		$this->addType('remoteServerUrl', Types::STRING);
-		$this->addType('remoteToken', Types::STRING);
-		$this->addType('remoteAttendeeId', Types::BIGINT);
-		$this->addType('inviterCloudId', Types::STRING);
-		$this->addType('inviterDisplayName', Types::STRING);
-		$this->addType('localCloudId', Types::STRING);
+		$this->addType('userId', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('state', \OCP\DB\Schema\ColumnType::Smallint);
+		$this->addType('localRoomId', \OCP\DB\Schema\ColumnType::Bigint);
+		$this->addType('accessToken', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('remoteServerUrl', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('remoteToken', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('remoteAttendeeId', \OCP\DB\Schema\ColumnType::Bigint);
+		$this->addType('inviterCloudId', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('inviterDisplayName', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('localCloudId', \OCP\DB\Schema\ColumnType::String);
 	}
 
 	/**

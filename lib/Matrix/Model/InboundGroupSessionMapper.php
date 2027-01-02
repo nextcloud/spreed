@@ -53,8 +53,8 @@ class InboundGroupSessionMapper extends QBMapper {
 			->where($qb->expr()->eq('account_id', $qb->createNamedParameter($accountId)))
 			->andWhere($qb->expr()->eq('room_id', $qb->createNamedParameter($roomId)))
 			->andWhere($qb->expr()->eq('session_id', $qb->createNamedParameter($sessionId)))
-			->orderBy('authenticated', 'DESC')
-			->addOrderBy('id', 'ASC');
+			->orderBy('authenticated', \SortDirection::Descending)
+			->addOrderBy('id', \SortDirection::Ascending);
 		return $this->findEntities($qb);
 	}
 

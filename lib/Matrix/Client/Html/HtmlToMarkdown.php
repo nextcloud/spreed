@@ -150,7 +150,7 @@ final class HtmlToMarkdown {
 		if ($rows === []) {
 			return '';
 		}
-		$width = max(array_map('count', $rows));
+		$width = max(array_map(count(...), $rows));
 		$lines = [];
 		foreach ($rows as $i => $cells) {
 			$cells = array_pad($cells, $width, '');

@@ -24,7 +24,7 @@ use OCP\Migration\IRepairStepExpensive;
  * of the remaining messages onto them.
  */
 class CleanupExpiredMessageLeftovers implements IRepairStepExpensive {
-	private const BATCH_SIZE = 1000;
+	private const int BATCH_SIZE = 1000;
 
 	public function __construct(
 		private readonly IDBConnection $connection,
@@ -51,7 +51,7 @@ class CleanupExpiredMessageLeftovers implements IRepairStepExpensive {
 			->leftJoin('a', 'comments', 'c', $select->expr()->eq('a.message_id', 'c.id'))
 			->where($select->expr()->isNull('c.id'))
 			->andWhere($select->expr()->gt('a.id', $select->createParameter('offset')))
-			->orderBy('a.id', 'ASC')
+			->orderBy('a.id', \SortDirection::Ascending)
 			->setMaxResults(self::BATCH_SIZE);
 
 		$delete = $this->connection->getQueryBuilder();
@@ -121,7 +121,7 @@ class CleanupExpiredMessageLeftovers implements IRepairStepExpensive {
 			->andWhere($query->expr()->neq('status', $query->createNamedParameter(Poll::STATUS_DRAFT, IQueryBuilder::PARAM_INT)));
 
 		$result = $query->executeQuery();
-		$pollIds = array_map('intval', $result->fetchFirstColumn());
+		$pollIds = array_map(intval(...), $result->fetchFirstColumn());
 		$result->closeCursor();
 
 		$expiredPollIds = array_values(array_diff($pollIds, $referencedPollIds));
@@ -149,7 +149,7 @@ class CleanupExpiredMessageLeftovers implements IRepairStepExpensive {
 			->andWhere($select->expr()->isNotNull('c.expire_date'))
 			->andWhere($select->expr()->isNull('a.expire_date'))
 			->andWhere($select->expr()->gt('a.id', $select->createParameter('offset')))
-			->orderBy('a.id', 'ASC')
+			->orderBy('a.id', \SortDirection::Ascending)
 			->setMaxResults(self::BATCH_SIZE);
 
 		$updateAttachment = $this->connection->getQueryBuilder();

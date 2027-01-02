@@ -8,18 +8,18 @@ declare(strict_types=1);
 
 namespace OCA\Talk\Matrix\Client\Model;
 
-final class Member {
-	public const JOIN = 'join';
-	public const LEAVE = 'leave';
-	public const INVITE = 'invite';
-	public const BAN = 'ban';
-	public const KNOCK = 'knock';
+final readonly class Member {
+	public const string JOIN = 'join';
+	public const string LEAVE = 'leave';
+	public const string INVITE = 'invite';
+	public const string BAN = 'ban';
+	public const string KNOCK = 'knock';
 
 	public function __construct(
-		public readonly string $userId,
-		public readonly string $membership,
-		public readonly ?string $displayName = null,
-		public readonly ?string $avatarUrl = null,
+		public string $userId,
+		public string $membership,
+		public ?string $displayName = null,
+		public ?string $avatarUrl = null,
 	) {
 	}
 

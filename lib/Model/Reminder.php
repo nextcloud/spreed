@@ -10,7 +10,6 @@ namespace OCA\Talk\Model;
 
 use OCA\Talk\ResponseDefinitions;
 use OCP\AppFramework\Db\Entity;
-use OCP\DB\Types;
 
 /**
  * @method void setUserId(string $userId)
@@ -33,10 +32,10 @@ class Reminder extends Entity implements \JsonSerializable {
 	protected ?\DateTime $dateTime = null;
 
 	public function __construct() {
-		$this->addType('userId', Types::STRING);
-		$this->addType('token', Types::STRING);
-		$this->addType('messageId', Types::BIGINT);
-		$this->addType('dateTime', Types::DATETIME);
+		$this->addType('userId', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('token', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('messageId', \OCP\DB\Schema\ColumnType::Bigint);
+		$this->addType('dateTime', \OCP\DB\Schema\ColumnType::Datetime);
 	}
 
 	/**

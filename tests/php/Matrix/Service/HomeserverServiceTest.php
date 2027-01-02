@@ -48,9 +48,9 @@ class HomeserverServiceTest extends TestCase {
 		$this->timeFactory = $this->createMock(ITimeFactory::class);
 		$this->timeFactory->method('getDateTime')->willReturn(new \DateTime('2026-10-08 12:00:00'));
 
-		$http = new class($this) implements ClientInterface {
+		$http = new readonly class($this) implements ClientInterface {
 			public function __construct(
-				private readonly HomeserverServiceTest $test,
+				private HomeserverServiceTest $test,
 			) {
 			}
 

@@ -9,7 +9,6 @@ declare(strict_types=1);
 namespace OCA\Talk\Model;
 
 use OCP\AppFramework\Db\Entity;
-use OCP\DB\Types;
 
 /**
  * @method void setName(string $name)
@@ -46,16 +45,16 @@ class BotServer extends Entity implements \JsonSerializable {
 	protected int $features = Bot::FEATURE_NONE;
 
 	public function __construct() {
-		$this->addType('name', Types::STRING);
-		$this->addType('url', Types::STRING);
-		$this->addType('url_hash', Types::STRING);
-		$this->addType('description', Types::STRING);
-		$this->addType('secret', Types::STRING);
-		$this->addType('error_count', Types::BIGINT);
-		$this->addType('last_error_date', Types::DATETIME);
-		$this->addType('last_error_message', Types::STRING);
-		$this->addType('state', Types::SMALLINT);
-		$this->addType('features', Types::INTEGER);
+		$this->addType('name', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('url', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('url_hash', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('description', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('secret', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('error_count', \OCP\DB\Schema\ColumnType::Bigint);
+		$this->addType('last_error_date', \OCP\DB\Schema\ColumnType::Datetime);
+		$this->addType('last_error_message', \OCP\DB\Schema\ColumnType::String);
+		$this->addType('state', \OCP\DB\Schema\ColumnType::Smallint);
+		$this->addType('features', \OCP\DB\Schema\ColumnType::Integer);
 	}
 
 	/**
